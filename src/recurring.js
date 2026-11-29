@@ -46,6 +46,7 @@ function materializeRecurring() {
   return n;
 }
 const occurrenceStamp = date => new Date(date + 'T00:00').getTime();    // also tells an untouched occurrence from an edited one
+const untouched = o => o.updatedAt - occurrenceStamp(o.date) < 10;      // automatic upkeep moves the stamp by a millisecond or two
 
 /* ───────────────────────── loans: principal, repayments, simple interest ───────────────────────── */
 const isLoan = e => e.type === 'expense' && e.cat === '💸' && !e.interestFor && Object.keys(e.split).length === 1 && Object.keys(e.split)[0] !== e.paidBy;

@@ -2,7 +2,7 @@
 'use strict';
 
 /* ───────────────────────── state & persistence ───────────────────────── */
-const emptyDoc = () => ({ v: 1, people: {}, books: {}, entries: {} });
+const emptyDoc = () => ({ v: 1, people: {}, books: {}, accounts: {}, entries: {} });
 const S = {
   doc: jget('sb.doc', null) || emptyDoc(),
   meta: Object.assign({ fileId: null, lastSync: 0, dirty: false, user: null, clientId: '', token: null, tokenExp: 0, wasSignedIn: false, lang: null }, jget('sb.meta', {})),
@@ -30,7 +30,7 @@ function exportBackup() {
 
 /* While a screen is being drawn nothing changes, so the records are filtered and sorted once and reused. */
 let memo = null;
-function cached(fn) { if (memo) return fn(); memo = { live: {}, books: null, rules: null }; try { return fn(); } finally { memo = null; } }
+function cached(fn) { if (memo) return fn(); memo = { live: {}, books: null, rules: null, moves: null }; try { return fn(); } finally { memo = null; } }
 const inLiveBook = e => { const b = S.doc.books[e.bookId]; return !!b && !b.deleted; };   // an entry added elsewhere to a deleted book stays hidden
 const liveList = coll => Object.values(S.doc[coll]).filter(x => !x.deleted && (coll !== 'entries' || inLiveBook(x)));
 const live = coll => memo ? (memo.live[coll] || (memo.live[coll] = liveList(coll))).slice() : liveList(coll);
@@ -85,7 +85,7 @@ const cleanStr = (v, max = 500, d = '') => typeof v === 'string' ? v.slice(0, ma
 const cleanNum = (v, d = 0) => (typeof v === 'number' || (typeof v === 'string' && v !== '')) && Number.isFinite(+v) ? +v : d;
 const dayOf = ms => { const d = new Date(ms); return (isNaN(d) ? new Date(0) : d).toISOString().slice(0, 10); };
 const cleanMap = (o, fn) => Object.fromEntries(Object.entries(isObj(o) ? o : {}).filter(([k]) => safeId(k)).map(([k, v]) => [k, fn(v)]));
-const ENTRY_TYPES = ['expense', 'income', 'settle'], METHODS = ['equal', 'exact', 'percent', 'shares'], REPEATS = ['weekly', 'monthly', 'yearly'];
+const ENTRY_TYPES = ['expense', 'income', 'settle', 'transfer'], METHODS = ['equal', 'exact', 'percent', 'shares'], REPEATS = ['weekly', 'monthly', 'yearly'];
 function cleanRecord(coll, id, r) {
   if (r.deleted) {
     const t = { id, deleted: true, updatedAt: cleanNum(r.updatedAt) };
@@ -102,9 +102,21 @@ function cleanRecord(coll, id, r) {
     o.memberIds = Array.isArray(o.memberIds) ? o.memberIds.filter(safeId) : [];
     return o;
   }
+  if (coll === 'accounts') {
+    o.name = cleanStr(o.name, 80);
+    if (!['bank', 'cash', 'card', 'wallet', 'deposit'].includes(o.type)) o.type = 'bank';
+    if (!/^[A-Z]{3}$/.test(o.currency)) o.currency = 'INR';
+    o.opening = Math.round(cleanNum(o.opening)); o.openingDate = isDay(o.openingDate) ? o.openingDate : '';
+    if (o.rate !== undefined) o.rate = Math.max(0, cleanNum(o.rate));
+    if (o.maturity !== undefined) o.maturity = isDay(o.maturity) ? o.maturity : '';
+    return o;
+  }
   if (!safeId(o.bookId)) return null;
   if (!ENTRY_TYPES.includes(o.type)) o.type = 'expense';
   o.amount = Math.round(cleanNum(o.amount));
+  for (const k of ['accountId', 'toAccountId']) if (o[k] !== undefined && !safeId(o[k])) delete o[k];
+  if (o.type === 'transfer') o.toAmount = Math.round(cleanNum(o.toAmount, o.amount)); else { delete o.toAccountId; delete o.toAmount; }
+  if (o.skip !== undefined) o.skip = (Array.isArray(o.skip) ? o.skip : []).filter(safeId);
   o.split = cleanMap(o.split, v => Math.round(cleanNum(v)));
   o.paidBy = safeId(o.paidBy) ? o.paidBy : '';
   if (!isDay(o.date)) o.date = dayOf(cleanNum(o.createdAt));

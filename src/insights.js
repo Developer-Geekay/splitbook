@@ -7,7 +7,7 @@ const monthShort = ym => new Date(ym + '-01T00:00').toLocaleDateString(LOC(), { 
 const daysInMonth = ym => { const [y, m] = ym.split('-').map(Number); return new Date(y, m, 0).getDate(); };
 const sumBy = (a, f) => a.reduce((s, x) => s + f(x), 0);
 function primaryCurrency() {
-  const pb = personalBook(); if (pb) return pb.currency;
+  if (personalBook()) return viewCurrency();
   const c = {}; live('books').forEach(b => c[b.currency] = (c[b.currency] || 0) + 1);
   return Object.keys(c).sort((a, b) => c[b] - c[a])[0] || localeCurrency();
 }
@@ -15,7 +15,8 @@ function primaryCurrency() {
 function costRows(cur) {
   const m = me(), rows = [];
   for (const e of live('entries')) {
-    const b = S.doc.books[e.bookId]; if (!b || b.deleted || b.currency !== cur) continue;
+    const b = S.doc.books[e.bookId]; if (!b || b.deleted || entryCur(e) !== cur) continue;
+    // transfers between own accounts are neither income nor cost
     if (b.personal) { if (e.type === 'income') rows.push({ e, b, date: e.date, cat: e.cat, inc: e.amount, cost: 0 }); else if (e.type === 'expense') rows.push({ e, b, date: e.date, cat: e.cat, inc: 0, cost: e.amount }); }
     else if (e.type === 'expense' && !isLoan(e)) { const c = (m && e.split[m.id]) || 0; if (c) rows.push({ e, b, date: e.date, cat: e.cat, inc: 0, cost: c, shared: true }); }
   }
@@ -35,8 +36,8 @@ function insightsData(asOf = isoDay(Date.now())) {
   const catSum = ks => { const o = {}; rows.filter(r => r.cost && ks.includes(r.date.slice(0, 7))).forEach(r => { const k = catName(r.cat) || 'Other'; (o[k] = o[k] || { v: 0, ico: r.cat || '🧾' }).v += r.cost; }); return o; };
   const cn = catSum([ymNow]), c3 = catSum(last3.map(x => x.k));
   const cats = [...new Set([...Object.keys(cn), ...Object.keys(c3)])].map(name => ({ name, ico: (cn[name] || c3[name]).ico, now: (cn[name] || { v: 0 }).v, avg: last3.length ? (c3[name] || { v: 0 }).v / last3.length : 0 })).sort((a, b) => b.now - a.now || b.avg - a.avg);
-  // net worth = My money balance + owed to you − you owe (primary currency); other currencies listed apart
-  const cash = pb && pb.currency === cur ? sumBy(bookEntries(pb.id).filter(e => e.date <= asOf), e => e.type === 'income' ? e.amount : e.type === 'expense' ? -e.amount : 0) : 0;
+  // net worth = balances of all accounts + owed to you − you owe (the chosen currency); other currencies listed apart
+  const cash = pb ? balanceOf(cur, asOf) : 0, liquid = pb ? balanceOf(cur, asOf, 'deposit') : 0;
   let owed = 0, owe = 0; const exposure = [], others = {};
   for (const b of live('books')) {
     if (b.personal) continue;
@@ -44,19 +45,23 @@ function insightsData(asOf = isoDay(Date.now())) {
     if (b.currency === cur) { if (mine > 0) owed += mine; else owe += -mine; exposure.push({ book: b, mine }); }
     else { const o = others[b.currency] = others[b.currency] || { owed: 0, owe: 0 }; if (mine > 0) o.owed += mine; else o.owe += -mine; }
   }
+  for (const c of pb ? currencies() : []) if (c !== cur) { const v = balanceOf(c, asOf); if (v) (others[c] = others[c] || { owed: 0, owe: 0 }).cash = v; }   // account balances
   const netWorth = cash + owed - owe;
-  const ledger = [];
+  const ledger = pb ? accountList().filter(a => a.currency === cur && a.opening).map(a => [a.openingDate || '0000-00-00', a.opening]) : [];
   for (const e of live('entries')) {
-    const b = S.doc.books[e.bookId]; if (!b || b.deleted || b.currency !== cur || e.date > asOf) continue;
-    if (b.personal) { if (e.type === 'income') ledger.push([e.date, e.amount]); else if (e.type === 'expense') ledger.push([e.date, -e.amount]); }
-    else if (m && e.type !== 'income') ledger.push([e.date, (e.paidBy === m.id ? e.amount : 0) - (e.split[m.id] || 0)]);
+    const b = S.doc.books[e.bookId]; if (!b || b.deleted || e.date > asOf) continue;
+    if (b.personal) {
+      const mineCur = entryCur(e) === cur;
+      if (e.type === 'income' && mineCur) ledger.push([e.date, e.amount]); else if (e.type === 'expense' && mineCur) ledger.push([e.date, -e.amount]);
+      else if (e.type === 'transfer') { if (mineCur) ledger.push([e.date, -e.amount]); const to = accountById(e.toAccountId); if (to && to.currency === cur) ledger.push([e.date, e.toAmount]); }
+    } else if (b.currency === cur && m && e.type !== 'income') ledger.push([e.date, (e.paidBy === m.id ? e.amount : 0) - (e.split[m.id] || 0)]);
   }
   const series = keys.map(k => ({ k, label: monthShort(k), v: sumBy(ledger.filter(x => x[0] <= (k === ymNow ? asOf : k + '-31')), x => x[1]) }));
   // recurring commitments
-  const rec = live('entries').filter(e => e.repeat && PERIOD[e.repeat]).map(e => {
+  const rec = live('entries').filter(e => e.repeat && PERIOD[e.repeat] && e.type !== 'transfer').map(e => {
     const b = S.doc.books[e.bookId]; if (!b || b.deleted) return null;
     const mine = e.type === 'income' || b.personal ? e.amount : ((m && e.split[m.id]) || 0); if (!mine) return null;
-    return { e, b, income: e.type === 'income', cur: b.currency, monthly: Math.round(perMonth({ amount: mine, repeat: e.repeat })), mine, next: nextDue(e, asOf) };
+    return { e, b, income: e.type === 'income', cur: entryCur(e), monthly: Math.round(perMonth({ amount: mine, repeat: e.repeat })), mine, next: nextDue(e, asOf) };
   }).filter(Boolean);
   const fixedOut = sumBy(rec.filter(x => !x.income && x.cur === cur), x => x.monthly), fixedIn = sumBy(rec.filter(x => x.income && x.cur === cur), x => x.monthly);
   const fixedRatio = avgInc > 0 ? fixedOut / avgInc : (fixedIn > 0 ? fixedOut / fixedIn : null);
@@ -73,12 +78,12 @@ function insightsData(asOf = isoDay(Date.now())) {
     outliers = rows.filter(r => r.cost && !r.e.fromRule && !r.e.repeat && r.date >= ago(60) && r.date <= asOf && r.cost > mean + 2.5 * sd && r.cost >= 2 * med).sort((a, b) => b.cost - a.cost).slice(0, 3).map(r => ({ ...r, times: med ? r.cost / med : 0 }));
   }
   const dupMap = {};
-  for (const e of live('entries')) { const b = S.doc.books[e.bookId]; if (!b || b.deleted || b.currency !== cur || e.type !== 'expense' || e.fromRule || e.date < ago(60) || e.date > asOf) continue; (dupMap[b.id + '|' + (e.desc || '').trim().toLowerCase() + '|' + e.amount] = dupMap[b.id + '|' + (e.desc || '').trim().toLowerCase() + '|' + e.amount] || []).push(e); }
+  for (const e of live('entries')) { const b = S.doc.books[e.bookId]; if (!b || b.deleted || entryCur(e) !== cur || e.type !== 'expense' || e.fromRule || e.date < ago(60) || e.date > asOf) continue; (dupMap[b.id + '|' + (e.desc || '').trim().toLowerCase() + '|' + e.amount] = dupMap[b.id + '|' + (e.desc || '').trim().toLowerCase() + '|' + e.amount] || []).push(e); }
   const dups = Object.values(dupMap).map(g => g.sort((a, b) => a.date.localeCompare(b.date))).filter(g => g.length > 1 && daysBetween(g[0].date, g[g.length - 1].date) <= 1);
   const incomeDates = rows.filter(r => r.inc).map(r => r.date).sort(), lastIncome = incomeDates[incomeDates.length - 1] || null;
   const big = 1000 * f, noReceipt = rows.filter(r => r.cost && r.e.amount >= big && !(r.e.receipts && r.e.receipts.length) && r.date >= ago(90) && r.date <= asOf);
   const top = rows.filter(r => r.cost && r.date >= ago(90) && r.date <= asOf).sort((a, b) => b.cost - a.cost).slice(0, 5);
-  const runway = avgExp > 0 && cash > 0 ? cash / avgExp : (avgExp > 0 ? 0 : null);
+  const runway = avgExp > 0 && liquid > 0 ? liquid / avgExp : (avgExp > 0 ? 0 : null);     // money locked in deposits can't be spent
 
   // ---- findings (the "audit") ----
   const F = [], add = (level, icon, title, detail, act) => F.push({ level, icon, title, detail, act });
@@ -129,7 +134,7 @@ function insightsData(asOf = isoDay(Date.now())) {
   }
   const grade = score === null ? '' : T(score >= 80 ? 'Excellent' : score >= 60 ? 'Good' : score >= 40 ? 'Needs attention' : 'At risk');
   return { cur, asOf, months, last3, avgInc, avgExp, savingsRate, projected, now, cats, cash, owed, owe, netWorth, series, exposure, others, rec, fixedOut, fixedIn, fixedRatio,
-    loans, lentOut, borrowedOut, overdue, outliers, dups, noReceipt, top, runway, findings: F, score, grade, hasData: rows.length > 0 || exposure.length > 0 };
+    loans, lentOut, borrowedOut, overdue, outliers, dups, noReceipt, top, runway, findings: F, score, grade, hasData: rows.length > 0 || exposure.length > 0 || cash !== 0 };
 }
 
 /* tiny SVG charts */
@@ -154,12 +159,12 @@ function scoreRing(score) {
 function insightsView() {
   const D = insightsData(), cur = D.cur, prev = D.series[D.series.length - 2], delta = prev ? D.netWorth - prev.v : 0;
   const hdr = `<header class="top"><button class="iconbtn" data-act="back" aria-label="${eT("Back")}">‹</button><div class="grow"><h1>${eT("Net worth & insights")}</h1></div>${statusPill()}</header>`;
-  if (!D.hasData) return hdr + `<main><div class="empty"><div class="ico">📊</div><b>${eT("Nothing to analyse yet")}</b><p>${eT("Add some income and expenses in My money, or create a shared book — your net worth and money check-up appear here")}.</p></div></main>`;
+  if (!D.hasData) return hdr + `<main>${curSwitch()}<div class="empty"><div class="ico">📊</div><b>${eT("Nothing to analyse yet")}</b><p>${eT("Add some income and expenses in My money, or create a shared book — your net worth and money check-up appear here")}.</p></div></main>`;
   const otherCur = Object.entries(D.others);
   const hero = `<section class="hero"><div class="hero-l">${eT("Net worth")}</div><div class="hero-n ${D.netWorth < 0 ? 'neg' : ''}" id="nw">${money(D.netWorth, cur)}</div>
     <div class="hero-s">${prev ? `${delta >= 0 ? '▲' : '▼'} ${eT('{amt} vs end of last month', { amt: fmt(Math.abs(delta), cur) })}` : eT('My money + owed to you − you owe')}</div>
     <div class="hero-row"><div>${eT("My money")}<b>${money(D.cash, cur)}</b></div><div><span class="dot pos"></span>${eT("Owed to you")}<b>${fmt(D.owed, cur)}</b></div><div><span class="dot neg"></span>${eT("You owe")}<b>${fmt(D.owe, cur)}</b></div></div>
-    ${otherCur.length ? `<div class="hero-oth">${eT('Other currencies (not added in): {list}', { list: otherCur.map(([c, o]) => money(o.owed - o.owe, c, true)).join(' · ') })}</div>` : ''}</section>`;
+    ${otherCur.length ? `<div class="hero-oth">${eT('Other currencies (not added in): {list}', { list: otherCur.map(([c, o]) => money(o.owed - o.owe + (o.cash || 0), c, true)).join(' · ') })}</div>` : ''}</section>`;
   const check = D.score === null ? '' : `<div class="sec-h">${eT("Money check-up")}</div><div class="card pad check"><div class="check-h">${scoreRing(D.score)}<div><b class="grade">${esc(D.grade)}</b><p class="note">${eT('{a} to fix · {b} to watch · {c} going well', { a: D.findings.filter(f => f.level === 'bad').length, b: D.findings.filter(f => f.level === 'warn').length, c: D.findings.filter(f => f.level === 'good').length })}</p></div></div>
     <div class="finds">${D.findings.map(f => `<div class="find ${f.level}"><span class="fi">${esc(f.icon)}</span><div class="grow"><b>${esc(f.title)}</b><p>${esc(f.detail)}</p>${f.act ? `<button class="link" data-act="${f.act.act}" data-id="${esc(f.act.id)}">${esc(f.act.label)} ›</button>` : ''}</div></div>`).join('') || '<p class="note">' + eT('Nothing to flag. Nice work.') + '</p>'}</div></div>`;
   const stats = `<div class="stat-grid"><div><small>${eT("Avg income")}</small><b>${fmt(Math.round(D.avgInc), cur)}</b></div><div><small>${eT("Avg spending")}</small><b>${fmt(Math.round(D.avgExp), cur)}</b></div>
@@ -172,7 +177,7 @@ function insightsView() {
     <div class="mrow tot"><b>${eT("Committed outgoings")}</b><span>${fmt(D.fixedOut, cur)}<small class="muted">/${eT("mo")}</small> · ${fmt(D.fixedOut * 12, cur)}<small class="muted">/${eT("yr")}</small></span></div></div>` : '';
   const exp = D.exposure.length ? `<div class="sec-h">${eT("Shared books · your position")}</div><div class="card pad">${D.exposure.map(x => `<button class="mrow link-row" data-act="open-book" data-id="${esc(x.book.id)}"><span class="tx-ico sm">${esc(x.book.emoji || '📒')}</span><div class="grow"><b>${esc(x.book.name)}</b></div><span class="${x.mine > 0 ? 'pos' : x.mine < 0 ? 'neg' : 'muted'}">${Math.abs(x.mine) < 1 ? eT('settled') : money(x.mine, cur, true)}</span></button>`).join('')}</div>` : '';
   const top = D.top.length ? `<div class="sec-h">${eT("Biggest spends · last 90 days")}</div><div class="card pad">${D.top.map(r => `<button class="mrow link-row" data-act="edit-entry" data-id="${esc(r.e.id)}"><span class="tx-ico sm">${esc(r.e.cat || '🧾')}</span><div class="grow"><b>${esc(r.e.desc)}</b><br><small class="muted">${shortDate(r.date)}${r.shared ? ' · ' + esc(T('your share')) : ''}${r.e.receipts && r.e.receipts.length ? ' · 📎' : ''}</small></div><span>${fmt(r.cost, cur)}</span></button>`).join('')}</div>` : '';
-  return hdr + `<main>${hero}
+  return hdr + `<main>${curSwitch()}${hero}
     <div class="sec-h">${eT("Net worth · 12 months")}</div><div class="card pad chartcard">${lineChart(D.series.map(x => x.v), D.series.map(x => x.label), cur)}</div>
     ${check}
     <div class="sec-h">${eT("Cash flow · 12 months")}</div><div class="card pad chartcard">${barChart(D.months)}<div class="legend"><span><i class="bi"></i>${eT("Income")}</span><span><i class="be"></i>${eT("Spending")}</span></div>${stats}</div>

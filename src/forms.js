@@ -74,8 +74,18 @@ function entrySheet(entryId, preset, bookId) {
   const found = bid && S.doc.books[bid];
   if (!found || found.deleted || (ex && ex.deleted)) return toast(T('Create a book first'));
   let b, cur, members;
+  /* In "My money" the account being used decides the currency. */
+  const accOf = id => accountList().find(a => a.id === id) || mainAccount(viewCurrency());
+  const startAccount = () => {
+    if (ex && ex.bookId === PERSONAL_ID) return accountOf(ex).id;
+    const wanted = accountById((preset && preset.accountId) || S.ui.acc); if (wanted) return wanted.id;
+    let last = null; try { last = accountById(localStorage.getItem('sb.acc')); } catch {}
+    return last && last.currency === viewCurrency() ? last.id : mainAccount(viewCurrency()).id;
+  };
+  let accId = startAccount();
+  const pickTo = from => { const list = accountList().filter(a => a.id !== from), same = list.filter(a => a.currency === accOf(from).currency); return (same[0] || list[0] || {}).id || ''; };
   const setBook = id => {
-    bid = id; b = S.doc.books[id]; cur = b.currency;
+    bid = id; b = S.doc.books[id]; cur = b.personal ? accOf(accId).currency : b.currency;
     const used = ex && ex.bookId === id ? [ex.paidBy, ...Object.keys(ex.split)] : [];       // people on this entry stay editable
     members = b.personal ? [me().id] : [...new Set([...b.memberIds, ...used])].filter(i => person(i) && !person(i).deleted);
   };
@@ -88,6 +98,14 @@ function entrySheet(entryId, preset, bookId) {
   if (ex) for (const [p, c] of Object.entries(ex.split)) E.vals[p] = (ex.method === 'percent' || ex.method === 'shares') ? ((ex.vals && ex.vals[p]) ?? '') : toInput(c, cur);
   if (ex && ex.type === 'expense' && ex.method === 'equal') E.custom = false;
   E.receipts = ex && ex.receipts ? ex.receipts.map(r => ({ ...r })) : []; E.fresh = [];
+  const wasTransfer = !!ex && ex.type === 'transfer';
+  E.toAccountId = wasTransfer ? ex.toAccountId : ''; E.toAmount = wasTransfer ? toInput(ex.toAmount, accOf(ex.toAccountId).currency) : ''; E.matchId = '';
+  const toAcc = () => E.toAccountId ? accOf(E.toAccountId) : null;
+  const received = () => { const to = toAcc(); return !to ? 0 : to.currency === cur ? amt() : parseMoney(E.toAmount, to.currency); };
+  /* Entries that look like the other half of this one: money moving the opposite way, in another account, within a few days. */
+  const matches = () => !ex || wasTransfer || ex.bookId !== PERSONAL_ID ? [] : bookEntries(PERSONAL_ID)
+    .filter(o => o.type === (ex.type === 'income' ? 'expense' : 'income') && accountOf(o).id !== accountOf(ex).id && Math.abs(daysBetween(o.date, ex.date)) <= 5)
+    .sort((x, y) => Math.abs(daysBetween(x.date, ex.date)) - Math.abs(daysBetween(y.date, ex.date)) || Math.abs(x.amount - ex.amount) - Math.abs(y.amount - ex.amount)).slice(0, 6);
   let saved = false;
   E.repeat = ex ? (ex.repeat || '') : ''; E.rate = ex && ex.loan && ex.loan.rate ? String(ex.loan.rate) : ''; E.due = ex && ex.loan ? (ex.loan.due || '') : '';
   if (preset) Object.assign(E, preset);
@@ -97,6 +115,7 @@ function entrySheet(entryId, preset, bookId) {
 
   function compute() {
     const total = amt();
+    if (b.personal && E.type === 'transfer') return { split: {}, ok: total > 0 && !!E.toAccountId && E.toAccountId !== accId && received() > 0 };
     if (b.personal) return { split: E.type === 'income' ? {} : { [members[0]]: total }, ok: total > 0 };
     if (E.type === 'settle') return { split: { [E.sel[0]]: total }, ok: !!E.sel[0] && E.sel[0] !== E.paidBy && total > 0 };
     if (!E.sel.length) return { split: {}, ok: false, msg: T('Pick at least one person') };
@@ -125,21 +144,34 @@ function entrySheet(entryId, preset, bookId) {
       else if (E.method === 'equal' && E.sel.length && total) { h.textContent = Tn(E.sel.length, '{amt} each · {n} person', '{amt} each · {n} people', { amt: fmt(Math.round(total / E.sel.length), cur) }); h.className = 'hint'; }
       else { h.textContent = ''; h.className = 'hint'; }
     }
-    const sb = $('#savebtn', root); if (sb) sb.textContent = (ex ? T("Save") : E.type === 'settle' ? T("Record payment") : E.type === 'income' ? T("Add income") : isLoanForm() ? T("Add loan") : T("Add expense")) + (total ? ` · ${fmt(total, cur)}` : '');
+    const rate = $('#rate', root), to = toAcc();
+    if (rate) rate.textContent = total && received() > 0 ? T('1 {a} = {b}', { a: cur, b: new Intl.NumberFormat(LOCN(), { maximumFractionDigits: 4 }).format(major(received(), to.currency) / major(total, cur)) + ' ' + to.currency }) : '';
+    const sb = $('#savebtn', root); if (sb) sb.textContent = (ex ? T("Save") : E.type === 'settle' ? T("Record payment") : E.type === 'transfer' ? T('Add transfer') : E.type === 'income' ? T("Add income") : isLoanForm() ? T("Add loan") : T("Add expense")) + (total ? ` · ${fmt(total, cur)}` : '');
   }
-  const pc = (id, on, x) => `<button class="pc ${on ? 'on' : ''}" data-x="${x}" data-v="${esc(id)}">${avatar(id, 'xs')}<span class="pn">${esc(pname(id))}</span></button>`;
+  const accountChips = (list, on, x) => list.slice().sort((a, b) => (b.currency === cur) - (a.currency === cur)).map(a => `<button class="pc ${a.id === on ? 'on' : ''}" data-x="${x}" data-v="${esc(a.id)}">${typeIcon(a.type)} <span class="pn">${esc(accountLabel(a))}</span></button>`).join('');
+  function accountFields() {
+    const list = accountList();
+    if (E.type !== 'transfer') return list.length > 1 ? `<div class="lbl">${E.type === 'income' ? eT('Received in') : eT('Paid from')}</div><div class="pcs scroll" id="accs">${accountChips(list, accId, 'acc')}</div>` : '';
+    const to = toAcc(), cash = list.some(a => a.type === 'cash' && a.currency === cur), found = matches();
+    return `<div class="lbl">${eT('From')}</div><div class="pcs scroll" id="accs">${accountChips(list, accId, 'acc')}</div>
+      <div class="lbl">${eT('To')}</div><div class="pcs scroll" id="toaccs">${accountChips(list.filter(a => a.id !== accId), E.toAccountId, 'toacc')}${cash || accOf(accId).type === 'cash' ? '' : `<button class="pc" data-x="newcash">＋ ${eT('Cash')}</button>`}</div>
+      ${to && to.currency !== cur ? `<label class="field"><span>${eT('Amount received')} (${esc(to.currency)})</span><input id="eta" inputmode="decimal" autocomplete="off" value="${esc(E.toAmount)}" placeholder="0"></label><p class="note" id="rate"></p>` : ''}
+      ${found.length ? `<div class="lbl">${eT('Matching entry')}</div><div class="card pad">${found.map(o => `<button class="mrow link-row match ${E.matchId === o.id ? 'on' : ''}" data-x="match" data-v="${esc(o.id)}" aria-pressed="${E.matchId === o.id}"><div class="grow"><b>${esc(o.desc)}</b><br><small class="muted">${esc(accountName(accountOf(o)))} · ${esc(shortDate(o.date))}</small></div><span>${fmt(o.amount, accountOf(o).currency)}${E.matchId === o.id ? ' ✓' : ''}</span></button>`).join('')}</div>` : ''}`;
+  }
+  const pc =(id, on, x) => `<button class="pc ${on ? 'on' : ''}" data-x="${x}" data-v="${esc(id)}">${avatar(id, 'xs')}<span class="pn">${esc(pname(id))}</span></button>`;
 
   const isLoanForm = () => !b.personal && E.type === 'expense' && E.cat === '💸' && E.sel.length === 1 && E.sel[0] !== E.paidBy && !(ex && ex.interestFor);
   function draw() {
-    const isS = E.type === 'settle', isP = !!b.personal, isI = E.type === 'income', unit = E.method === 'percent' ? '%' : E.method === 'shares' ? '×' : cur;
+    const isS = E.type === 'settle', isP = !!b.personal, isI = E.type === 'income', isT = E.type === 'transfer', unit = E.method === 'percent' ? '%' : E.method === 'shares' ? '×' : cur;
     const books = live('books').sort((x, y) => (y.personal ? 1 : 0) - (x.personal ? 1 : 0));
-    root.innerHTML = `<div class="sh-head"><div class="seg2"><button data-x="type" data-v="expense" class="${E.type === 'expense' ? 'on' : ''}">${eT("Expense")}</button><button data-x="type" data-v="${isP ? 'income' : 'settle'}" class="${E.type === (isP ? 'income' : 'settle') ? 'on' : ''}">${esc(isP ? T('Income') : T('Payment'))}</button></div>
+    const fixedCur = !!ex || (isP && (isT || currencies().length > 1));          // the account sets it, or the entry already has one
+    root.innerHTML = `<div class="sh-head"><div class="seg2"><button data-x="type" data-v="expense" class="${E.type === 'expense' ? 'on' : ''}">${eT("Expense")}</button><button data-x="type" data-v="${isP ? 'income' : 'settle'}" class="${E.type === (isP ? 'income' : 'settle') ? 'on' : ''}">${esc(isP ? T('Income') : T('Payment'))}</button>${isP ? `<button data-x="type" data-v="transfer" class="${isT ? 'on' : ''}">${eT('Transfer')}</button>` : ''}</div>
         <button class="iconbtn" data-x="close" aria-label="${eT("Close")}">✕</button></div>
       ${!ex && books.length > 1 ? `<div class="pcs scroll">${books.map(k => `<button class="pc ${k.id === bid ? 'on' : ''}" data-x="book" data-v="${esc(k.id)}">${esc(k.emoji || '📒')} ${esc(k.personal ? T('My money') : k.name)}</button>`).join('')}</div>` : ''}
-      <div class="amt">${ex ? `<span class="cur">${esc(symbol(cur))}</span>` : `<button class="curchip" data-x="cur" aria-label="${eT('Currency')}: ${cur}"><b>${esc(symbol(cur))}</b><small>${cur} ▾</small></button>`}<input id="ea" inputmode="decimal" autocomplete="off" value="${esc(E.amount)}" placeholder="0"></div>
+      <div class="amt">${fixedCur ? `<span class="cur">${esc(symbol(cur))}</span>` : `<button class="curchip" data-x="cur" aria-label="${eT('Currency')}: ${cur}"><b>${esc(symbol(cur))}</b><small>${cur} ▾</small></button>`}<input id="ea" inputmode="decimal" autocomplete="off" value="${esc(E.amount)}" placeholder="0"></div>
       ${isS ? '' : `<input id="ed" class="desc" value="${esc(E.desc)}" placeholder="${isI ? T("Where from?") : T("What was it for?")}" maxlength="80" autocomplete="off">
-      <div class="cats">${(isI ? INCOME_CATS : CATS).map(([c, l]) => `<button data-x="cat" data-v="${c}" data-l="${l}" class="${E.cat === c ? 'on' : ''}"><i>${c}</i>${esc(T(l))}</button>`).join('')}</div>`}
-      ${isP ? '' : `      <div class="lbl">${isS ? T("Who paid?") : T("Paid by")}</div><div class="pcs scroll">${members.map(i => pc(i, i === E.paidBy, 'paid')).join('')}</div>
+      ${isT ? '' : `<div class="cats">${(isI ? INCOME_CATS : CATS).map(([c, l]) => `<button data-x="cat" data-v="${c}" data-l="${l}" class="${E.cat === c ? 'on' : ''}"><i>${c}</i>${esc(T(l))}</button>`).join('')}</div>`}`}
+      ${isP ? accountFields() : `      <div class="lbl">${isS ? T("Who paid?") : T("Paid by")}</div><div class="pcs scroll">${members.map(i => pc(i, i === E.paidBy, 'paid')).join('')}</div>
       ${isS ? `<div class="lbl">${eT("Paid to")}</div><div class="pcs scroll">${members.filter(i => i !== E.paidBy).map(i => pc(i, i === E.sel[0], 'to')).join('')}</div>` :
       `<div class="lbl">${E.cat === '💸' ? T("Lent to") : T("Split between")} <button class="link" data-x="all">${E.sel.length === members.length ? T("Clear") : T("Everyone")}</button></div>
       ${E.custom ? `<div class="seg">${[['equal', T("Equal")], ['exact', T("Exact")], ['percent', '%'], ['shares', T("Shares")]].map(([k, l]) => `<button data-x="method" data-v="${k}" class="${E.method === k ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -150,22 +182,37 @@ function entrySheet(entryId, preset, bookId) {
       <div class="row2"><label class="field"><span>${eT("Date")}</span><input id="edt" type="date" value="${E.date}"></label>
         ${isS ? '' : `<label class="field grow"><span>${eT("Note")}</span><input id="en" value="${esc(E.note)}" placeholder="${eT("Optional")}" maxlength="300"></label>`}</div>
       ${isS ? '' : `<div class="lbl">${eT("Receipts")} <small>${eT("optional")}</small></div><div class="rcpts">${E.receipts.map(r => `<div class="rc"><button class="rc-th" data-x="rview" data-v="${esc(r.id)}" data-rid="${esc(r.id)}" data-rtype="${esc(r.type)}" aria-label="${eT('View {name}', { name: r.name })}">${r.type === 'application/pdf' ? '<span>📄</span><small>' + eT('PDF') + '</small>' : ''}</button><button class="rc-x" data-x="rdel" data-v="${esc(r.id)}" aria-label="${eT("Remove receipt")}">×</button></div>`).join('')}${E.receipts.length < RC_MAX ? `<label class="rc add"><input type="file" id="rcam" accept="image/*" capture="environment" hidden><span>📷</span><small>${eT("Camera")}</small></label><label class="rc add"><input type="file" id="rfile" accept="image/*,application/pdf" multiple hidden><span>＋</span><small>${eT("Upload")}</small></label>` : ''}</div>`}
-      ${isS ? '' : `${isLoanForm() ? `<div class="loanbox"><div class="lbl">${eT("Loan terms")} <small>${eT("optional")}</small></div><div class="row2"><label class="field"><span>${eT("Interest % / yr")}</span><input id="elr" inputmode="decimal" value="${esc(E.rate)}" placeholder="0"></label>
+      ${isS || isT ? '' : `${isLoanForm() ? `<div class="loanbox"><div class="lbl">${eT("Loan terms")} <small>${eT("optional")}</small></div><div class="row2"><label class="field"><span>${eT("Interest % / yr")}</span><input id="elr" inputmode="decimal" value="${esc(E.rate)}" placeholder="0"></label>
         <label class="field"><span>${eT("Due date")}</span><input id="eld" type="date" value="${E.due}"></label></div></div>` : ''}
         ${ex && ex.fromRule ? `<p class="note">🔁 ${eT("Part of a recurring series. Edit the original to change future ones")}.</p>` : `<div class="field"><span>${eT("Repeat")}</span><div class="pcs scroll">${[['', T("Never")], ['weekly', T("Weekly")], ['monthly', T("Monthly")], ['yearly', T("Yearly")]].map(([k, l]) => `<button class="pc ${E.repeat === k ? 'on' : ''}" data-x="rep" data-v="${k}">${l}</button>`).join('')}</div></div>`}`}
       <div class="btns"><button class="cta" id="savebtn" data-x="save"></button>${ex ? `<button class="btn danger" data-x="del" aria-label="${eT("Delete")}">🗑</button>` : ''}</div>`;
     updateCalc(); if (typeof fitAmount === 'function') fitAmount(); hydrateReceipts(root);
+    for (const row of root.querySelectorAll('#accs, #toaccs')) { const on = row.querySelector('.on'); if (on) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - 8); }   // the chosen account stays in sight
   }
   const fitAmount = () => { const a = $('#ea', root); if (!a) return; a.style.fontSize = ''; let px = parseFloat(getComputedStyle(a).fontSize); while (a.scrollWidth > a.clientWidth + 1 && px > 16) { px -= 2; a.style.fontSize = px + 'px'; } };
   const pull = () => {
     const g = id => root.querySelector(id);
     if (g('#ed')) E.desc = g('#ed').value; if (g('#ea')) E.amount = g('#ea').value; if (g('#edt')) E.date = g('#edt').value || E.date; if (g('#en')) E.note = g('#en').value;
-    if (g('#elr')) E.rate = g('#elr').value; if (g('#eld')) E.due = g('#eld').value;
+    if (g('#elr')) E.rate = g('#elr').value; if (g('#eld')) E.due = g('#eld').value; if (g('#eta')) E.toAmount = g('#eta').value;
   };
   root.addEventListener('input', e => {
     if (e.target.dataset.val) { E.vals[e.target.dataset.val] = e.target.value; updateCalc(); }
     else if (e.target.id === 'ea') { E.amount = e.target.value; fitAmount(); updateCalc(); }
+    else if (e.target.id === 'eta') { E.toAmount = e.target.value; updateCalc(); }
   });
+  function setType(v) {
+    const from = E.type; E.type = v;
+    E.sel = v === 'settle' ? [members.find(i => i !== E.paidBy)].filter(Boolean) : [...members];
+    if (v === 'income') E.cat = '💼'; else if (INCOME_CATS.some(([k]) => k === E.cat) && E.cat !== '🎁') E.cat = '🧾';
+    if (!b.personal) return;
+    E.matchId = '';
+    if (v === 'transfer') {
+      if (ex && ex.type === 'income') {                          // this entry is the receiving side
+        const into = accountOf(ex).id, other = pickTo(into);
+        if (other) { accId = other; setBook(bid); E.toAccountId = into; E.toAmount = toInput(ex.amount, accOf(into).currency); if (accOf(into).currency !== cur) E.amount = ''; }
+      } else E.toAccountId = pickTo(accId);
+    } else if (from === 'transfer' && ex) { accId = accountOf(ex).id; setBook(bid); E.amount = toInput(ex.amount, cur); E.toAccountId = ''; }
+  }
   root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'ea') { e.preventDefault(); const d = $('#ed', root); d ? d.focus() : $('#savebtn', root).click(); }
     else if (e.key === 'Enter' && e.target.id === 'ed') { e.preventDefault(); $('#savebtn', root).click(); } });
   root.addEventListener('change', async e => {
@@ -183,8 +230,18 @@ function entrySheet(entryId, preset, bookId) {
     const t = e.target.closest('[data-x]'); if (!t || t.tagName === 'INPUT') return;
     const x = t.dataset.x, v = t.dataset.v; pull();
     if (x === 'close') closeSheet();
-    else if (x === 'type') { E.type = v; E.sel = v === 'settle' ? [members.find(i => i !== E.paidBy)].filter(Boolean) : [...members]; if (v === 'income') E.cat = '💼'; else if (INCOME_CATS.some(([k]) => k === E.cat) && E.cat !== '🎁') E.cat = '🧾'; draw(); }
-    else if (x === 'book') { setBook(v); E.paidBy = defPayer(); E.sel = [...members]; E.vals = {}; if (b.personal && E.type === 'settle') E.type = 'expense'; if (!b.personal && E.type === 'income') { E.type = 'expense'; E.cat = '🧾'; } draw(); }
+    else if (x === 'type') { setType(v); draw(); }
+    else if (x === 'book') { setBook(v); E.paidBy = defPayer(); E.sel = [...members]; E.vals = {}; if (b.personal && E.type === 'settle') E.type = 'expense'; if (!b.personal && (E.type === 'income' || E.type === 'transfer')) { E.type = 'expense'; E.cat = '🧾'; } draw(); }
+    else if (x === 'acc') { accId = v; setBook(bid); E.matchId = ''; if (E.type === 'transfer' && E.toAccountId === v) E.toAccountId = pickTo(v); draw(); }
+    else if (x === 'toacc') { E.toAccountId = v; E.toAmount = ''; E.matchId = ''; draw(); }
+    else if (x === 'newcash') { E.toAccountId = cashAccount(cur).id; E.toAmount = ''; E.matchId = ''; draw(); }
+    else if (x === 'match') {
+      const o = S.doc.entries[v];
+      if (E.matchId === v) E.matchId = '';
+      else if (ex.type === 'income') { accId = accountOf(o).id; setBook(bid); E.matchId = v; E.amount = toInput(o.amount, cur); E.toAccountId = accountOf(ex).id; E.toAmount = toInput(ex.amount, accOf(E.toAccountId).currency); }
+      else { E.matchId = v; E.toAccountId = accountOf(o).id; E.toAmount = toInput(o.amount, accOf(E.toAccountId).currency); }
+      draw();
+    }
     else if (x === 'cur') { pickCurrency(cur).then(async c => {
       if (!c || c === cur) return;
       if (bookEntries(bid).length && !(await askConfirm({ title: T('Change currency for “{name}”?', { name: b.personal ? T('My money') : b.name }), message: T('All amounts in this book switch to {cur}. Numbers are kept, not converted.', { cur: c }), ok: T('Change') }))) return;
@@ -204,6 +261,12 @@ function entrySheet(entryId, preset, bookId) {
     else if (x === 'save') {
       const c = compute(), total = amt();
       if (total <= 0) { toast(T('Enter an amount')); return $('#ea', root).focus(); }
+      if (E.type === 'transfer') {
+        if (!E.toAccountId || E.toAccountId === accId) return toast(T('Choose two different accounts'));
+        if (received() <= 0) { toast(T('Enter the amount received')); const i = $('#eta', root); return i && i.focus(); }
+        saved = true; saveTransfer(ex, { bid, from: accOf(accId), to: toAcc(), total, toAmount: received(), E }); buzz(); closeSheet(); syncReceipts();
+        return;
+      }
       if (E.type === 'settle' && !c.ok) return toast(T('Choose who paid whom'));
       if (!c.ok) return toast(c.msg || T('Check the split'));
       const vals = (E.method === 'percent' || E.method === 'shares') ? Object.fromEntries(E.sel.map(i => [i, E.vals[i]])) : undefined;
@@ -219,6 +282,7 @@ function entrySheet(entryId, preset, bookId) {
       if (E.receipts.length && !isS) entry.receipts = E.receipts;
       if (ex && ex.fromRule) entry.fromRule = ex.fromRule;
       if (ex && ex.interestFor) entry.interestFor = ex.interestFor;
+      if (b.personal) { entry.accountId = storeAccount(accOf(accId)).id; if (ex && ex.skip) entry.skip = ex.skip; try { localStorage.setItem('sb.acc', entry.accountId); } catch {} }
       saved = true; saveEntry(entry, ex); materializeRecurring(); buzz(); closeSheet(); syncReceipts();
       try { localStorage.setItem('sb.last', bid); } catch {}
       if (S.ui.view === 'book' && S.ui.bookId !== bid) go('book/' + bid);
@@ -227,6 +291,17 @@ function entrySheet(entryId, preset, bookId) {
   });
   draw();
   if (!ex && !(preset && preset.type === 'settle')) setTimeout(() => { const a = $('#ea', root); a && a.focus(); }, 80);
+}
+
+/* Saves a transfer. When the other half was already recorded as its own entry, that one is folded in. */
+function saveTransfer(ex, { bid, from, to, total, toAmount, E }) {
+  const match = E.matchId && S.doc.entries[E.matchId], before = [ex, match].filter(Boolean).map(e => ({ ...e }));
+  const entry = { id: ex ? ex.id : uid(), bookId: bid, type: 'transfer', desc: E.desc.trim() || T('Transfer'), amount: total, toAmount, paidBy: me().id, split: {}, method: 'equal',
+    date: match && ex.type === 'income' ? match.date : E.date, cat: '🔁', note: [E.note.trim(), match && match.note].filter(Boolean).join(' · '), createdAt: ex ? ex.createdAt : now() };
+  if (E.receipts.length) entry.receipts = E.receipts;
+  batchPuts(() => { entry.accountId = storeAccount(from).id; entry.toAccountId = storeAccount(to).id; put('entries', entry); if (match) del('entries', match.id); });
+  const undo = !match ? undefined : () => { batchPuts(() => before.forEach(e => put('entries', { ...e }))); toast(T('Restored')); };
+  toast(T(ex ? 'Entry updated' : 'Transfer added'), undo);
 }
 
 /* Saving an edited recurring original must not duplicate its history. */
@@ -239,7 +314,7 @@ function saveEntry(entry, ex) {
   }
   batchPuts(() => {
     if (ex && ex.repeat && rep && ex.date !== entry.date)       // the original now covers this period: drop the untouched automatic copy
-      for (const o of live('entries')) if (o.fromRule === ex.id && samePeriod(rep, o.date, entry.date) && o.updatedAt === occurrenceStamp(o.date)) del('entries', o.id);
+      for (const o of live('entries')) if (o.fromRule === ex.id && samePeriod(rep, o.date, entry.date) && untouched(o)) del('entries', o.id);
     put('entries', entry);
   });
 }

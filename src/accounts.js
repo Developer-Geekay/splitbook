@@ -1,0 +1,273 @@
+/* SplitBook – Accounts, transfers between them and the screens for both. */
+'use strict';
+
+/* ───────────────────────── accounts ─────────────────────────
+   "My money" is split into accounts. Each has one currency, and every personal entry belongs to one. A transfer moves money
+   between two accounts and is neither income nor spending. Totals are kept per currency: nothing is ever converted. */
+const ACC_TYPES = [['bank', '🏦'], ['cash', '💵'], ['card', '💳'], ['wallet', '👛'], ['deposit', '🔒']];
+const typeIcon = t => (ACC_TYPES.find(x => x[0] === t) || ACC_TYPES[0])[1];
+const typeLabel = t => ({ bank: T('Bank'), cash: T('Cash'), card: T('Credit card'), wallet: T('Wallet'), deposit: T('Deposit') })[t] || T('Bank');
+const accountName = a => a.name || (a.type === 'bank' ? T('Main account') : typeLabel(a.type));
+const baseCurrency = () => (personalBook() || {}).currency || localeCurrency();
+const mainId = cur => 'acc-main-' + cur;
+const newAccount = (id, cur, type = 'bank') => ({ id, name: '', type, currency: cur, opening: 0, openingDate: '', auto: true, createdAt: 1, updatedAt: 1 });
+const accountById = id => { const a = id && S.doc.accounts[id]; return a && !a.deleted ? a : null; };
+/* The account for entries in `cur` that name none. It may not be stored yet ("virtual"). */
+function mainAccount(cur) {
+  const m = accountById(mainId(cur));
+  if (m && m.currency === cur) return m;
+  return live('accounts').filter(a => a.currency === cur).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))[0]
+    || { ...newAccount(m ? mainId(cur) + '.2' : mainId(cur), cur), virtual: true };
+}
+/* An entry without a live account (made before accounts existed, or by an older version) belongs to the default currency. */
+const accountOf = e => accountById(e.accountId) || mainAccount(baseCurrency());
+function storeAccount(a) { if (!a.virtual) return a; const { virtual, ...rec } = a; put('accounts', rec); return rec; }
+const entryCur = e => e.bookId === PERSONAL_ID ? accountOf(e).currency : (S.doc.books[e.bookId] || {}).currency;
+const touchesCur = (e, cur) => entryCur(e) === cur || (e.type === 'transfer' && (accountById(e.toAccountId) || {}).currency === cur);
+const touchesAcc = (e, id) => accountOf(e).id === id || (e.type === 'transfer' && e.toAccountId === id);
+
+function accountList() {
+  const list = live('accounts'), have = new Set(list.map(a => a.id));
+  for (const e of bookEntries(PERSONAL_ID)) { const a = accountOf(e); if (!have.has(a.id)) { have.add(a.id); list.push(a); } }
+  if (!list.length) list.push(mainAccount(baseCurrency()));
+  const base = baseCurrency(), order = ACC_TYPES.map(t => t[0]);
+  return list.sort((a, b) => (b.currency === base) - (a.currency === base) || a.currency.localeCompare(b.currency) || order.indexOf(a.type) - order.indexOf(b.type) || accountName(a).localeCompare(accountName(b)) || a.id.localeCompare(b.id));
+}
+const currencies = () => [...new Set(accountList().map(a => a.currency))];
+/* The currency the totals are shown in; chosen with the switch on Home, My money and Insights. */
+function viewCurrency() {
+  const all = currencies(), want = S.ui.cur || localStorage.getItem('sb.viewcur');
+  return all.includes(want) ? want : all.includes(baseCurrency()) ? baseCurrency() : all[0];
+}
+function setViewCurrency(c) { S.ui.cur = c; S.ui.acc = null; S.ui.limit = 40; try { localStorage.setItem('sb.viewcur', c); } catch {} render(); }
+const curSwitch = () => {
+  const all = currencies(), on = viewCurrency();
+  return all.length < 2 ? '' : `<div class="curswitch" role="group" aria-label="${eT('Currency')}">${all.map(c => `<button class="${c === on ? 'on' : ''}" data-act="view-cur" data-v="${esc(c)}" aria-pressed="${c === on}">${esc(c)}</button>`).join('')}</div>`;
+};
+
+/* Balance of every account: opening amount, income and spending, and transfers in and out. */
+function accountBalances(asOf) {
+  const bal = {};
+  for (const a of accountList()) bal[a.id] = !asOf || !a.openingDate || a.openingDate <= asOf ? a.opening || 0 : 0;
+  for (const e of bookEntries(PERSONAL_ID)) {
+    if (asOf && e.date > asOf) continue;
+    const id = accountOf(e).id;
+    if (e.type === 'income') bal[id] += e.amount;
+    else if (e.type === 'expense') bal[id] -= e.amount;
+    else if (e.type === 'transfer') { bal[id] -= e.amount; const to = accountById(e.toAccountId); if (to) bal[to.id] += e.toAmount; }
+  }
+  return bal;
+}
+function balanceOf(cur, asOf, skipType) {
+  const bal = accountBalances(asOf);
+  return accountList().filter(a => a.currency === cur && a.type !== skipType).reduce((s, a) => s + bal[a.id], 0);
+}
+
+/* Pins every personal entry to an account in the currency it was written in, so that joining two documents with different
+   currencies can never relabel an amount. Deterministic, so every device reaches the same result. */
+function adoptAccounts(doc) {
+  const pb = doc && doc.books && doc.books[PERSONAL_ID]; if (!pb || pb.deleted) return false;
+  doc.accounts = doc.accounts || {};
+  let id = mainId(pb.currency), changed = false;
+  while (doc.accounts[id] && !doc.accounts[id].deleted && doc.accounts[id].currency !== pb.currency) id += '.2';
+  for (const e of Object.values(doc.entries || {})) {
+    if (e.deleted || e.bookId !== PERSONAL_ID || e.accountId) continue;
+    const a = doc.accounts[id];
+    if (!a || a.deleted) doc.accounts[id] = { ...newAccount(id, pb.currency), updatedAt: ((a && a.updatedAt) || 0) + 1 };
+    doc.entries[e.id] = { ...e, accountId: id, updatedAt: e.updatedAt + 1 }; changed = true;
+  }
+  return changed;
+}
+function ensureAccounts() {
+  const pb = personalBook(); if (!pb || live('accounts').length) return;
+  const id = mainId(pb.currency), old = S.doc.accounts[id];
+  S.doc.accounts[id] = { ...newAccount(id, pb.currency), updatedAt: ((old && old.updatedAt) || 0) + 1 }; persist();
+}
+/* After an import brought real accounts, drop the untouched automatic one the empty app started with. */
+function pruneAutoAccounts(ids) {
+  for (const id of ids) {
+    const a = accountById(id);
+    if (a && a.auto && !a.name && !a.opening && live('accounts').length > 1 && !bookEntries(PERSONAL_ID).some(e => touchesAcc(e, id)))
+      S.doc.accounts[id] = { id, deleted: true, updatedAt: a.updatedAt + 1 };
+  }
+}
+function changeAccountCurrency(id, cur) {
+  const a = accountById(id); if (!a || a.currency === cur) return;
+  const k = digits(cur) - digits(a.currency), conv = v => k >= 0 ? v * 10 ** k : Math.round(v / 10 ** -k);
+  batchPuts(() => {
+    for (const e of bookEntries(PERSONAL_ID)) {
+      const out = accountOf(e).id === id, into = e.type === 'transfer' && e.toAccountId === id; if (!out && !into) continue;
+      const n = { ...e, accountId: accountOf(e).id };
+      if (out) { n.amount = conv(e.amount); n.split = Object.fromEntries(Object.entries(e.split || {}).map(([p, v]) => [p, conv(v)])); }
+      if (into) n.toAmount = conv(e.toAmount);
+      put('entries', n);
+    }
+    put('accounts', { ...a, currency: cur, opening: conv(a.opening || 0) });
+  });
+}
+function cashAccount(cur) {
+  const found = live('accounts').find(a => a.currency === cur && a.type === 'cash'); if (found) return found;
+  const id = 'acc-cash-' + cur, { auto, ...rec } = { ...newAccount(accountById(id) ? uid() : id, cur, 'cash'), createdAt: now() };
+  put('accounts', rec); return rec;
+}
+
+/* ───────────────────────── transfer suggestions ─────────────────────────
+   Money that left one account and arrived in another is usually recorded twice: once as spending, once as income.
+   Nothing changes until the user confirms. Across currencies, only rates the user has already recorded are used. */
+const MOVE_WORDS = /transfer|top.?up|payment|neft|imps|rtgs|beneficiary|sender name|sadad|withdraw|remit/i;
+const CASH_WORDS = /\batm\b|cash withdrawal|\bnwd\b|\batw\b/i;
+const entryText = e => (e.desc || '') + ' ' + (e.note || '');
+const dayNo = d => Math.round(Date.parse(d) / 864e5);
+const major = (v, cur) => v / factor(cur);
+function learnedRates() {
+  const seen = {};
+  for (const e of bookEntries(PERSONAL_ID)) {
+    if (e.type !== 'transfer') continue;
+    const a = accountOf(e), b = accountById(e.toAccountId); if (!b || a.currency === b.currency || !e.amount || !e.toAmount) continue;
+    const r = major(e.toAmount, b.currency) / major(e.amount, a.currency);
+    (seen[a.currency + '>' + b.currency] = seen[a.currency + '>' + b.currency] || []).push(r);
+    (seen[b.currency + '>' + a.currency] = seen[b.currency + '>' + a.currency] || []).push(1 / r);
+  }
+  return Object.fromEntries(Object.entries(seen).map(([k, v]) => [k, v.sort((x, y) => x - y)[Math.floor(v.length / 2)]]));
+}
+function transferSuggestions() {
+  if (memo && memo.moves) return memo.moves;
+  const es = bookEntries(PERSONAL_ID).filter(e => !e.repeat && !e.fromRule).reverse(), rates = learnedRates(), byDay = new Map();
+  for (const i of es) if (i.type === 'income') { const d = dayNo(i.date); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(i); }
+  const used = new Set(), found = [];
+  for (const o of es) {
+    if (o.type !== 'expense') continue;
+    const from = accountOf(o), day = dayNo(o.date), skip = o.skip || [];
+    let best = null;
+    for (let gap = 0; gap <= 3 && !best; gap++) for (const d of gap ? [day - gap, day + gap] : [day]) for (const i of byDay.get(d) || []) {
+      if (best || used.has(i.id) || skip.includes(i.id)) continue;
+      const to = accountOf(i); if (to.id === from.id) continue;
+      const hinted = MOVE_WORDS.test(entryText(o)) || MOVE_WORDS.test(entryText(i));
+      if (to.currency === from.currency) { if (hinted && i.amount === o.amount) best = i; }       // an equal refund on a card is not a transfer
+      else { const r = rates[from.currency + '>' + to.currency]; if (r && hinted && Math.abs(major(i.amount, to.currency) / major(o.amount, from.currency) / r - 1) < 0.03) best = i; }
+    }
+    if (best) { used.add(best.id); found.push({ out: o, in: best }); }
+    else if (from.type !== 'cash' && !skip.includes('cash') && CASH_WORDS.test(entryText(o))) found.push({ out: o, cash: true });
+  }
+  found.reverse();
+  if (memo) memo.moves = found;
+  return found;
+}
+/* Turns a suggestion into one transfer entry. Returns a function that undoes it. */
+function confirmTransfer(s) {
+  const o = S.doc.entries[s.out.id], i = s.in && S.doc.entries[s.in.id];
+  if (!o || o.deleted || o.type !== 'expense' || (s.in && (!i || i.deleted))) return null;
+  const before = [{ ...o }, i && { ...i }].filter(Boolean);
+  batchPuts(() => {
+    const from = storeAccount(accountOf(o)), to = s.cash ? cashAccount(from.currency) : storeAccount(accountOf(i));
+    const { repeat, loan, skip, vals, ...rest } = o;
+    put('entries', { ...rest, type: 'transfer', accountId: from.id, toAccountId: to.id, toAmount: s.cash ? o.amount : i.amount, split: {}, cat: '🔁',
+      note: [o.note, i && i.note].filter(Boolean).join(' · ').slice(0, 2000) });
+    if (i) del('entries', i.id);
+  });
+  return () => batchPuts(() => before.forEach(e => put('entries', { ...e })));
+}
+function dismissTransfer(s) {
+  const o = S.doc.entries[s.out.id]; if (!o) return;
+  put('entries', { ...o, skip: [...(o.skip || []), s.cash ? 'cash' : s.in.id] });
+}
+function confirmAllTransfers() {
+  const undo = []; batchPuts(() => { for (const s of transferSuggestions()) { const u = confirmTransfer(s); if (u) undo.push(u); } });
+  return { n: undo.length, undo: () => batchPuts(() => undo.reverse().forEach(u => u())) };
+}
+
+/* ───────────────────────── screens ───────────────────────── */
+const accountLabel = a => accountName(a) + (currencies().length > 1 ? ' · ' + a.currency : '');
+const transferRoute = e => { const to = accountById(e.toAccountId); return `${accountName(accountOf(e))} → ${to ? accountName(to) : '?'}`; };
+/* How a transfer reads in a list: seen from the currency being shown. */
+function transferAmount(e, cur) {
+  const from = accountOf(e).currency, to = (accountById(e.toAccountId) || {}).currency;
+  const main = from === to ? fmt(e.amount, from) : from === cur ? '−' + fmt(e.amount, from) : '+' + fmt(e.toAmount, to);
+  const other = from === to ? '' : from === cur ? fmt(e.toAmount, to) : fmt(e.amount, from);
+  return { main, other };
+}
+function transferBanner() {
+  const n = transferSuggestions().length;
+  return n ? `<button class="banner" data-act="review-transfers"><span>🔁</span><span><b>${esc(Tn(n, '{n} possible transfer', '{n} possible transfers'))}</b><small>${eT('Money moved between your own accounts is not income or spending.')}</small></span><i class="go">${eT('Review')} ›</i></button>` : '';
+}
+function accountsTab() {
+  const bal = accountBalances(), list = accountList();
+  const row = a => `<button class="mrow link-row acc" data-act="edit-account" data-id="${esc(a.id)}"><span class="tx-ico sm">${typeIcon(a.type)}</span>
+    <div class="grow"><b>${esc(accountName(a))}</b><br><small class="muted">${esc(typeLabel(a.type))}${a.rate ? ' · ' + eT('{n}% a year', { n: a.rate }) : ''}${a.maturity ? ' · ' + eT('matures {date}', { date: fullDate(a.maturity) }) : ''}</small></div>
+    <span class="${bal[a.id] < 0 ? 'neg' : ''}">${money(bal[a.id], a.currency)}${a.type === 'card' && bal[a.id] < 0 ? `<small class="muted">${eT('Owed')}</small>` : ''}</span></button>`;
+  return transferBanner() + currencies().map(c => `<div class="sec-h">${esc(c)} · ${money(list.filter(a => a.currency === c).reduce((s, a) => s + bal[a.id], 0), c)}</div>
+    <div class="card pad">${list.filter(a => a.currency === c).map(row).join('')}</div>`).join('') + `<button class="btn more" data-act="add-account">＋ ${eT('Add account')}</button>`;
+}
+
+function accountSheet(id) {
+  const ex = id && (accountList().find(a => a.id === id));
+  const A = ex ? { ...ex } : { id: uid(), name: '', type: 'bank', currency: viewCurrency(), opening: 0, openingDate: '', createdAt: now() };
+  const shown = v => v ? toInput(A.type === 'card' ? -v : v, A.currency) : '';
+  const F = { opening: shown(A.opening), rate: A.rate ? String(A.rate) : '' };
+  const o = openSheet('<div id="aform"></div>'), root = $('#aform', o);
+  const pull = () => { const g = s => $(s, root); if (g('#an')) A.name = g('#an').value; if (g('#ab')) F.opening = g('#ab').value; if (g('#ad')) A.openingDate = g('#ad').value; if (g('#ar')) F.rate = g('#ar').value; if (g('#am')) A.maturity = g('#am').value; };
+  const used = () => ex && bookEntries(PERSONAL_ID).some(e => touchesAcc(e, ex.id));
+  const draw = () => {
+    root.innerHTML = `<div class="sh-head"><h2>${ex ? eT('Edit account') : eT('Add account')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">✕</button></div>
+      <label class="field"><span>${eT('Account name')}</span><input id="an" value="${esc(A.name)}" maxlength="40" autocomplete="off" placeholder="${esc(accountName({ ...A, name: '' }))}"></label>
+      <div class="field"><span>${eT('Type')}</span><div class="pcs">${ACC_TYPES.map(([k, ico]) => `<button class="pc ${A.type === k ? 'on' : ''}" data-x="atype" data-v="${k}">${ico} ${esc(typeLabel(k))}</button>`).join('')}</div></div>
+      <div class="field"><span>${eT('Currency')}</span><button class="curbtn" data-x="acur"><b>${esc(symbol(A.currency) === A.currency ? A.currency : symbol(A.currency) + ' ' + A.currency)}</b><small>${esc(curName(A.currency))}</small><i>›</i></button></div>
+      <div class="row2"><label class="field"><span>${A.type === 'card' ? eT('Owed at the start') : eT('Opening balance')}</span><input id="ab" inputmode="decimal" value="${esc(F.opening)}" placeholder="0"></label>
+        <label class="field"><span>${eT('Opening date')}</span><input id="ad" type="date" value="${esc(A.openingDate || '')}"></label></div>
+      ${A.type === 'deposit' ? `<div class="row2"><label class="field"><span>${eT('Interest % / yr')}</span><input id="ar" inputmode="decimal" value="${esc(F.rate)}" placeholder="0"></label><label class="field"><span>${eT('Matures on')}</span><input id="am" type="date" value="${esc(A.maturity || '')}"></label></div>` : ''}
+      <div class="btns"><button class="cta" data-x="asave">${eT('Save')}</button>${ex ? `<button class="btn danger" data-x="adel" aria-label="${eT('Delete')}">🗑</button>` : ''}</div>
+      ${ex ? `<button class="btn more" data-x="ashow">${eT('Show entries')}</button>` : ''}`;
+  };
+  draw();
+  root.addEventListener('click', async e => {
+    const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x; pull();
+    if (x === 'close') closeSheet();
+    else if (x === 'atype') { A.type = t.dataset.v; draw(); }
+    else if (x === 'acur') { const c = await pickCurrency(A.currency); if (c) { A.currency = c; draw(); } }
+    else if (x === 'ashow') { closeSheet(); setViewCurrency(ex.currency); S.ui.acc = ex.id; S.ui.tab = 'entries'; render(); }
+    else if (x === 'adel') {
+      if (used()) return toast(T('This account has entries. Move or delete them first.'));
+      if (accountList().length < 2) return toast(T('Keep at least one account.'));
+      const old = del('accounts', ex.id); closeSheet(); if (old) toast(T('Account deleted'), () => put('accounts', old));
+    } else if (x === 'asave') {
+      const value = parseMoney(F.opening, A.currency);
+      if (ex && ex.currency !== A.currency && used() && !(await askConfirm({ title: T('Change currency for “{name}”?', { name: accountName(A) }), message: T('All amounts in this account switch to {cur}. Numbers are kept, not converted.', { cur: A.currency }), ok: T('Change') }))) return;
+      const { virtual, auto, ...rec } = A;
+      rec.name = A.name.trim(); rec.opening = A.type === 'card' ? -value || 0 : value;
+      if (A.type === 'deposit') { rec.rate = Math.max(0, toNumber(F.rate) || 0); rec.maturity = A.maturity || ''; } else { delete rec.rate; delete rec.maturity; }
+      batchPuts(() => {
+        if (ex && ex.currency !== rec.currency) { storeAccount(ex); changeAccountCurrency(ex.id, rec.currency); }
+        put('accounts', rec);
+      });
+      closeSheet(); toast(T(ex ? 'Account saved' : 'Account added'));
+    }
+  });
+}
+
+function transferSheet() {
+  const o = openSheet('<div id="tform"></div>'), root = $('#tform', o);
+  const draw = () => {
+    const all = transferSuggestions(), list = all.slice(0, 30);
+    root.innerHTML = `<div class="sh-head"><h2>${eT('Possible transfers')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">✕</button></div>
+      <p class="note">${eT('Confirm the ones that are right. They leave your income and spending totals. Withdrawn cash is added to your Cash account.')}</p>
+      ${list.map((s, n) => { const from = accountOf(s.out), to = s.cash ? null : accountOf(s.in);
+        return `<div class="card pad move"><div class="bal-top"><b>${esc(accountName(from))} → ${esc(s.cash ? typeLabel('cash') : accountName(to))}</b><span>${fmt(s.out.amount, from.currency)}${to && to.currency !== from.currency ? ' → ' + fmt(s.in.amount, to.currency) : ''}</span></div>
+          <small class="muted">${esc(fullDate(s.out.date))} · ${esc(s.out.desc)}${s.in ? ' ↔ ' + esc(s.in.desc) : ''}</small>
+          <div class="btns two"><button class="btn sm ghost" data-x="no" data-v="${n}">${eT('Not a transfer')}</button><button class="btn sm" data-x="yes" data-v="${n}">${eT('Confirm')}</button></div></div>`; }).join('')
+        || `<div class="empty small"><b>${eT('No more suggestions')}</b></div>`}
+      ${all.length > 1 ? `<button class="cta" data-x="allyes">${eT('Confirm all')} · ${all.length}</button>` : ''}`;
+    root.querySelectorAll('[data-x=yes],[data-x=no]').forEach(btn => { btn._s = list[+btn.dataset.v]; });
+  };
+  draw();
+  root.addEventListener('click', async e => {
+    const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x;
+    if (x === 'close') closeSheet();
+    else if (x === 'yes') { const undo = confirmTransfer(t._s); draw(); if (undo) toast(T('Marked as transfer'), () => { undo(); if (root.isConnected) draw(); }); }
+    else if (x === 'no') { dismissTransfer(t._s); draw(); }
+    else if (x === 'allyes') {
+      const n = transferSuggestions().length;
+      if (!(await askConfirm({ title: Tn(n, 'Confirm {n} suggestion?', 'Confirm all {n} suggestions?'), message: T('They become transfers and leave your income and spending totals.'), ok: T('Confirm') }))) return;
+      const done = confirmAllTransfers(); closeSheet(); toast(Tn(done.n, '{n} transfer confirmed', '{n} transfers confirmed'), done.undo);
+    }
+  });
+}

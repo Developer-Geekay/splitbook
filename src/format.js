@@ -15,6 +15,7 @@ const ymd = dt => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '
 const isoDay = d => ymd(new Date(d));
 const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00') - new Date(a + 'T00:00')) / 864e5);
 const shortDate = d => new Date(d + 'T00:00').toLocaleDateString(LOC(), { day: 'numeric', month: 'short' });
+const fullDate = d => new Date(d + 'T00:00').toLocaleDateString(LOC(), { day: 'numeric', month: 'short', year: 'numeric' });
 const dayLabel = d => {
   if (d === isoDay(Date.now())) return T('Today');
   if (d === isoDay(Date.now() - 864e5)) return T('Yesterday');

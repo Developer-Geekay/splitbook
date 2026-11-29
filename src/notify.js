@@ -20,11 +20,11 @@ function alertCandidates() {
   const m = me(), out = []; if (!m) return out;
   const today = isoDay(Date.now()), yest = isoDay(Date.now() - 864e5), tom = isoDay(Date.now() + 864e5);
   if (nPref('bills')) for (const e of live('entries')) {
-    if (!e.repeat || !PERIOD[e.repeat] || e.type === 'income') continue;
+    if (!e.repeat || !PERIOD[e.repeat] || e.type === 'income' || e.type === 'transfer') continue;
     const b = S.doc.books[e.bookId]; if (!b || b.deleted) continue;
     const mine = b.personal ? e.amount : (e.split[m.id] || 0); if (!mine) continue;
     const d = nextDue(e, yest); if (!d || d > tom) continue;
-    out.push({ key: 'bill:' + e.id + ':' + d, title: d === today ? T('{desc} due today', { desc: e.desc }) : T('{desc} due tomorrow', { desc: e.desc }), body: fmt(mine, b.currency) + ' · ' + (b.personal ? T('My money') : b.name) });
+    out.push({ key: 'bill:' + e.id + ':' + d, title: d === today ? T('{desc} due today', { desc: e.desc }) : T('{desc} due tomorrow', { desc: e.desc }), body: fmt(mine, entryCur(e)) + ' · ' + (b.personal ? T('My money') : b.name) });
   }
   if (nPref('loans')) for (const b of live('books')) for (const r of loanReport(b.id)) {
     if (r.settled || !r.due || (r.lender !== m.id && r.borrower !== m.id) || r.daysLeft > 2) continue;

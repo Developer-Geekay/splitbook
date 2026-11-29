@@ -8,10 +8,11 @@ const speechCtor = () => window.SpeechRecognition || window.webkitSpeechRecognit
 const voiceCtx = () => ({ today: isoDay(Date.now()), people: live('people'), books: live('books'), meId: me() && me().id, personalId: PERSONAL_ID, currentBookId: S.ui.view === 'book' ? S.ui.bookId : null });
 const VOICE_EXAMPLES = ['Lunch 250 yesterday', 'Got salary 50000', 'Taxi 180 today', 'Netflix 649 every month'];
 function voiceBook(P) { return S.doc.books[P.bookId] && !S.doc.books[P.bookId].deleted ? S.doc.books[P.bookId] : personalBook(); }
+const voiceCur = b => b.personal ? viewCurrency() : b.currency;   // "My money" takes the currency being shown
 function voiceDesc(P) { return P.desc || catName(P.cat) || T(P.type === 'income' ? 'Income' : 'Expense'); }
 function voiceSave(P) {
   const b = voiceBook(P); if (!b || !(P.amount > 0)) return null;
-  const me0 = me().id, total = Math.round(P.amount * factor(b.currency)); if (total <= 0) return null;
+  const me0 = me().id, total = Math.round(P.amount * factor(voiceCur(b))); if (total <= 0) return null;
   let paidBy = me0, split = {}, method = 'equal';
   if (P.type === 'income') split = {};
   else if (b.personal) split = { [me0]: total };
@@ -20,6 +21,7 @@ function voiceSave(P) {
   const e = { id: uid(), bookId: b.id, type: P.type, desc: voiceDesc(P), amount: total, paidBy, split, method, date: P.date, cat: P.cat, note: '', createdAt: now() };
   if (P.repeat) e.repeat = P.repeat;
   if (P.loan) e.loan = { rate: 0, due: '' };
+  if (b.personal) e.accountId = storeAccount(mainAccount(viewCurrency())).id;
   put('entries', e); materializeRecurring(); buzz();
   try { localStorage.setItem('sb.last', b.id); } catch {}
   return e;
@@ -38,7 +40,7 @@ function voiceSheet() {
     return best;
   };
   function prevHtml() {
-    const b = voiceBook(P), cur = b.currency, isI = P.type === 'income', who = id => pname(id);
+    const b = voiceBook(P), cur = voiceCur(b), isI = P.type === 'income', who = id => pname(id);
     const lines = [];
     lines.push(`<span>${esc(b.personal ? T('My money') : b.name)}</span>`);
     if (P.loan === 'lent') lines.push(`<span>${eT('Lent {amt} to {who}', { amt: fmt(Math.round(P.amount * factor(cur)), cur), who: who(P.sel[0]) })}</span>`);
@@ -90,7 +92,7 @@ function voiceSheet() {
     } else if (x === 'vsave' && P) {
       const en = voiceSave(P); if (!en) return;
       saved = true; closeSheet();
-      toast(T('Added {desc} · {amt}', { desc: en.desc, amt: fmt(en.amount, S.doc.books[en.bookId].currency) }), () => { del('entries', en.id); toast(T('Entry deleted')); });
+      toast(T('Added {desc} · {amt}', { desc: en.desc, amt: fmt(en.amount, entryCur(en)) }), () => { del('entries', en.id); toast(T('Entry deleted')); });
     }
   });
   root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'vtext') { e.preventDefault(); const v = e.target.value.trim(); if (v) finish(v); } });

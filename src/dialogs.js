@@ -79,7 +79,17 @@ function pickCurrency(current) {
 }
 /* Changing a book's currency keeps the face value of every amount (₹100.00 → ¥100): no exchange-rate conversion. */
 function changeCurrency(bookId, cur) {
-  const b = S.doc.books[bookId]; if (!b || b.currency === cur) return;
+  const b = S.doc.books[bookId]; if (!b) return;
+  if (bookId === PERSONAL_ID) {                    // only when every account shares one currency: they all switch together
+    if (currencies().length > 1) return;
+    batchPuts(() => {
+      if (adoptAccounts(S.doc)) touched();
+      for (const a of accountList()) changeAccountCurrency(storeAccount(a).id, cur);
+      if (b.currency !== cur) put('books', { ...S.doc.books[bookId], currency: cur });
+    });
+    return;
+  }
+  if (b.currency === cur) return;
   const k = digits(cur) - digits(b.currency), m = 10 ** Math.abs(k), conv = v => k >= 0 ? v * m : Math.round(v / m);
   batchPuts(() => {
   for (const e of bookEntries(bookId)) {

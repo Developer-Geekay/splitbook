@@ -50,7 +50,7 @@ async function signIn() {
   try {
     await requestToken(true);
     const u = await (await gfetch('https://www.googleapis.com/oauth2/v3/userinfo')).json();
-    const who = u.email || u.sub || '', hasData = live('entries').length || live('books').some(b => !b.personal);
+    const who = u.email || u.sub || '', hasData = live('entries').length || live('books').some(b => !b.personal) || live('accounts').some(a => a.opening);
     if (S.meta.owner && who && who !== S.meta.owner && hasData) {       // a different account: never copy data into it unasked
       const yes = await askConfirm({ title: T('Add this device’s data to {who}?', { who }), ok: T('Add and sign in'),
         message: T('The books and entries here were last synced with {old}. If you continue, they are also copied into {who}’s Google Drive.', { old: S.meta.owner, who }) });
@@ -123,14 +123,18 @@ async function sync(interactive) {
       if (!f) await resetReceiptUploads();                               // a brand-new data file: its Drive may lack the receipts too
       if (remote) remote = sanitizeDoc(remote);
       // Brand-new device: adopt remote wholesale instead of merging a pristine local doc.
-      const pristine = !live('books').filter(b => !b.personal).length && !live('entries').length;
-      if (remote && pristine) { for (const p of live('people')) if (p.isMe && !remote.people[p.id]) delete S.doc.people[p.id]; }
+      const pristine = !live('books').filter(b => !b.personal).length && !live('entries').length && !live('accounts').some(a => !a.auto || a.opening);
+      if (remote && pristine) {
+        for (const p of live('people')) if (p.isMe && !remote.people[p.id]) delete S.doc.people[p.id];
+        for (const a of live('accounts')) if (!remote.accounts[a.id]) delete S.doc.accounts[a.id];
+      }
       before = S.meta.lastSync && !pristine ? new Set(Object.keys(S.doc.entries)) : null;
+      const adopted = [adoptAccounts(S.doc), adoptAccounts(remote)].some(Boolean);   // each side's amounts keep their own currency
       const m = mergeDocs(S.doc, remote);
       S.doc = m.doc;
       ensureMe(); const unified = unifyMe(); ensurePersonal();
-      if (unified) markDirty();
-      changed = m.localChanged || unified;
+      if (unified || adopted) markDirty();
+      changed = m.localChanged || unified || adopted;
       if (!remote || m.remoteStale || S.meta.dirty) {
         const at = rev, w = await driveWrite(f && f.id, S.doc);
         f = { id: w.id }; ver = w.version; S.meta.dirty = rev !== at;
@@ -159,10 +163,12 @@ function ensurePersonal() {
   const b = S.doc.books[PERSONAL_ID];
   if (!b) { S.doc.books[PERSONAL_ID] = { id: PERSONAL_ID, name: 'My money', emoji: '👛', currency: localeCurrency(), memberIds: [m.id], personal: true, createdAt: 1, updatedAt: 1 }; persist(); }
   else if (!b.deleted && b.memberIds[0] !== m.id) b.memberIds = [m.id];     // follow this device's "me"
+  ensureAccounts();
 }
-function monthStats(bookId, ym) {
+/* Income and spending of one month. "My money" is counted in one currency; transfers are neither. */
+function monthStats(bookId, ym, cur = bookId === PERSONAL_ID ? viewCurrency() : null) {
   let inc = 0, exp = 0;
-  for (const e of bookEntries(bookId)) { if (!e.date.startsWith(ym)) continue; if (e.type === 'income') inc += e.amount; else if (e.type === 'expense') exp += e.amount; }
+  for (const e of bookEntries(bookId)) { if (!e.date.startsWith(ym) || (cur && entryCur(e) !== cur)) continue; if (e.type === 'income') inc += e.amount; else if (e.type === 'expense') exp += e.amount; }
   return { inc, exp, net: inc - exp };
 }
 function statusInfo() {

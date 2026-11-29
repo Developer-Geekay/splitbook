@@ -26,7 +26,7 @@ function setupView() {
 function finishSetup() {
   const d = S.ui.setupDraft || {}, name = (d.name || '').trim(), m = me(), pb = personalBook();
   if (name && m) put('people', { ...m, name });
-  if (pb && d.cur && pb.currency !== d.cur) put('books', { ...pb, currency: d.cur });
+  if (pb && d.cur && pb.currency !== d.cur) changeCurrency(PERSONAL_ID, d.cur);
   S.meta.lang = LANG; S.meta.setup = true; persist(); S.ui.setupDraft = null; render(); toast(T("You're all set"));
 }
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'sn') { e.preventDefault(); finishSetup(); } });
@@ -67,12 +67,13 @@ function fitAmounts() {
 const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
 const whoName = id => (me() && id === me().id) ? T('you') : pname(id);
 function recurringBlock(b) {
-  const ts = live('entries').filter(e => e.bookId === b.id && e.repeat && PERIOD[e.repeat]);
+  const cur = b.personal ? viewCurrency() : b.currency;
+  const ts = live('entries').filter(e => e.bookId === b.id && e.repeat && PERIOD[e.repeat] && (!b.personal || entryCur(e) === cur));
   if (!ts.length) return '';
   const sum = f => Math.round(ts.filter(f).reduce((s, t) => s + perMonth(t), 0)), inc = sum(t => t.type === 'income'), exp = sum(t => t.type !== 'income');
-  const parts = []; if (inc) parts.push('+' + fmt(inc, b.currency)); if (exp || !inc) parts.push((inc ? '−' : '') + fmt(exp, b.currency));
+  const parts = []; if (inc) parts.push('+' + fmt(inc, cur)); if (exp || !inc) parts.push((inc ? '−' : '') + fmt(exp, cur));
   return `<div class="sec-h">${eT('Recurring · {amt}/mo', { amt: parts.join(' · ') })}</div>` + ts.map(t => `<button class="tx rec" data-act="edit-entry" data-id="${esc(t.id)}"><span class="tx-ico">${t.type === 'income' ? esc(t.cat || '💼') : '🔁'}</span>
-    <span class="tx-mid"><b>${esc(t.desc)}</b><small>${eT('Every {period} · next {date}', { period: T(PERIOD[t.repeat]), date: shortDate(nextDue(t)) })}</small></span><span class="tx-end">${t.type === 'income' ? `<b class="pos">+${fmt(t.amount, b.currency)}</b><small>${eT("income")}</small>` : `<b>${fmt(t.amount, b.currency)}</b><small>${b.personal ? eT('expense') : eT('{who} pays', { who: pname(t.paidBy) })}</small>`}</span></button>`).join('') + `<div class="sec-h">${eT("Activity")}</div>`;
+    <span class="tx-mid"><b>${esc(t.desc)}</b><small>${eT('Every {period} · next {date}', { period: T(PERIOD[t.repeat]), date: shortDate(nextDue(t)) })}</small></span><span class="tx-end">${t.type === 'income' ? `<b class="pos">+${fmt(t.amount, cur)}</b><small>${eT("income")}</small>` : `<b>${fmt(t.amount, cur)}</b><small>${b.personal ? eT('expense') : eT('{who} pays', { who: pname(t.paidBy) })}</small>`}</span></button>`).join('') + `<div class="sec-h">${eT("Activity")}</div>`;
 }
 function loansBlock(b) {
   const rs = loanReport(b.id), cur = b.currency; if (!rs.length) return '';
@@ -108,8 +109,8 @@ function dashData() {
   for (const r of costRows(cur)) { if (!r.cost) continue; if (r.date === today) t += r.cost; if (r.date >= wk && r.date <= today) w += r.cost; }
   let next = null; const horizon = isoDay(Date.now() + 30 * 864e5), from = isoDay(Date.now() - 864e5);
   for (const e of live('entries')) {
-    if (!e.repeat || !PERIOD[e.repeat] || e.type === 'income') continue;
-    const b = S.doc.books[e.bookId]; if (!b || b.deleted || b.currency !== cur) continue;
+    if (!e.repeat || !PERIOD[e.repeat] || e.type === 'income' || e.type === 'transfer') continue;
+    const b = S.doc.books[e.bookId]; if (!b || b.deleted || entryCur(e) !== cur) continue;
     const mine = b.personal ? e.amount : ((m && e.split[m.id]) || 0); if (!mine) continue;
     const d = nextDue(e, from); if (d && d <= horizon && (!next || d < next.d)) next = { d, e, mine, cur };
   }
@@ -130,17 +131,18 @@ function recentView() {
   const m = me(), list = live('entries').sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 5);
   if (!list.length) return `<div class="sec-h">${eT('Recent activity')}</div><div class="card empty-art">${art('receipt')}<b>${eT('Your latest entries will show up here')}</b><p>${eT(window.SB_VOICE_BUTTON ? 'Tap Add or the mic to start' : 'Tap Add to start')}</p></div>`;
   return `<div class="sec-h">${eT('Recent activity')}</div><div class="card pad recent">` + list.map(e => {
-    const b = S.doc.books[e.bookId] || {}, cur = b.currency || primaryCurrency(), isS = e.type === 'settle', inc = e.type === 'income';
+    const b = S.doc.books[e.bookId] || {}, cur = entryCur(e) || primaryCurrency(), isS = e.type === 'settle', inc = e.type === 'income', isT = e.type === 'transfer';
     const mn = b.personal ? (inc ? e.amount : -e.amount) : (m ? (e.paidBy === m.id ? e.amount : 0) - (e.split[m.id] || 0) : 0);
-    const right = mn === 0 ? `<span class="muted">—</span>` : `<b class="${mn > 0 ? 'pos' : 'neg'}">${mn > 0 ? '+' : '−'}${fmt(Math.abs(mn), cur)}</b>`;
-    return `<button class="mrow link-row" data-act="edit-entry" data-id="${esc(e.id)}"><span class="tx-ico sm ${isS || inc ? 'pay' : ''}">${isS ? '🤝' : esc(e.cat || (inc ? '💼' : '🧾'))}</span>
-      <div class="grow"><b>${esc(isS ? T('Payment') : (e.desc || T(inc ? 'Income' : 'Expense')))}</b><br><small class="muted">${esc(b.personal ? T('My money') : (b.name || ''))} · ${esc(dayLabel(e.date))}</small></div><span>${right}</span></button>`;
+    const right = isT ? `<b class="muted">${fmt(e.amount, cur)}</b>` : mn === 0 ? `<span class="muted">—</span>` : `<b class="${mn > 0 ? 'pos' : 'neg'}">${mn > 0 ? '+' : '−'}${fmt(Math.abs(mn), cur)}</b>`;
+    const where = isT ? transferRoute(e) : b.personal ? (accountList().length > 1 ? accountName(accountOf(e)) : T('My money')) : (b.name || '');
+    return `<button class="mrow link-row" data-act="edit-entry" data-id="${esc(e.id)}"><span class="tx-ico sm ${isS || inc || isT ? 'pay' : ''}">${isS ? '🤝' : isT ? '🔁' : esc(e.cat || (inc ? '💼' : '🧾'))}</span>
+      <div class="grow"><b>${esc(isS ? T('Payment') : (e.desc || (isT ? T('Transfer') : T(inc ? 'Income' : 'Expense'))))}</b><br><small class="muted">${esc(where)} · ${esc(dayLabel(e.date))}</small></div><span>${right}</span></button>`;
   }).join('') + `</div>`;
 }
 
 function mySlide(pb) {
   if (!pb) return '';
-  const cur = pb.currency, ym = isoDay(Date.now()).slice(0, 7), st = monthStats(pb.id, ym);
+  const cur = viewCurrency(), ym = isoDay(Date.now()).slice(0, 7), st = monthStats(pb.id, ym, cur);
   return `<section class="hero alt"><div class="hero-l">${eT('My money')} · ${new Date().toLocaleDateString(LOC(), { month: 'long' })}</div>
     <div class="hero-n ${st.net < 0 ? 'neg' : ''}">${money(st.net, cur, true)}</div><div class="hero-s">${eT("left this month")}</div>
     <div class="hero-row"><div><span class="dot pos"></span>${eT("Income")}<b>${fmt(st.inc, cur)}</b></div><div><span class="dot neg"></span>${eT("Spent")}<b>${fmt(st.exp, cur)}</b></div></div>
@@ -177,35 +179,46 @@ function homeView() {
   return `<header class="top"><div>${name ? `<small>${eT("Hi")},</small><h1>${esc(name)} 👋</h1>` : `<h1>${eT("Welcome")} 👋</h1>`}</div>${statusPill()}
       <button class="iconbtn" data-act="open-insights" aria-label="${eT("Net worth and insights")}">📊</button><button class="iconbtn" data-act="settings" aria-label="${eT("Settings")}">${m ? avatar(m.id) : '⚙️'}</button></header>
     <main><div class="sl-tabs" role="tablist"><button data-act="slide" data-i="0" class="${si === 0 ? 'on' : ''}">${eT("Overall")}</button><button data-act="slide" data-i="1" class="${si === 1 ? 'on' : ''}">${eT("My money")}</button></div>
-      <div class="slides" id="slides"><div class="slide">${hero}</div><div class="slide">${mySlide(pb)}</div></div>${dueBanner()}${backup}${quickView()}${recentView()}<div class="sec-h">${eT("Shared books")}</div><div class="list">${cards}<button class="bk new" data-act="new-book"><span class="bk-ico">＋</span><span class="bk-mid"><b>${books.length ? T("New book") : T("New shared book")}</b>${books.length ? '' : '<small class="muted">' + eT('Split costs with friends, a trip, your flat…') + '</small>'}</span></button></div></main>
+      <div class="slides" id="slides"><div class="slide">${hero}</div><div class="slide">${mySlide(pb)}</div></div>${curSwitch()}${dueBanner()}${backup}${quickView()}${recentView()}<div class="sec-h">${eT("Shared books")}</div><div class="list">${cards}<button class="bk new" data-act="new-book"><span class="bk-ico">＋</span><span class="bk-mid"><b>${books.length ? T("New book") : T("New shared book")}</b>${books.length ? '' : '<small class="muted">' + eT('Split costs with friends, a trip, your flat…') + '</small>'}</span></button></div></main>
     <div class="fabs">${window.SB_VOICE_BUTTON ? `<button class="micfab" data-act="voice" aria-label="${eT('Add by voice')}">🎤</button>` : ''}<button class="fab" data-act="quick-add" aria-label="${eT("Add")}"><i>＋</i><span>${eT("Add")}</span></button></div>`;
 }
 
+function openAccounts() { S.ui.tab = 'accounts'; if (location.hash === '#book/' + PERSONAL_ID) render(); else go('book/' + PERSONAL_ID); }
+function personalRow(e, cur) {
+  if (e.type === 'transfer') {
+    const a = transferAmount(e, cur);
+    return `<button class="tx" data-act="edit-entry" data-id="${esc(e.id)}"><span class="tx-ico pay">🔁</span><span class="tx-mid"><b>${esc(e.desc || T('Transfer'))}</b><small>${esc(transferRoute(e))}${rcMark(e)}</small></span>
+      <span class="tx-end"><b class="muted">${a.main}</b>${a.other ? `<small class="muted">${a.other}</small>` : ''}</span></button>`;
+  }
+  const inc = e.type === 'income';
+  return `<button class="tx" data-act="edit-entry" data-id="${esc(e.id)}"><span class="tx-ico ${inc ? 'pay' : ''}">${esc(e.cat || (inc ? '💼' : '🧾'))}</span>
+    <span class="tx-mid"><b>${esc(e.desc || (inc ? T('Income') : T('Expense')))}</b><small>${esc(catName(e.cat) || (inc ? T('Income') : T('Expense')))}${accountList().length > 1 ? ' · ' + esc(accountName(accountOf(e))) : ''}${e.fromRule || e.repeat ? ' · 🔁' : ''}${rcMark(e)}</small></span>
+    <span class="tx-end"><b class="${inc ? 'pos' : 'neg'}">${inc ? '+' : '−'}${fmt(e.amount, cur)}</b></span></button>`;
+}
 function personalView(b) {
-  const cur = b.currency, tab = S.ui.tab === 'summary' ? 'summary' : 'entries', es = bookEntries(b.id);
-  const ym = isoDay(Date.now()).slice(0, 7), st = monthStats(b.id, ym);
-  const balance = es.reduce((s, e) => s + (e.type === 'income' ? e.amount : e.type === 'expense' ? -e.amount : 0), 0);
+  const cur = viewCurrency(), tab = ['summary', 'accounts'].includes(S.ui.tab) ? S.ui.tab : 'entries';
+  const only = accountById(S.ui.acc), es = bookEntries(b.id).filter(e => only ? touchesAcc(e, only.id) : touchesCur(e, cur));
+  const ym = isoDay(Date.now()).slice(0, 7), st = monthStats(b.id, ym, cur);
   const hero = `<section class="hero compact"><div class="hero-l">${new Date().toLocaleDateString(LOC(), { month: 'long', year: 'numeric' })}</div>
     <div class="hero-n ${st.net < 0 ? 'neg' : ''}">${money(st.net, cur, true)}</div><div class="hero-s">${eT("income minus spending this month")}</div>
-    <div class="hero-row"><div><span class="dot pos"></span>${eT("Income")}<b>${fmt(st.inc, cur)}</b></div><div><span class="dot neg"></span>${eT("Spent")}<b>${fmt(st.exp, cur)}</b></div><div>${eT("All-time")}<b>${money(balance, cur)}</b></div></div></section>`;
-  const tabs = [['entries', T("Activity")], ['summary', T("Summary")]].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${l}</button>`).join('');
+    <div class="hero-row"><div><span class="dot pos"></span>${eT("Income")}<b>${fmt(st.inc, cur)}</b></div><div><span class="dot neg"></span>${eT("Spent")}<b>${fmt(st.exp, cur)}</b></div><div>${eT("Balance")}<b>${money(balanceOf(cur), cur)}</b></div></div></section>`;
+  const tabs = [['entries', T("Activity")], ['accounts', T("Accounts")], ['summary', T("Summary")]].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${l}</button>`).join('');
   let body = '';
-  if (tab === 'entries') {
+  if (tab === 'accounts') body = accountsTab();
+  else if (tab === 'entries') {
     let last = '';
     body = es.length ? es.slice(0, S.ui.limit).map(e => {
       const day = dayLabel(e.date), head = day !== last ? `<div class="day">${day}</div>` : ''; last = day;
-      const inc = e.type === 'income';
-      return head + `<button class="tx" data-act="edit-entry" data-id="${esc(e.id)}"><span class="tx-ico ${inc ? 'pay' : ''}">${esc(e.cat || (inc ? '💼' : '🧾'))}</span>
-        <span class="tx-mid"><b>${esc(e.desc || (inc ? T('Income') : T('Expense')))}</b><small>${esc(catName(e.cat) || (inc ? T('Income') : T('Expense')))}${e.fromRule || e.repeat ? ' · 🔁' : ''}${rcMark(e)}</small></span>
-        <span class="tx-end"><b class="${inc ? 'pos' : 'neg'}">${inc ? '+' : '−'}${fmt(e.amount, cur)}</b></span></button>`;
+      return head + personalRow(e, cur);
     }).join('') + (es.length > S.ui.limit ? `<button class="btn more" data-act="more">${eT('Show older · {n} more', { n: es.length - S.ui.limit })}</button>` : '')
       : `<div class="empty"><div class="ico">👛</div><b>${eT("Nothing here yet")}</b><p>${hT('Tap {add} to record your first income or expense.', { add: '<b>' + eT('Add') + '</b>' })}</p></div>`;
-    body = recurringBlock(b) + body;
+    const filter = only ? `<button class="banner" data-act="clear-acc"><span>${typeIcon(only.type)}</span><span><b>${esc(accountName(only))}</b><small>${money(accountBalances()[only.id], only.currency)}</small></span><i>✕</i></button>` : '';
+    body = filter + transferBanner() + (only ? '' : recurringBlock(b)) + body;
   } else {
     const months = [];
-    for (let i = 5; i >= 0; i--) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); const k = ymd(d).slice(0, 7); months.push({ k, label: d.toLocaleDateString(LOC(), { month: 'short' }), ...monthStats(b.id, k) }); }
+    for (let i = 5; i >= 0; i--) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); const k = ymd(d).slice(0, 7); months.push({ k, label: d.toLocaleDateString(LOC(), { month: 'short' }), ...monthStats(b.id, k, cur) }); }
     const max = Math.max(1, ...months.flatMap(m => [m.inc, m.exp]));
-    const cats = {}; es.filter(e => e.type === 'expense' && e.date.startsWith(ym)).forEach(e => { const k = catName(e.cat) || 'Other'; (cats[k] = cats[k] || { v: 0, ico: e.cat || '🧾' }).v += e.amount; });
+    const cats = {}; bookEntries(b.id).filter(e => e.type === 'expense' && e.date.startsWith(ym) && entryCur(e) === cur).forEach(e => { const k = catName(e.cat) || 'Other'; (cats[k] = cats[k] || { v: 0, ico: e.cat || '🧾' }).v += e.amount; });
     const top = Object.entries(cats).sort((a, c) => c[1].v - a[1].v), tot = top.reduce((s, [, c]) => s + c.v, 0) || 1;
     body = `<div class="sec-h">${eT("Last 6 months")}</div><div class="card pad">${months.map(m => `<div class="mrow"><b>${m.label}</b><div class="bars"><i class="pos" style="width:${m.inc / max * 100}%"></i><i class="neg" style="width:${m.exp / max * 100}%"></i></div><span class="${m.net < 0 ? 'neg' : m.net > 0 ? 'pos' : 'muted'}">${m.net ? money(m.net, cur, true) : '—'}</span></div>`).join('')}</div>
       <div class="sec-h">${eT("Where it went this month")}</div>` + (top.length ? `<div class="card pad">${top.map(([name, c]) => `<div class="mrow cat"><span class="ci">${esc(c.ico)}</span><div class="grow"><div class="bal-top"><b>${esc(name)}</b><span>${fmt(c.v, cur)}</span></div><div class="bar"><i class="neg" style="width:${c.v / tot * 100}%"></i></div></div><small class="muted">${Math.round(c.v / tot * 100)}%</small></div>`).join('')}</div>`
@@ -213,7 +226,7 @@ function personalView(b) {
   }
   return `<header class="top"><button class="iconbtn" data-act="back" aria-label="${eT("Back")}">‹</button><div class="grow"><h1>👛 ${eT("My money")}</h1></div>${statusPill()}
     <button class="iconbtn" data-act="settings" aria-label="${eT("Settings")}">⚙️</button></header>
-    <main>${hero}<div class="tabs" role="tablist">${tabs}</div>${body}</main>
+    <main>${curSwitch()}${hero}<div class="tabs" role="tablist">${tabs}</div>${body}</main>
     <div class="fabs">${window.SB_VOICE_BUTTON ? `<button class="micfab" data-act="voice" aria-label="${eT('Add by voice')}">🎤</button>` : ''}<button class="fab" data-act="new-entry" aria-label="${eT("Add")}"><i>＋</i><span>${eT("Add")}</span></button></div>`;
 }
 

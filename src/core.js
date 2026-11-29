@@ -23,7 +23,7 @@ function T(k, v) { const d = LANG !== 'en' && window.I18N && window.I18N[LANG]; 
 const eT = (k, v) => esc(T(k, v)), hT = T, Tn = (n, one, many, v) => T(n === 1 ? one : many, { ...v, n });
 const LOC = () => LANG === 'en' ? (navigator.language || 'en-IN') : langInfo()[3] + '-u-nu-latn';   // Latin digits, Indian digit grouping
 const LOCN = () => LANG === 'mr' ? 'hi-IN-u-nu-latn' : LOC();                                       // numbers: Marathi's own data lacks lakh grouping
-const COLL = ['people', 'books', 'entries'];
+const COLL = ['people', 'books', 'accounts', 'entries'];
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AUD', 'CAD', 'JPY', 'SGD', 'AED', 'CHF', 'CNY', 'BRL', 'ZAR', 'MXN'];
 const SCOPE = 'openid email profile https://www.googleapis.com/auth/drive.appdata';
 const FILE_NAME = 'splitbook-data.json';

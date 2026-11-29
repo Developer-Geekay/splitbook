@@ -372,3 +372,16 @@ body{line-height:1.5}.hero-n,.mm-n{line-height:1.15}
 .field input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
 .curchip{display:flex;flex-direction:column;align-items:center;gap:0;padding:6px 10px;border-radius:14px;background:var(--soft);color:var(--ink);flex:none;line-height:1.1}
 .curchip b{font-size:26px;font-weight:700}.curchip small{font-size:11px;font-weight:700;color:var(--brand)}
+
+/* accounts: currency switch, account rows, transfer form and suggestions */
+.curswitch{display:flex;justify-content:center;gap:4px;padding:4px;background:var(--soft);border-radius:14px;width:max-content;max-width:100%;margin:0 auto 12px;flex-wrap:wrap}
+.curswitch button{padding:7px 16px;min-height:34px;border-radius:11px;font-weight:700;font-size:13px;color:var(--muted)}.curswitch button.on{background:var(--card);color:var(--ink);box-shadow:var(--sh)}
+.seg2 button:nth-child(3){padding-left:14px;padding-right:14px}.sh-head .seg2{flex-wrap:wrap;min-width:0}.sh-head .seg2 button{padding-left:14px;padding-right:14px}
+#accs .pc,#toaccs .pc,.pc[data-x=atype]{padding-left:12px;min-height:36px}
+.mrow.acc small{display:block;font-weight:500}.mrow.acc>span:last-child{white-space:nowrap}
+.mrow.match.on{color:var(--brand)}.mrow.match.on b{color:var(--brand)}
+.move{margin-bottom:10px}.move .btns{margin-top:10px}.move small{display:block;overflow-wrap:anywhere}
+.banner>span:nth-child(2){min-width:0;overflow-wrap:anywhere}.banner i{white-space:nowrap}
+.tx-end small.muted,.tx-end b.muted{color:var(--muted)}
+.move .btns{flex-wrap:wrap}.move .btns>*{flex:1 1 auto;min-width:0;white-space:normal}
+.banner i.go{font-size:14px;font-weight:700;color:var(--brand)}

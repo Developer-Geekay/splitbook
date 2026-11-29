@@ -9,9 +9,10 @@ Reads
     <in>/D360/*.pdf             account statements, SAR
     <in>/SAB/*.pdf              credit card statements, SAR
     <in>/SNB/*.xls              account statements, SAR
-Writes, for each currency found (one "My money" can only hold one currency)
-    <out>/splitbook-<cur>.json  a backup the app can import: statement rows in "My money", deposits as loans
-    <out>/expected-<cur>.json   totals taken from the statements, used by tests/statements.test.js
+Writes
+    <out>/splitbook-all.json    one backup the app can import: an account for each bank, card, deposit and cash, with the
+                                statement rows as their entries. Transfers are not guessed here; the app suggests them.
+    <out>/expected-all.json     totals taken from the statements, used by tests/statements.test.js
 
 Every statement must reconcile (running balance on each row where printed, summary totals, and each account's
 statements following on from one another); otherwise nothing is written. Runs of six or more digits and IBANs
@@ -351,57 +352,60 @@ def load_accounts(source):
     return accounts, deposits
 
 
-def build(currency, accounts, deposits):
-    code = currency.lower()
-    me = f'{code}-me'
+def build(accounts, deposits):
+    me = 'all-me'
+    rows_in = lambda c: sum(len(s['rows']) for a in accounts if a['currency'] == c for s in a['statements'])
+    base = max(sorted({a['currency'] for a in accounts}), key=rows_in)        # the currency used most leads in the app
     people = {me: dict(id=me, name=ME_NAME, isMe=True, createdAt=1, updatedAt=1)}
-    books = {'my-money': dict(id='my-money', name='My money', emoji='👛', currency=currency, memberIds=[me], personal=True, createdAt=1, updatedAt=2)}
-    entries, expected = {}, dict(currency=currency, me=me, accounts={}, months={}, deposits=None, depositBook=None)
+    books = {'my-money': dict(id='my-money', name='My money', emoji='👛', currency=base, memberIds=[me], personal=True, createdAt=1, updatedAt=2)}
+    book_accounts, entries, expected = {}, {}, dict(base=base, me=me, accounts={}, months={}, deposits=[])
     stamp = lambda d, n: int(datetime(d.year, d.month, d.day).timestamp() * 1000) + n
 
-    def add(entry_id, when, order, note='', **fields):
-        if entry_id in entries:
-            fail('duplicate id ' + entry_id)
-        entries[entry_id] = dict(id=entry_id, date=when.isoformat(), note=note, createdAt=stamp(when, order), updatedAt=stamp(when, order), **fields)
+    def account(account_id, name, kind, currency, opening=0, opened=None, **more):
+        order = len(book_accounts) + 1
+        book_accounts[account_id] = dict(id=account_id, name=name, type=kind, currency=currency, opening=opening,
+                                         openingDate=opened.isoformat() if opened else '', createdAt=order, updatedAt=2, **more)
 
-    def money(entry_id, when, order, amount, income, desc, cat, note=''):
-        add(entry_id, when, order, note, bookId='my-money', type='income' if income else 'expense', desc=desc, amount=amount, paidBy=me,
-            split={} if income else {me: amount}, method='equal', cat=cat)
-        month = expected['months'].setdefault(when.isoformat()[:7], dict(inc=0, exp=0))
-        month['inc' if income else 'exp'] += amount
-
-    for account in accounts:
-        prefix = f"{account['bank']}-{account['slug']}-"
-        statements = account['statements']
+    for source in accounts:
+        statements = source['statements']
+        account_id = f"{source['bank']}-{source['slug']}"
+        name = f"HDFC {source['name']}" if source['bank'] == 'hdfc' else source['name']
         opening = statements[0]['opening']
-        if opening:
-            start = min(r['date'] for r in statements[0]['rows']) - timedelta(days=1)
-            money(prefix + 'opening', start, 0, abs(opening), opening > 0, f"Opening balance · {account['name']}", '➕' if opening > 0 else '🧾')
+        first = min(r['date'] for r in statements[0]['rows'])
+        account(account_id, name, 'card' if source['card'] else 'bank', source['currency'], opening, first - timedelta(days=1) if opening else None)
         for n, statement in enumerate(statements):
             for order, r in enumerate(statement['rows']):
                 income = r['into'] > 0
                 amount = r['into'] or r['out']
-                cat = category(r['narration'], INCOME_CATS, '➕') if income else category(r['narration'], EXPENSE_CATS, '🧾')
-                money(f'{prefix}{n}-{order}', r['date'], order, amount, income, r['desc'], cat, tidy(r['narration'], 300))
-        expected['accounts'][account['name']] = dict(
-            prefix=prefix, statements=len(statements), opening=opening, closing=statements[-1]['closing'],
+                entry_id = f'{account_id}-{n}-{order}'
+                if entry_id in entries:
+                    fail('duplicate id ' + entry_id)
+                entries[entry_id] = dict(
+                    id=entry_id, bookId='my-money', accountId=account_id, type='income' if income else 'expense', desc=r['desc'], amount=amount,
+                    paidBy=me, split={} if income else {me: amount}, method='equal', date=r['date'].isoformat(), note=tidy(r['narration'], 300),
+                    cat=category(r['narration'], INCOME_CATS, '➕') if income else category(r['narration'], EXPENSE_CATS, '🧾'),
+                    createdAt=stamp(r['date'], order), updatedAt=stamp(r['date'], order))
+                month = expected['months'].setdefault(source['currency'], {}).setdefault(r['date'].isoformat()[:7], dict(inc=0, exp=0))
+                month['inc' if income else 'exp'] += amount
+        expected['accounts'][name] = dict(
+            id=account_id, currency=source['currency'], type=book_accounts[account_id]['type'], statements=len(statements),
+            opening=opening, closing=statements[-1]['closing'],
             debits=sum(s['debits'] for s in statements), credits=sum(s['credits'] for s in statements),
             debitCount=sum(1 for s in statements for r in s['rows'] if r['out']), creditCount=sum(1 for s in statements for r in s['rows'] if r['into']))
 
-    if deposits:
-        bank = f'{code}-bank'
-        people[bank] = dict(id=bank, name='HDFC Bank', createdAt=2, updatedAt=1)
-        books[f'{code}-fd'] = dict(id=f'{code}-fd', name='Fixed deposits', emoji='🏦', currency=currency, memberIds=[me, bank], createdAt=3, updatedAt=3)
-        for n, d in enumerate(deposits):
-            add(f'{code}-fd-{n}', d['opened'], n, bookId=f'{code}-fd', type='expense', desc=f'Fixed deposit {n + 1}', amount=d['principal'], paidBy=me,
-                split={bank: d['principal']}, method='exact', cat='💸', loan=dict(rate=d['rate'], due=d['due'].isoformat()))
-        expected['depositBook'] = f'{code}-fd'
-        expected['deposits'] = [dict(id=f'{code}-fd-{n}', principal=d['principal'], rate=d['rate'], opened=d['opened'].isoformat(),
-                                     due=d['due'].isoformat(), maturity=d['maturity']) for n, d in enumerate(deposits)]
+    # an empty cash account for every currency with a bank account, so cash withdrawals have somewhere to go
+    for currency in sorted({a['currency'] for a in accounts if not a['card']}):
+        account(f'acc-cash-{currency}', '', 'cash', currency)
+
+    for n, d in enumerate(deposits):
+        account_id = f'hdfc-fd-{n}'
+        account(account_id, f'HDFC FD {n + 1}', 'deposit', 'INR', d['principal'], d['opened'], rate=d['rate'], maturity=d['due'].isoformat())
+        expected['deposits'].append(dict(id=account_id, principal=d['principal'], rate=d['rate'], opened=d['opened'].isoformat(),
+                                         due=d['due'].isoformat(), maturity=d['maturity']))
 
     expected['entries'] = len(entries)
     expected['generated'] = date.today().isoformat()
-    return dict(v=1, people=people, books=books, entries=entries), expected
+    return dict(v=1, people=people, books=books, accounts=book_accounts, entries=entries), expected
 
 
 def main(source, target):
@@ -409,19 +413,14 @@ def main(source, target):
     accounts, deposits = load_accounts(source)
     if not accounts:
         fail(f'no statements found under {source}')
-    # everything is read and checked before the first file is written
-    datasets = {c: build(c, [a for a in accounts if a['currency'] == c], deposits if c == 'INR' else []) for c in sorted({a['currency'] for a in accounts})}
+    backup, expected = build(accounts, deposits)            # everything is read and checked before a file is written
     out.mkdir(parents=True, exist_ok=True)
-    for currency, (backup, expected) in datasets.items():
-        code = currency.lower()
-        (out / f'splitbook-{code}.json').write_text(json.dumps(backup, ensure_ascii=False, indent=1), encoding='utf-8')
-        (out / f'expected-{code}.json').write_text(json.dumps(expected, indent=1), encoding='utf-8')
-        print(f'Reconciled and written: {out / f"splitbook-{code}.json"}')
-        for name, a in expected['accounts'].items():
-            print(f"  {name}: {a['statements']} statement(s), {a['debitCount']} out, {a['creditCount']} in")
-        if expected['deposits']:
-            print(f"  fixed deposits: {len(expected['deposits'])}")
-        print(f"  {expected['entries']} entries across {len(expected['months'])} months")
+    (out / 'splitbook-all.json').write_text(json.dumps(backup, ensure_ascii=False, indent=1), encoding='utf-8')
+    (out / 'expected-all.json').write_text(json.dumps(expected, indent=1), encoding='utf-8')
+    print(f"Reconciled and written: {out / 'splitbook-all.json'}")
+    for name, a in expected['accounts'].items():
+        print(f"  {name} ({a['currency']} {a['type']}): {a['statements']} statement(s), {a['debitCount']} out, {a['creditCount']} in")
+    print(f"  fixed deposits: {len(expected['deposits'])} · accounts: {len(backup['accounts'])} · entries: {expected['entries']}")
     netted = [s['file'] for a in accounts for s in a['statements'] if s.get('netted')]
     if netted:
         print(f'Note: {len(netted)} card statement(s) leave matching money out and in off the summary box; the rows still give its closing balance.')

@@ -36,7 +36,12 @@ if (isIOS()) setTimeout(maybeAskInstall, 4000);
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-act]'); if (!t || t.closest('.overlay')) return;
   const a = t.dataset.act, d = t.dataset;
-  if (a === 'back') go('');
+  if (a === 'back') { S.ui.acc = null; go(''); }
+  else if (a === 'view-cur') setViewCurrency(d.v);
+  else if (a === 'clear-acc') { S.ui.acc = null; S.ui.limit = 40; render(); }
+  else if (a === 'add-account') accountSheet();
+  else if (a === 'edit-account') accountSheet(d.id);
+  else if (a === 'review-transfers') transferSheet();
   else if (a === 'setlang') setLang(d.v);
   else if (a === 'settings') settingsSheet();
   else if (a === 'sync-now') { if (!S.meta.wasSignedIn) { if (clientId()) settingsSheet(); else toast(T('Saved on this device · Google backup not enabled')); } else if (!navigator.onLine) toast(T('Offline — changes will sync later')); else sync(true).then(() => toast(S.sync.state === 'err' ? T('Sync failed: {e}', { e: S.sync.error }) : T('Synced ✓'))); }
@@ -56,7 +61,7 @@ document.addEventListener('click', e => {
   }
   else if (a === 'voice') voiceSheet();
   else if (a === 'open-insights') go('insights');
-  else if (a === 'open-personal') { S.ui.tab = 'entries'; S.ui.limit = 40; go('book/' + PERSONAL_ID); }
+  else if (a === 'open-personal') { S.ui.tab = 'entries'; S.ui.limit = 40; S.ui.acc = null; go('book/' + PERSONAL_ID); }
 
   else if (a === 'edit-entry') entrySheet(d.id);
   else if (a === 'edit-book') bookSheet(S.ui.bookId);
@@ -130,7 +135,7 @@ if ('serviceWorker' in navigator) {
     setInterval(() => reg.update().catch(() => {}), 30 * 60e3);
   }).catch(e => console.warn('sw', e));
 }
-S.doc = sanitizeDoc(S.doc); ensureMe(); if (unifyMe()) { markDirty(); persist(); } ensurePersonal();
+S.doc = sanitizeDoc(S.doc); ensureMe(); if ([unifyMe(), adoptAccounts(S.doc)].some(Boolean)) { markDirty(); persist(); } ensurePersonal();
 if (!S.meta.owner && S.meta.user && S.meta.user.email) S.meta.owner = S.meta.user.email;    // signed in before accounts were tracked
 route(); materializeRecurring(); checkAlerts(true);
 if (S.meta.wasSignedIn) sync(false);

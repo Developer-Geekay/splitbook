@@ -23,7 +23,8 @@ function settingsSheet() {
     <div class="card pad togrow"><div class="grow"><b>${eT('Auto-detect spoken language')}</b><small>${eT('Understands any language, online or offline')} · ${eT('Coming soon')}</small></div><span class="switch" role="switch" aria-checked="false" aria-disabled="true" aria-label="${eT('Auto-detect spoken language')}"><i></i></span></div>
     <p class="note">${eT('For now voice listens in your app language ({lang}).', { lang: langInfo()[1] })}</p>
     ${canInstall() ? `<div class="lbl">${eT("Install")}</div><div class="card pad acct"><b>📲 ${eT("Install SplitBook")}</b><p class="note">${eT("Add it to your home screen — opens full-screen and works offline")}.</p><button class="cta" data-x="install">${eT("Install app")}</button></div>` : ''}
-    ${personalBook() ? `<div class="lbl">${eT("My money currency")}</div><button class="curbtn" data-x="pcur"><b>${esc(symbol(personalBook().currency))} ${personalBook().currency}</b><small>${esc(curName(personalBook().currency))}</small><i>›</i></button><p class="note">${eT("Keeps the same numbers — no exchange-rate conversion")}.</p>` : ''}
+    <div class="lbl">${eT('Accounts')}</div><button class="curbtn" data-x="accounts"><b>${esc(currencies().join(' · '))}</b><small>${esc(Tn(accountList().length, '{n} account', '{n} accounts'))}</small><i>›</i></button>
+    ${personalBook() && currencies().length === 1 ? `<div class="lbl">${eT("My money currency")}</div><button class="curbtn" data-x="pcur"><b>${esc(symbol(personalBook().currency))} ${personalBook().currency}</b><small>${esc(curName(personalBook().currency))}</small><i>›</i></button><p class="note">${eT("Keeps the same numbers — no exchange-rate conversion")}.</p>` : ''}
     <div class="lbl">${eT('App updates')}</div>
     <div class="card pad"><p class="note" id="verline">${eT('Installed app not showing the latest changes? Check for an update, or reset the app cache. Your data stays safe.')}</p>
       <div class="btns two" style="flex-direction:column"><button class="btn" data-x="upd-check">${eT('Check for updates')}</button><button class="btn" data-x="upd-reset">${eT('Reset app cache')}</button></div></div>
@@ -35,6 +36,7 @@ function settingsSheet() {
     if (x === 'close') closeSheet();
     else if (x === 'install') { closeSheet(); installSheet(true); }
     else if (x === 'lang') { const c = await pickLanguage(); if (c && c !== LANG) { setLang(c); settingsSheet(); toast(T('Language changed')); } }
+    else if (x === 'accounts') { closeSheet(); openAccounts(); }
     else if (x === 'pcur') { const c = await pickCurrency(personalBook().currency); if (c && c !== personalBook().currency) { changeCurrency(PERSONAL_ID, c); toast(T('Currency updated')); settingsSheet(); } }
     else if (x === 'in') { closeSheet(); await signIn(); }
     else if (x === 'out') { closeSheet(); signOut(); }
@@ -57,7 +59,11 @@ function settingsSheet() {
 
 function importBackup(d) {
   if (!d || !d.books || !d.entries || !d.people) throw new Error('not a backup');
-  S.doc = mergeDocs(S.doc, sanitizeDoc(d)).doc; ensureMe(); unifyMe(); ensurePersonal(); touched();
+  const doc = sanitizeDoc(d), mine = live('accounts').map(a => a.id);
+  adoptAccounts(S.doc); adoptAccounts(doc);                  // each side's amounts keep the currency they were written in
+  S.doc = mergeDocs(S.doc, doc).doc; ensureMe(); unifyMe(); ensurePersonal();
+  if (Object.keys(doc.accounts).length) pruneAutoAccounts(mine.filter(id => !doc.accounts[id]));
+  touched();
 }
 
 /* ---- demo data left over from earlier versions (ids start with "smp-") ---- */

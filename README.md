@@ -21,6 +21,12 @@ equally / by exact amount / by % / by shares, see balances and suggested settle-
 * **Receipts** – attach photos (auto-shrunk) or PDFs to any entry; stored on the device, synced to your Drive as separate files, downloaded on demand on other devices.
 * **Install prompt** – offered once on first visit (Android/desktop; Share → Add to Home Screen steps on iPhone) and always available in Settings until installed.
 * **My money** – built-in personal space for **income and expenses**, no book needed: monthly totals, recurring salary/rent/bills, a 6-month summary and spending by category.
+* **Accounts** – *My money* is split into accounts (bank, cash, credit card, wallet, deposit), each with its own currency and balance.
+  A switch on Home, My money and Insights picks the currency shown; totals are never converted or added across currencies.
+  Older data moves into one *Main account* in its currency. Update every device before using accounts: older versions do not know them.
+* **Transfers** – money moved between your accounts (cash withdrawal, card payment, remittance) is neither income nor spending.
+  Across currencies you enter both amounts. The app suggests likely transfers for you to confirm; across currencies it only does
+  so after you have recorded one, using that rate. Confirmed cash withdrawals raise the *Cash* balance until you record what you spent.
 * **Recurring entries** – mark any expense *Every week / month / year* (Netflix, rent, bills). Past and due occurrences are created automatically, safe across devices (deterministic ids, no duplicates, deleted ones stay deleted). Moving the start date never fills a period twice; changing the frequency, or resuming a stopped series, carries on from today.
 * **Loans** – pick the 💸 *Loan* category to lend/borrow with optional interest (% per year, simple) and a due date. See repaid/outstanding, overdue badges, a home-screen reminder, one-tap repayment, and *add interest to balance*.
 * **No demo data** – the app starts empty. Data comes in by adding entries or through Settings → Backup → Import.
@@ -45,6 +51,7 @@ Plain scripts that share one global scope, loaded in the order listed in `index.
 |---|---|
 | `src/core.js` | helpers, languages, money formatting and parsing |
 | `src/data.js` | state, persistence, merging, record validation, identity, split and balance maths |
+| `src/accounts.js` | accounts, balances, transfers and suggestions, account screens |
 | `src/sync.js` | Google sign-in, Drive, sync engine |
 | `src/recurring.js` | recurring entries and loans |
 | `src/format.js` | categories, avatars, dates |
@@ -83,16 +90,12 @@ pip install xlrd==2.0.1 pdfplumber==0.11.7
 npm run test:data
 ```
 
-The converter stops unless every statement reconciles; a bank folder without a reader also stops it. For each
-currency it writes `sample_data/generated/splitbook-<cur>.json` (statement rows in *My money*, deposits as
-loans) and `expected-<cur>.json`, which `tests/statements.test.js` compares the app against. The test skips
-when there is no data. A card is stored as money owed: purchases are spending, payments to the card are income,
-so *My money* shows account balances minus the card balance. Transfers between your own accounts count on both sides.
+The converter stops unless every statement reconciles; a bank folder without a reader also stops it. It writes
+`sample_data/generated/splitbook-all.json` (an account for each bank, card, deposit and cash, with the statement rows as
+their entries) and `expected-all.json`, which `tests/statements.test.js` compares the app against. The test skips when
+there is no data. A card is stored as money owed. Transfers are not guessed by the converter: the app suggests them.
 
-To see the data in the app: `npm start`, open it, then **Settings → Backup → Import** and choose one file.
-
-**Import only one currency into an app.** *My money* holds a single currency, and importing a second file
-relabels the entries already there without converting them. Use separate browser profiles for the two files.
+To see the data in the app: `npm start`, open it, then **Settings → Backup → Import** and choose that file.
 
 `sample_data/` is personal financial data and is git-ignored. Import the backup only into a throw-away browser
 profile that is **not signed in**: importing merges it with whatever the app already holds.
