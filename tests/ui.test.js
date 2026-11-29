@@ -1,16 +1,15 @@
 // In-app dialogs & pickers: custom confirm, searchable currency list, repeat chips — and no native popups.
 const { chromium } = require('playwright');
 const assert = require('assert');
-const fs = require('fs');
 const { start } = require('./serve');
-const { skipSetup } = require('./harness');
+const { skipSetup, appSource } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 
 (async () => {
   console.log('Source');
-  const src = fs.readFileSync(__dirname + '/../app.js', 'utf8');
-  ok(!/(?<![.\w])(confirm|alert|prompt)\s*\(/.test(src), 'app.js never calls window.confirm/alert/prompt (the PWA install API `event.prompt()` is the browser install UI, not a dialog)');
+  const src = appSource();
+  ok(!/(?<![.\w])(confirm|alert|prompt)\s*\(/.test(src), 'the app never calls window.confirm/alert/prompt (the PWA install API `event.prompt()` is the browser install UI, not a dialog)');
   ok(!/<select/.test(src), 'no native <select> dropdowns remain');
 
   const srv = await start(), URL = 'http://localhost:' + srv.address().port + '/index.html';

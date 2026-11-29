@@ -1,0 +1,435 @@
+"""Turns bank and card statements into SplitBook test data.
+
+    pip install xlrd==2.0.1 pdfplumber==0.11.7
+    python tools/statements_to_backup.py [sample_data] [sample_data/generated]
+
+Reads
+    <in>/HDFC/<ACCOUNT>_*.xls   account statements, INR (the account name is the part before the first "_")
+    <in>/HDFC/FD.xls            fixed-deposit summary (optional)
+    <in>/D360/*.pdf             account statements, SAR
+    <in>/SAB/*.pdf              credit card statements, SAR
+    <in>/SNB/*.xls              account statements, SAR
+Writes, for each currency found (one "My money" can only hold one currency)
+    <out>/splitbook-<cur>.json  a backup the app can import: statement rows in "My money", deposits as loans
+    <out>/expected-<cur>.json   totals taken from the statements, used by tests/statements.test.js
+
+Every statement must reconcile (running balance on each row where printed, summary totals, and each account's
+statements following on from one another); otherwise nothing is written. Runs of six or more digits and IBANs
+are masked. The output is still personal financial data: keep it out of version control.
+"""
+import json
+import re
+import sys
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+ME_NAME = 'Me'
+# (category, words looked for in the narration) – first match wins
+EXPENSE_CATS = [
+    ('🍽️', r'SWIGGY|ZOMATO|RESTAURANT|HOTEL|CAFE|COFFEE|BAKERY|FOOD|HUNGERSTATION|JAHEZ|MRSOOL|MCDONALD|\bKFC\b|STARBUCKS|SHAWARMA|BURGER|PIZZA'),
+    ('🚗', r'UBER|CAREEM|\bOLA\b|RAPIDO|PETROL|FUEL|METRO|IRCTC|FASTAG|ALDREES|SASCO|GAS STATION|PARKING'),
+    ('✈️', r'AIRLINE|AIRWAYS|SAUDIA\b|FLYNAS|INDIGO|MAKEMYTRIP|GOIBIBO|TRAVEL'),
+    ('💡', r'ELECTRIC|AIRTEL|\bJIO\b|\bSTC\b|MOBILY|\bZAIN\b|BROADBAND|RECHARGE|BILLPAY|BILL PAY|SADAD'),
+    ('🏥', r'PHARM|HOSPITAL|MEDICAL|CLINIC|NAHDI|DAWAA'),
+    ('🔁', r'NETFLIX|SPOTIFY|SUBSCRIPTION|^ACH D'),
+    ('🛒', r'AMAZON|FLIPKART|BIGBASKET|BLINKIT|ZEPTO|PANDA|DANUBE|OTHAIM|LULU|TAMIMI|BAQALA|GROCER|MARKET|MART\b|STORE|^POS \d'),                            # "^POS <card no>" is HDFC's card purchase
+    ('🏠', r'\bRENT\b|MAINTENANCE'),
+]
+INCOME_CATS = [('💼', r'SALARY|PAYROLL'),('📈', r'INTEREST|DIVIDEND|PROFIT'), ('↩️', r'REFUND|REVERSAL|\bREV-|CASH ?BACK')]
+
+
+def fail(message):
+    raise SystemExit('STOPPED: ' + message)
+
+
+def minor(value):
+    """Amount in hundredths (INR and SAR both have two decimals), from a number or a string like "- 1,234.50"."""
+    if isinstance(value, float):
+        return int(round(value * 100))
+    return int((Decimal(str(value).replace(',', '').replace(' ', '')) * 100).to_integral_value())
+
+
+def mask(text):
+    text = re.sub(r'\b[A-Z]{2}\d{2}[A-Z0-9]{10,}\b', lambda m: m.group()[:2] + 'X' * (len(m.group()) - 6) + m.group()[-4:], text)
+    return re.sub(r'\d{6,}', lambda m: 'X' * (len(m.group()) - 4) + m.group()[-4:], text)
+
+
+def tidy(text, limit):
+    """Masked, on one line and trimmed: exactly what the app's input boxes would keep."""
+    return mask(' '.join(text.split()))[:limit].strip()
+
+
+def label(text, fallback='Bank entry'):
+    return tidy(text, 80) or fallback
+
+
+def category(text, table, default):
+    upper = text.upper()
+    return next((icon for icon, pattern in table if re.search(pattern, upper)), default)
+
+
+def row(ref, when, narration, out_amt, in_amt, desc, balance=None):
+    return dict(ref=ref, date=when, narration=narration, out=out_amt, into=in_amt, desc=desc, balance=balance)
+
+
+def reconcile(statement):
+    """Opening balance + money in − money out must give the closing balance, row by row where a balance is printed."""
+    name, rows = statement['file'], statement['rows']
+    if not rows:
+        fail(f'{name}: no transactions found')
+    balance = statement['opening']
+    for r in rows:
+        if bool(r['out']) == bool(r['into']):
+            fail(f"{name} {r['ref']}: expected exactly one of money out / money in")
+        balance += r['into'] - r['out']
+        if r['balance'] is not None and balance != r['balance']:
+            fail(f"{name} {r['ref']}: running balance does not match")
+    checks = [('money out', sum(r['out'] for r in rows), statement['debits']), ('money in', sum(r['into'] for r in rows), statement['credits']),
+              ('closing balance', balance, statement['closing'])]
+    if 'counts' in statement:
+        checks.append(('transaction counts', (sum(1 for r in rows if r['out']), sum(1 for r in rows if r['into'])), statement['counts']))
+    for what, got, want in checks:
+        if got != want:
+            fail(f'{name}: {what} does not match the statement summary')
+    return statement
+
+
+# ───────────────────────── HDFC (.xls) ─────────────────────────
+HDFC_HEADER = ['Date', 'Narration', 'Chq./Ref.No.', 'Value Dt', 'Withdrawal Amt.', 'Deposit Amt.', 'Closing Balance']
+
+
+def hdfc_describe(narration):
+    """The payee of a UPI / NEFT / IMPS line, otherwise the narration itself."""
+    parts = [p.strip() for p in narration.split('-')]
+    text = narration
+    if parts[0] in ('UPI', 'REV') and len(parts) > 1:
+        text = parts[1]
+    elif parts[0] in ('NEFT CR', 'NEFT DR', 'IMPS') and len(parts) > 2:
+        text = parts[2]
+    elif narration.startswith('ACH D') and len(parts) > 1:
+        text = parts[1]
+    elif narration.startswith('INTEREST'):
+        text = 'Interest'
+    return label(text)
+
+
+def hdfc_statement(path):
+    import xlrd
+    sheet = xlrd.open_workbook(path).sheet_by_index(0)
+    cells = lambda r: [sheet.cell_value(r, c) for c in range(sheet.ncols)]
+    rows_at = [r for r in range(sheet.nrows) if [str(v).strip() for v in cells(r)][:7] == HDFC_HEADER]
+    summary_at = [r for r in range(sheet.nrows) if str(sheet.cell_value(r, 0)).startswith('STATEMENT SUMMARY')]
+    if len(rows_at) != 1 or len(summary_at) != 1:
+        fail(f'{path.name}: not an HDFC account statement (header or summary not found)')
+    rows = []
+    for r in range(rows_at[0] + 1, summary_at[0]):
+        v = cells(r)
+        if not re.fullmatch(r'\d\d/\d\d/\d\d', str(v[0]).strip()):
+            continue
+        narration = str(v[1]).strip()
+        rows.append(row(f'row {r + 1}', datetime.strptime(v[0].strip(), '%d/%m/%y').date(), narration,
+                        minor(v[4]) if str(v[4]).strip() else 0, minor(v[5]) if str(v[5]).strip() else 0, hdfc_describe(narration), minor(v[6])))
+    head = summary_at[0] + 1
+    opening, debits, credits, closing = (minor(sheet.cell_value(head + 1, c)) for c in (0, 4, 5, 6))
+    counts_at = next(r for r in range(head + 2, sheet.nrows) if str(sheet.cell_value(r, 4)).strip() == 'Dr Count')
+    counts = tuple(int(sheet.cell_value(counts_at + 1, c)) for c in (4, 5))
+    return reconcile(dict(file=path.name, rows=rows, opening=opening, closing=closing, debits=debits, credits=credits, counts=counts))
+
+
+def hdfc_deposits(path):
+    import xlrd
+    sheet = xlrd.open_workbook(path).sheet_by_index(0)
+    day = lambda v: datetime.strptime(str(v).strip(), '%d %b %Y').date()
+    deposits, total = [], None
+    for r in range(sheet.nrows):
+        v = [sheet.cell_value(r, c) for c in range(sheet.ncols)]
+        if str(v[1]).strip().startswith('Total'):
+            total = minor(str(v[2]))
+        elif re.fullmatch(r'\d+(\.0)?', str(v[0]).strip()) and str(v[1]).strip() == 'INR':
+            deposits.append(dict(principal=minor(v[2]), maturity=minor(v[3]), due=day(v[4]), rate=float(v[5]), opened=day(v[6])))
+    if not deposits or sum(d['principal'] for d in deposits) != total:
+        fail(f'{path.name}: deposit principals do not add up to the total row')
+    return deposits
+
+
+# ───────────────────────── D360 (.pdf, account, newest row first) ─────────────────────────
+def d360_field(lines, name):
+    """The value of "Name: …", including the lines it wraps onto."""
+    for i, line in enumerate(lines):
+        if line.startswith(name + ':'):
+            value = [line.split(':', 1)[1]]
+            for more in lines[i + 1:]:
+                if ':' in more or re.search(r'Transfer$|^mada$', more):
+                    break
+                value.append(more)
+            return ' '.join(' '.join(value).split())
+    return ''
+
+
+def d360_describe(lines):
+    if any(x.startswith('Topup from Card') for x in lines):
+        return 'Card top-up'
+    for field, prefix in (('Beneficiary Name', 'To '), ('Sender Name', 'From '), ('Merchant Name', '')):
+        value = d360_field(lines, field)
+        if value:
+            return label(prefix + value)
+    return label(next((x for x in lines if ':' not in x), 'Bank entry'))
+
+
+def d360_statement(path):
+    import pdfplumber
+    found, text = [], ''
+    with pdfplumber.open(path) as pdf:
+        for number, page in enumerate(pdf.pages, 1):
+            text += (page.extract_text() or '') + '\n'
+            for table in page.extract_tables():
+                found += [(number, r) for r in table if r and len(r) >= 6 and re.match(r'\d\d \w{3} \d{4}$', (r[0] or '').strip())]
+
+    def summary(pattern):
+        m = re.search(pattern + r'[^\n]*?SAR\s+(-?[\d,]+\.\d\d)', text)
+        if not m:
+            fail(f'{path.name}: "{pattern}" not found in the account summary')
+        return abs(minor(m.group(1))) if 'Balance' not in pattern else minor(m.group(1))
+
+    rows = []
+    for index, (page, r) in enumerate(reversed(found)):                      # oldest first
+        lines = [x.strip() for x in (r[2] or '').split('\n') if x.strip()]
+        out_amt = abs(minor(r[3])) if (r[3] or '').strip() else 0
+        in_amt = abs(minor(r[4])) if (r[4] or '').strip() else 0
+        rows.append(row(f'page {page}, entry {index + 1}', datetime.strptime(r[0].strip(), '%d %b %Y').date(), ' · '.join(lines),
+                        out_amt, in_amt, d360_describe(lines), minor(r[5])))
+    return reconcile(dict(file=path.name, rows=rows, opening=summary('Opening Balance'), closing=summary('Closing Balance'),
+                          debits=summary('Total Deductions'), credits=summary('Total Credited Amount')))
+
+
+# ───────────────────────── SAB (.pdf, credit card) ─────────────────────────
+def sab_statement(path):
+    """A card balance is money owed, so it is stored negated: purchases are money out, payments and returns money in."""
+    import pdfplumber
+    rows, summaries = [], []
+    with pdfplumber.open(path) as pdf:
+        for number, page in enumerate(pdf.pages, 1):
+            tables = page.find_tables()
+            header = next((t for t in tables if len(t.rows[0].cells) == 7), None)
+            if header is None:
+                continue
+            footer = next((t for t in tables if len(t.rows[0].cells) == 9), None)
+            words = page.extract_words(x_tolerance=1, y_tolerance=2)
+            bottom = footer.bbox[1] if footer else page.height
+            # A long description can be printed over the date column, so the words are taken in the order the PDF draws them
+            # (date first) rather than left to right, which would interleave the two.
+            lines = []
+            for w in page.extract_words(x_tolerance=1, y_tolerance=2, use_text_flow=True):
+                if not header.bbox[3] <= w['top'] < bottom:
+                    continue
+                line = next((x for x in lines if abs(x[0] - w['top']) < 3), None)
+                if line:
+                    line[1].append(w)
+                else:
+                    lines.append((w['top'], [w]))
+            description_end = header.rows[0].cells[1][2]
+            amount_start = header.rows[0].cells[6][0]
+            current = None
+            for top, line in sorted(lines, key=lambda x: x[0]):
+                first = re.match(r'(\d\d/\d\d/\d{4})(.*)', line[0]['text'])
+                right = ' '.join(w['text'] for w in sorted(line, key=lambda w: w['x0']) if w['x0'] >= amount_start)
+                if first and line[0]['x0'] < header.rows[0].cells[0][2]:
+                    amount = re.fullmatch(r'([\d,]+\.\d\d)\s*(CR)?', right)
+                    if not amount:
+                        fail(f'{path.name} page {number}: a dated line has no amount')
+                    text = ' '.join([first.group(2)] + [w['text'] for w in line[1:] if w['x0'] < description_end]).strip()
+                    value, credit = minor(amount.group(1)), bool(amount.group(2))
+                    current = row(f'page {number}, line at {round(top)}', datetime.strptime(first.group(1), '%d/%m/%Y').date(), text,
+                                  0 if credit else value, value if credit else 0, '')
+                    if value:
+                        rows.append(current)
+                elif re.search(r'\d\.\d\d', right):
+                    fail(f'{path.name} page {number}: a line has an amount but no readable date')       # never skip money silently
+                elif current and min(w['x0'] for w in line) >= header.rows[0].cells[1][0] - 2 and max(w['x1'] for w in line) <= description_end:
+                    current['narration'] += ' ' + ' '.join(w['text'] for w in line)        # a wrapped description
+                else:
+                    current = None
+            if footer:
+                cells = footer.rows[0].cells
+                values = {}
+                for w in words:
+                    if footer.bbox[3] - 2 <= w['top'] < footer.bbox[3] + 18 and re.fullmatch(r'-?[\d,]+\.\d\d', w['text']):
+                        middle = (w['x0'] + w['x1']) / 2
+                        column = next((i for i, c in enumerate(cells) if c and c[0] <= middle < c[2]), None)
+                        values[column] = minor(w['text'])
+                if sorted(k for k in values if k is not None) != list(range(9)):
+                    fail(f'{path.name} page {number}: could not read the nine summary amounts')
+                summaries.append(tuple(values[i] for i in range(9)))
+    if not summaries or len(set(summaries)) != 1:
+        fail(f'{path.name}: statement summary missing or different between pages')
+    previous, purchases, payments, profits, fees, _vat, new, instalments, _due = summaries[0]      # VAT is already inside the others
+    debits, credits = purchases + profits + fees, abs(payments)
+    if previous + debits - credits != new:
+        fail(f'{path.name}: the summary box does not add up')
+    for r in rows:
+        r['desc'] = label(r['narration'], 'Card entry')
+    rows.sort(key=lambda r: r['date'])                                      # stable: same-day rows keep their order
+    # The summary leaves out a charge that was reversed within the same statement: both sides differ by the same amount.
+    extra_out, extra_in = sum(r['out'] for r in rows) - debits, sum(r['into'] for r in rows) - credits
+    netted = extra_out if extra_out == extra_in and extra_out > 0 else 0
+    return reconcile(dict(file=path.name, rows=rows, opening=-previous, closing=-new, debits=debits + netted, credits=credits + netted,
+                          instalments=instalments, netted=netted))
+
+
+# ───────────────────────── SNB (.xls, account, newest row first, no summary box) ─────────────────────────
+SNB_HEADER = ['Date', 'Transaction type', 'Description', 'Amount', 'Balance']
+
+
+def snb_describe(kind, text):
+    """The merchant of a purchase (printed before "CARD:…" and the like), otherwise the kind of transaction."""
+    if re.search(r'purchase|refund|reversal', kind, re.I):
+        merchant = re.split(r'\b[A-Z]{4}:', text)[0].strip(' *-')
+        if merchant:
+            return label(merchant)
+    return label(kind)
+
+
+def snb_statement(path):
+    """Opening and closing come from the running balance: there is no summary to compare with, so every row must follow from the last."""
+    import xlrd
+    book = xlrd.open_workbook(path)
+    sheet = book.sheet_by_index(0)
+    head = next((r for r in range(min(sheet.nrows, 20)) if [str(v).strip() for v in sheet.row_values(r) if str(v).strip()] == SNB_HEADER), None)
+    if head is None:
+        fail(f'{path.name}: not an SNB account statement (header not found)')
+    rows = []
+    for r in range(head + 1, sheet.nrows):
+        v = sheet.row_values(r)
+        if not any(str(x).strip() for x in v):
+            continue
+        if sheet.cell(r, 1).ctype != xlrd.XL_CELL_DATE or sheet.cell(r, 5).ctype != 2 or sheet.cell(r, 7).ctype != 2 or {v[6], v[8]} != {'SAR'}:
+            fail(f'{path.name} row {r + 1}: not a dated SAR transaction')
+        kind, text, amount = str(v[2]).strip(), str(v[3]).strip(), minor(v[5])
+        rows.append(row(f'row {r + 1}', xlrd.xldate_as_datetime(v[1], book.datemode).date(), f'{kind} · {text}',
+                        -amount if amount < 0 else 0, amount if amount > 0 else 0, snb_describe(kind, text), minor(v[7])))
+    if not rows:
+        fail(f'{path.name}: no transactions')
+    rows.reverse()                                                           # oldest first
+    opening = rows[0]['balance'] - rows[0]['into'] + rows[0]['out']
+    return reconcile(dict(file=path.name, rows=rows, opening=opening, closing=rows[-1]['balance'],
+                          debits=sum(r['out'] for r in rows), credits=sum(r['into'] for r in rows)))
+
+
+# ───────────────────────── accounts → backups ─────────────────────────
+def chain(account, statements):
+    """Oldest first, each statement starting where the one before ended."""
+    statements.sort(key=lambda s: (max(r['date'] for r in s['rows']), min(r['date'] for r in s['rows'])))
+    for before, after in zip(statements, statements[1:]):
+        if before['closing'] != after['opening']:
+            fail(f"{account}: {after['file']} does not follow on from {before['file']} (a statement is missing or repeated)")
+    return statements
+
+
+def load_accounts(source):
+    accounts, deposits = [], []
+    hdfc = source / 'HDFC'
+    grouped = {}
+    for path in sorted(hdfc.glob('*_*.xls')):
+        grouped.setdefault(path.name.split('_')[0], []).append(hdfc_statement(path))
+    for name, statements in grouped.items():
+        accounts.append(dict(bank='hdfc', name=name, slug=re.sub(r'[^a-z0-9]', '', name.lower()), currency='INR', card=False, statements=chain(name, statements)))
+    if (hdfc / 'FD.xls').exists():
+        deposits = hdfc_deposits(hdfc / 'FD.xls')
+    for bank, name, slug, card, pattern, reader in (('d360', 'D360', 'account', False, '*.pdf', d360_statement),
+                                                    ('sab', 'SAB card', 'card', True, '*.pdf', sab_statement),
+                                                    ('snb', 'SNB', 'account', False, '*.xls', snb_statement)):
+        statements = [reader(path) for path in sorted((source / bank.upper()).glob(pattern))]
+        if statements:
+            accounts.append(dict(bank=bank, name=name, slug=slug, currency='SAR', card=card, statements=chain(name, statements)))
+    known = {'HDFC', 'D360', 'SAB', 'SNB'}
+    for folder in sorted(p for p in source.iterdir() if p.is_dir() and p.name != 'generated' and p.name not in known):
+        files = [p for p in folder.rglob('*') if p.is_file()]
+        if files:
+            fail(f'{folder.name}: there is no reader for this bank yet')
+        print(f'  {folder.name}: folder is empty, nothing to read')
+    return accounts, deposits
+
+
+def build(currency, accounts, deposits):
+    code = currency.lower()
+    me = f'{code}-me'
+    people = {me: dict(id=me, name=ME_NAME, isMe=True, createdAt=1, updatedAt=1)}
+    books = {'my-money': dict(id='my-money', name='My money', emoji='👛', currency=currency, memberIds=[me], personal=True, createdAt=1, updatedAt=2)}
+    entries, expected = {}, dict(currency=currency, me=me, accounts={}, months={}, deposits=None, depositBook=None)
+    stamp = lambda d, n: int(datetime(d.year, d.month, d.day).timestamp() * 1000) + n
+
+    def add(entry_id, when, order, note='', **fields):
+        if entry_id in entries:
+            fail('duplicate id ' + entry_id)
+        entries[entry_id] = dict(id=entry_id, date=when.isoformat(), note=note, createdAt=stamp(when, order), updatedAt=stamp(when, order), **fields)
+
+    def money(entry_id, when, order, amount, income, desc, cat, note=''):
+        add(entry_id, when, order, note, bookId='my-money', type='income' if income else 'expense', desc=desc, amount=amount, paidBy=me,
+            split={} if income else {me: amount}, method='equal', cat=cat)
+        month = expected['months'].setdefault(when.isoformat()[:7], dict(inc=0, exp=0))
+        month['inc' if income else 'exp'] += amount
+
+    for account in accounts:
+        prefix = f"{account['bank']}-{account['slug']}-"
+        statements = account['statements']
+        opening = statements[0]['opening']
+        if opening:
+            start = min(r['date'] for r in statements[0]['rows']) - timedelta(days=1)
+            money(prefix + 'opening', start, 0, abs(opening), opening > 0, f"Opening balance · {account['name']}", '➕' if opening > 0 else '🧾')
+        for n, statement in enumerate(statements):
+            for order, r in enumerate(statement['rows']):
+                income = r['into'] > 0
+                amount = r['into'] or r['out']
+                cat = category(r['narration'], INCOME_CATS, '➕') if income else category(r['narration'], EXPENSE_CATS, '🧾')
+                money(f'{prefix}{n}-{order}', r['date'], order, amount, income, r['desc'], cat, tidy(r['narration'], 300))
+        expected['accounts'][account['name']] = dict(
+            prefix=prefix, statements=len(statements), opening=opening, closing=statements[-1]['closing'],
+            debits=sum(s['debits'] for s in statements), credits=sum(s['credits'] for s in statements),
+            debitCount=sum(1 for s in statements for r in s['rows'] if r['out']), creditCount=sum(1 for s in statements for r in s['rows'] if r['into']))
+
+    if deposits:
+        bank = f'{code}-bank'
+        people[bank] = dict(id=bank, name='HDFC Bank', createdAt=2, updatedAt=1)
+        books[f'{code}-fd'] = dict(id=f'{code}-fd', name='Fixed deposits', emoji='🏦', currency=currency, memberIds=[me, bank], createdAt=3, updatedAt=3)
+        for n, d in enumerate(deposits):
+            add(f'{code}-fd-{n}', d['opened'], n, bookId=f'{code}-fd', type='expense', desc=f'Fixed deposit {n + 1}', amount=d['principal'], paidBy=me,
+                split={bank: d['principal']}, method='exact', cat='💸', loan=dict(rate=d['rate'], due=d['due'].isoformat()))
+        expected['depositBook'] = f'{code}-fd'
+        expected['deposits'] = [dict(id=f'{code}-fd-{n}', principal=d['principal'], rate=d['rate'], opened=d['opened'].isoformat(),
+                                     due=d['due'].isoformat(), maturity=d['maturity']) for n, d in enumerate(deposits)]
+
+    expected['entries'] = len(entries)
+    expected['generated'] = date.today().isoformat()
+    return dict(v=1, people=people, books=books, entries=entries), expected
+
+
+def main(source, target):
+    source, out = Path(source), Path(target)
+    accounts, deposits = load_accounts(source)
+    if not accounts:
+        fail(f'no statements found under {source}')
+    # everything is read and checked before the first file is written
+    datasets = {c: build(c, [a for a in accounts if a['currency'] == c], deposits if c == 'INR' else []) for c in sorted({a['currency'] for a in accounts})}
+    out.mkdir(parents=True, exist_ok=True)
+    for currency, (backup, expected) in datasets.items():
+        code = currency.lower()
+        (out / f'splitbook-{code}.json').write_text(json.dumps(backup, ensure_ascii=False, indent=1), encoding='utf-8')
+        (out / f'expected-{code}.json').write_text(json.dumps(expected, indent=1), encoding='utf-8')
+        print(f'Reconciled and written: {out / f"splitbook-{code}.json"}')
+        for name, a in expected['accounts'].items():
+            print(f"  {name}: {a['statements']} statement(s), {a['debitCount']} out, {a['creditCount']} in")
+        if expected['deposits']:
+            print(f"  fixed deposits: {len(expected['deposits'])}")
+        print(f"  {expected['entries']} entries across {len(expected['months'])} months")
+    netted = [s['file'] for a in accounts for s in a['statements'] if s.get('netted')]
+    if netted:
+        print(f'Note: {len(netted)} card statement(s) leave matching money out and in off the summary box; the rows still give its closing balance.')
+    held = [s['file'] for a in accounts for s in a['statements'] if s.get('instalments')]
+    if held:
+        print(f'Note: {len(held)} card statement(s) list an instalment balance that is not part of the statement balance; it is not imported.')
+
+
+if __name__ == '__main__':
+    args = sys.argv[1:]
+    main(args[0] if args else 'sample_data', args[1] if len(args) > 1 else 'sample_data/generated')

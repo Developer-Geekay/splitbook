@@ -5,9 +5,10 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 exports.start = (port = 0, dir = root) => new Promise(res => {
   const s = http.createServer((q, r) => {
     let p = path.normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^(\.\.[/\\])+/, '');
-    if (p.endsWith('/')) p += 'index.html';
+    if (p.endsWith('/') || p.endsWith(path.sep)) p += 'index.html';   // normalize() turns "/" into "\" on Windows
     const f = path.join(dir, p);
-    if (!f.startsWith(dir) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end('not found'); }
+    const secret = path.relative(dir, f).split(path.sep).some(x => x.startsWith('.') || x.toLowerCase() === 'sample_data');   // the server is reachable on the local network
+    if (secret || !f.startsWith(dir) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end('not found'); }
     r.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r);
   }).listen(port, () => res(s));
 });

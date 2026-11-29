@@ -1,0 +1,194 @@
+/* SplitBook – State, persistence, merging, record validation, identity and split/balance maths. */
+'use strict';
+
+/* ───────────────────────── state & persistence ───────────────────────── */
+const emptyDoc = () => ({ v: 1, people: {}, books: {}, entries: {} });
+const S = {
+  doc: jget('sb.doc', null) || emptyDoc(),
+  meta: Object.assign({ fileId: null, lastSync: 0, dirty: false, user: null, clientId: '', token: null, tokenExp: 0, wasSignedIn: false, lang: null }, jget('sb.meta', {})),
+  ui: { view: 'home', bookId: null, tab: 'entries', limit: 40, slide: jget('sb.slide', null) },
+  sync: { state: 'idle', error: '' }, // idle | busy | err
+};
+LANG = S.meta.lang || detectLang(); try { document.documentElement.lang = LANG; } catch {}
+let storageOk = true;
+function persist() {
+  const a = jset('sb.doc', S.doc), b = jset('sb.meta', S.meta);
+  storageOk = a && b; paintStorageWarning(); return storageOk;
+}
+/* A failed save must never be silent: the banner stays until a save succeeds, and offers a backup of what is in memory. */
+function paintStorageWarning() {
+  let el = $('#storewarn');
+  if (storageOk) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'storewarn'; el.setAttribute('role', 'alert'); document.body.appendChild(el); }
+  el.innerHTML = `<span>⚠️</span><div class="grow"><b>${eT('Couldn’t save on this device')}</b><small>${eT('Storage is full or blocked. Export a backup now, or changes may be lost when you close the app.')}</small></div><button class="btn primary">${eT('Export')}</button>`;
+  el.querySelector('button').onclick = exportBackup;
+}
+function exportBackup() {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S.doc, null, 2)], { type: 'application/json' }));
+  a.download = 'splitbook-backup-' + isoDay(Date.now()) + '.json'; a.click();
+}
+
+/* While a screen is being drawn nothing changes, so the records are filtered and sorted once and reused. */
+let memo = null;
+function cached(fn) { if (memo) return fn(); memo = { live: {}, books: null, rules: null }; try { return fn(); } finally { memo = null; } }
+const inLiveBook = e => { const b = S.doc.books[e.bookId]; return !!b && !b.deleted; };   // an entry added elsewhere to a deleted book stays hidden
+const liveList = coll => Object.values(S.doc[coll]).filter(x => !x.deleted && (coll !== 'entries' || inLiveBook(x)));
+const live = coll => memo ? (memo.live[coll] || (memo.live[coll] = liveList(coll))).slice() : liveList(coll);
+const me = () => live('people').find(p => p.isMe);
+const person = id => S.doc.people[id];
+const pname = id => { const p = person(id); return p ? (p.isMe ? T('You') : p.name) : '?'; };
+const newestFirst = (a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt;
+function bookEntries(bid) {
+  if (!memo) return live('entries').filter(e => e.bookId === bid).sort(newestFirst);
+  if (!memo.books) { memo.books = new Map(); for (const e of live('entries').sort(newestFirst)) { if (!memo.books.has(e.bookId)) memo.books.set(e.bookId, []); memo.books.get(e.bookId).push(e); } }
+  return (memo.books.get(bid) || []).slice();
+}
+
+let rev = 0;                                       // bumps on every local change, so a sync knows if something changed while it was uploading
+const markDirty = () => { rev++; S.meta.dirty = true; };
+function put(coll, obj) {
+  obj.updatedAt = now();
+  S.doc[coll][obj.id] = obj;
+  touched();
+}
+function del(coll, id) {
+  const o = S.doc[coll][id]; if (!o) return null;
+  S.doc[coll][id] = { id, deleted: true, updatedAt: now(), bookId: o.bookId }; // tombstone
+  touched(); return o;
+}
+let batching = 0, batchPending = false;
+function touched() { if (batching) { batchPending = true; return; } markDirty(); persist(); render(); scheduleSync(); }
+function batchPuts(fn) { batching++; try { fn(); } finally { batching--; if (!batching && batchPending) { batchPending = false; touched(); } } }
+
+/* Merge two docs: per-record last-writer-wins (tombstones included). */
+function mergeDocs(local, remote) {
+  const out = emptyDoc(); let remoteStale = false, localChanged = false;
+  for (const c of COLL) {
+    const a = local[c] || {}, b = (remote && remote[c]) || {};
+    for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      const x = a[id], y = b[id];
+      if (x && (!y || x.updatedAt > y.updatedAt)) { out[c][id] = x; remoteStale = true; }
+      else { out[c][id] = y; if (!x || y.updatedAt > x.updatedAt) localChanged = true; }
+    }
+  }
+  return { doc: out, remoteStale, localChanged };
+}
+
+/* ───────────────────────── validating records ─────────────────────────
+   Everything that comes from outside the running app (storage, Drive, an imported backup) passes through here.
+   Ids end up in HTML attributes and Drive queries, so records with unsafe ids are dropped; other bad fields are repaired. */
+const SAFE_ID = /^[\w~.:-]{1,160}$/, RESERVED_IDS = ['__proto__', 'constructor', 'prototype'];
+const safeId = id => typeof id === 'string' && SAFE_ID.test(id) && !RESERVED_IDS.includes(id);
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const isDay = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
+const cleanStr = (v, max = 500, d = '') => typeof v === 'string' ? v.slice(0, max) : d;
+const cleanNum = (v, d = 0) => (typeof v === 'number' || (typeof v === 'string' && v !== '')) && Number.isFinite(+v) ? +v : d;
+const dayOf = ms => { const d = new Date(ms); return (isNaN(d) ? new Date(0) : d).toISOString().slice(0, 10); };
+const cleanMap = (o, fn) => Object.fromEntries(Object.entries(isObj(o) ? o : {}).filter(([k]) => safeId(k)).map(([k, v]) => [k, fn(v)]));
+const ENTRY_TYPES = ['expense', 'income', 'settle'], METHODS = ['equal', 'exact', 'percent', 'shares'], REPEATS = ['weekly', 'monthly', 'yearly'];
+function cleanRecord(coll, id, r) {
+  if (r.deleted) {
+    const t = { id, deleted: true, updatedAt: cleanNum(r.updatedAt) };
+    if (safeId(r.bookId)) t.bookId = r.bookId;
+    if (safeId(r.mergedInto)) t.mergedInto = r.mergedInto;
+    return t;
+  }
+  const o = { ...r, id, updatedAt: cleanNum(r.updatedAt) };
+  if (o.createdAt !== undefined) o.createdAt = cleanNum(o.createdAt);
+  if (coll === 'people') { o.name = cleanStr(o.name, 200, '?'); return o; }
+  if (coll === 'books') {
+    o.name = cleanStr(o.name, 200, '?'); o.emoji = cleanStr(o.emoji, 16, '📒');
+    if (!/^[A-Z]{3}$/.test(o.currency)) o.currency = 'INR';
+    o.memberIds = Array.isArray(o.memberIds) ? o.memberIds.filter(safeId) : [];
+    return o;
+  }
+  if (!safeId(o.bookId)) return null;
+  if (!ENTRY_TYPES.includes(o.type)) o.type = 'expense';
+  o.amount = Math.round(cleanNum(o.amount));
+  o.split = cleanMap(o.split, v => Math.round(cleanNum(v)));
+  o.paidBy = safeId(o.paidBy) ? o.paidBy : '';
+  if (!isDay(o.date)) o.date = dayOf(cleanNum(o.createdAt));
+  o.desc = cleanStr(o.desc); o.note = cleanStr(o.note, 2000); o.cat = cleanStr(o.cat, 16);
+  if (o.method !== undefined && !METHODS.includes(o.method)) o.method = 'exact';
+  if (o.vals !== undefined) o.vals = cleanMap(o.vals, v => typeof v === 'number' ? v : cleanStr(v, 32));
+  if (o.repeat !== undefined && !REPEATS.includes(o.repeat)) delete o.repeat;
+  if (o.repeatFrom !== undefined && !isDay(o.repeatFrom)) delete o.repeatFrom;
+  if (o.loan !== undefined) { if (isObj(o.loan)) o.loan = { rate: Math.max(0, cleanNum(o.loan.rate)), due: isDay(o.loan.due) ? o.loan.due : '' }; else delete o.loan; }
+  for (const k of ['fromRule', 'interestFor']) if (o[k] !== undefined && !safeId(o[k])) delete o[k];
+  if (o.receipts !== undefined) o.receipts = (Array.isArray(o.receipts) ? o.receipts : []).filter(x => isObj(x) && safeId(x.id) && /^(image\/[\w.+-]+|application\/pdf)$/.test(x.type))
+    .map(x => ({ id: x.id, name: cleanStr(x.name, 200, 'Receipt'), type: x.type, size: cleanNum(x.size) }));
+  return o;
+}
+function sanitizeDoc(d) {
+  const out = emptyDoc();
+  for (const c of COLL) for (const [id, r] of Object.entries(isObj(d && d[c]) ? d[c] : {})) {
+    if (!safeId(id) || !isObj(r)) continue;
+    const clean = cleanRecord(c, id, r); if (clean) out[c][id] = clean;
+  }
+  return out;
+}
+
+/* ───────────────────────── one account, one "you" ─────────────────────────
+   Every device creates its own isMe record before it ever syncs; fold them into the oldest one. Deterministic (timestamps only move by 1),
+   so all devices reach the same result, and the tombstone remembers where the record went so late edits using the old id are re-pointed too. */
+function unifyMe() {
+  let changed = false;
+  const mine = live('people').filter(p => p.isMe).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || a.id.localeCompare(b.id));
+  if (mine.length > 1) {
+    const keep = mine[0], named = mine.filter(p => p.name && p.name !== 'Me').sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    if (keep.name === 'Me' && named) S.doc.people[keep.id] = { ...keep, name: named.name, updatedAt: Math.max(...mine.map(p => p.updatedAt || 0)) + 1 };
+    for (const p of mine.slice(1)) S.doc.people[p.id] = { id: p.id, deleted: true, updatedAt: (p.updatedAt || 0) + 1, mergedInto: keep.id };
+    changed = true;
+  }
+  const target = id => { const seen = new Set(); let p = S.doc.people[id]; while (p && p.deleted && p.mergedInto && !seen.has(p.id)) { seen.add(p.id); p = S.doc.people[p.mergedInto]; } return p && !p.deleted ? p.id : id; };
+  const moved = new Map(Object.keys(S.doc.people).map(id => [id, target(id)]).filter(([a, b]) => a !== b));
+  if (!moved.size) return changed;
+  const to = id => moved.get(id) || id, has = o => Object.keys(o || {}).some(k => moved.has(k));
+  const fold = o => Object.entries(o).reduce((r, [k, v]) => { const n = to(k); r[n] = n in r ? (typeof v === 'number' ? +r[n] + v : String((toNumber(r[n]) || 0) + (toNumber(v) || 0))) : v; return r; }, {});
+  for (const e of liveList('entries')) {
+    if (!moved.has(e.paidBy) && !has(e.split) && !has(e.vals)) continue;
+    const n = { ...e, paidBy: to(e.paidBy), split: fold(e.split), updatedAt: e.updatedAt + 1 }; if (e.vals) n.vals = fold(e.vals);
+    S.doc.entries[e.id] = n; changed = true;
+  }
+  for (const b of liveList('books')) {
+    if (!b.memberIds.some(i => moved.has(i))) continue;
+    S.doc.books[b.id] = { ...b, memberIds: [...new Set(b.memberIds.map(to))], updatedAt: b.updatedAt + 1 }; changed = true;
+  }
+  return changed;
+}
+
+/* ───────────────────────── split & balance maths ───────────────────────── */
+/* Largest-remainder allocation of `total` minor units by weights. */
+function byWeights(total, weights) {
+  const ids = Object.keys(weights), sum = ids.reduce((s, i) => s + weights[i], 0);
+  if (!ids.length || sum <= 0) return {};
+  const raw = ids.map(i => ({ i, v: total * weights[i] / sum }));
+  const res = {}; let used = 0;
+  raw.forEach(r => { res[r.i] = Math.floor(r.v); used += res[r.i]; });
+  raw.sort((a, b) => (b.v - Math.floor(b.v)) - (a.v - Math.floor(a.v)));
+  for (let k = 0; k < total - used; k++) res[raw[k % raw.length].i]++;
+  return res;
+}
+function netBalances(bookId) {
+  const net = {};
+  for (const e of bookEntries(bookId)) {
+    if (e.type === 'income') continue;          // income is personal money in, not a debt between people
+    net[e.paidBy] = (net[e.paidBy] || 0) + e.amount;
+    for (const [p, c] of Object.entries(e.split)) net[p] = (net[p] || 0) - c;
+  }
+  return net;
+}
+/* Greedy debt simplification → minimal-ish list of {from,to,amt}. */
+function simplify(net) {
+  const cr = [], db = [];
+  for (const [p, v] of Object.entries(net)) { if (v > 0) cr.push([p, v]); else if (v < 0) db.push([p, -v]); }
+  cr.sort((a, b) => b[1] - a[1]); db.sort((a, b) => b[1] - a[1]);
+  const out = []; let i = 0, j = 0;
+  while (i < cr.length && j < db.length) {
+    const m = Math.min(cr[i][1], db[j][1]);
+    out.push({ from: db[j][0], to: cr[i][0], amt: m });
+    cr[i][1] -= m; db[j][1] -= m;
+    if (!cr[i][1]) i++; if (!db[j][1]) j++;
+  }
+  return out;
+}

@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
-const { skipSetup } = require('./harness');
+const { skipSetup, addDemoData } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 
@@ -127,7 +127,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   ok(bs.view === 'home' && bs.hash === '' && bs.home && bs.books === 0, 'a book deleted on A while open on B sends B home, no crash');
 
   console.log('Sample data and currency');
-  await p.evaluate(() => loadSampleData());
+  await addDemoData(p); await p.evaluate(() => loadSampleData());
   const sd = await p.evaluate(() => { const es = live('entries').filter(e => e.bookId === PERSONAL_ID && isSample(e.id)); return { inc: es.filter(e => e.type === 'income').length, exp: es.filter(e => e.type === 'expense').length, books: live('books').filter(x => !x.personal).length }; });
   ok(sd.inc >= 3 && sd.exp >= 20 && sd.books === 6, `sample data: ${sd.inc} income + ${sd.exp} personal expense entries, 6 shared books`);
   await p.evaluate(() => clearSampleData());

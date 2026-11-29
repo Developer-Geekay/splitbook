@@ -65,7 +65,7 @@ const notes = p => p.evaluate(() => window.__notes.map(n => n.title));
     put('entries', { id: 'in2', bookId: 'bk1', type: 'settle', desc: '', amount: 20000, paidBy: pr, split: { [M]: 20000 }, method: 'exact', date: isoDay(T), cat: '', note: '', createdAt: T + 1 });
     put('entries', { id: 'mine', bookId: 'bk1', type: 'expense', desc: 'Mine', amount: 1000, paidBy: M, split: { [M]: 500, [pr]: 500 }, method: 'equal', date: isoDay(T), cat: '🧾', note: '', createdAt: T + 2 });
     window.__notes.length = 0; activityAlerts(bf); await new Promise(r => setTimeout(r, 80)); return window.__notes.map(x => x.title + ' | ' + x.body); });
-  ok(before.some(t => /Ravi added “Dinner”/.test(t) && /You owe/.test(t)), 'someone else’s expense that includes me is announced with my share');
+  ok(before.some(t => /Ravi paid for “Dinner”/.test(t) && /You owe/.test(t)), 'someone else’s expense that includes me is announced with my share');
   ok(before.some(t => /Ravi paid you/.test(t)), 'a payment to me is announced');
   ok(!before.some(t => /Mine/.test(t)), 'my own entries never alert');
   eq(await p.evaluate(async () => { activityAlerts(null); await new Promise(r => setTimeout(r, 80)); return window.__notes.length; }), before.length, 'first sync on a device stays silent');

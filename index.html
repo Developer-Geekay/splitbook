@@ -18,6 +18,20 @@
 <script src="config.js"></script>
 <script src="i18n.js"></script>
 <script src="voice.js"></script>
-<script src="app.js"></script>
+<!-- plain scripts sharing one global scope: order matters, main.js starts the app -->
+<script src="src/core.js"></script>
+<script src="src/data.js"></script>
+<script src="src/sync.js"></script>
+<script src="src/recurring.js"></script>
+<script src="src/format.js"></script>
+<script src="src/receipts.js"></script>
+<script src="src/dialogs.js"></script>
+<script src="src/views.js"></script>
+<script src="src/notify.js"></script>
+<script src="src/forms.js"></script>
+<script src="src/settings.js"></script>
+<script src="src/voice-ui.js"></script>
+<script src="src/insights.js"></script>
+<script src="src/main.js"></script>
 </body>
 </html>

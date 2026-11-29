@@ -1,6 +1,8 @@
-const CACHE = 'splitbook-v1';
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'i18n.js', 'voice.js', 'config.js', 'manifest.webmanifest',
-  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'splitbook-v1';   // the deploy workflow stamps a new name on every release
+const DEV = CACHE.endsWith('-v1');   // an unstamped (local) copy prefers the network, so edits show on reload
+const SRC = ['core', 'data', 'sync', 'recurring', 'format', 'receipts', 'dialogs', 'views', 'notify', 'forms', 'settings', 'voice-ui', 'insights', 'main'];
+const SHELL = ['./', 'index.html', 'styles.css', ...SRC.map(n => `src/${n}.js`), 'i18n.js', 'voice.js', 'config.js', 'manifest.webmanifest',
+  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))));
@@ -14,12 +16,13 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return; // Google APIs: network only
-  // stale-while-revalidate for the app shell; fall back to cached index for navigations
+  // A release serves exactly the files it was installed with: new code arrives only with a new worker, after the user taps Update.
   e.respondWith(caches.open(CACHE).then(async cache => {
     const hit = await cache.match(req, { ignoreSearch: true });
-    const net = fetch(req, { cache: 'no-cache' }).then(res => { if (res.ok) cache.put(req, res.clone()); return res; }).catch(() => null);
-    if (hit) { net.catch(() => {}); return hit; }
-    return (await net) || (req.mode === 'navigate' ? cache.match('index.html') : Response.error());
+    if (hit && !DEV) return hit;
+    const res = await fetch(req, { cache: 'no-cache' }).catch(() => null);
+    if (res && res.ok) { cache.put(req, res.clone()); return res; }
+    return hit || res || (req.mode === 'navigate' ? cache.match('index.html') : Response.error());
   }));
 });
 

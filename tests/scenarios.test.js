@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
-const { skipSetup } = require('./harness');
+const { skipSetup, addDemoData } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 
 (async () => {
@@ -25,7 +25,7 @@ let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', 
     await p.goto(URL); return { ctx, p };
   }
   const A = await device(), p = A.p;
-  await p.evaluate(() => loadSampleData());
+  await addDemoData(p); await p.evaluate(() => loadSampleData());
 
   console.log('Data shape');
   const shape = await p.evaluate(() => ({ books: live('books').map(b => b.name), entries: live('entries').length, people: live('people').length }));

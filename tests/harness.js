@@ -2,7 +2,7 @@
 const DOC = 'splitbook-data.json';
 function makeDrive() {
   const files = new Map(); let n = 1;
-  return { files, nextId: () => 'F' + n++, byName: name => [...files.values()].find(f => f.name === name), count: prefix => [...files.values()].filter(f => f.name.startsWith(prefix)).length,
+  return { files, downloads: 0, uploads: 0, nextId: () => 'F' + n++, byName: name => [...files.values()].find(f => f.name === name), count: prefix => [...files.values()].filter(f => f.name.startsWith(prefix)).length,
     doc() { const f = this.byName(DOC); return f ? JSON.parse(f.body.toString('utf8')) : null; } };
 }
 function parseMultipart(req) {
@@ -28,9 +28,13 @@ async function newDevice(browser, appUrl, drive, opts = {}) {
     const req = r.request(), u = new URL(req.url()), m = req.method();
     if (u.pathname.endsWith('/userinfo')) return r.fulfill({ json: { email: 'a@b.c', name: 'Asha K', given_name: 'Asha' } });
     if (m === 'GET' && u.pathname === '/drive/v3/files') { const q = decodeURIComponent(u.searchParams.get('q') || ''), name = (q.match(/name='([^']+)'/) || [])[1]; return r.fulfill({ json: { files: [...drive.files.values()].filter(f => f.name === name).map(f => ({ id: f.id })) } }); }
-    if (m === 'GET' && /^\/drive\/v3\/files\/[^/]+$/.test(u.pathname) && u.searchParams.get('alt') === 'media') { const f = drive.files.get(u.pathname.split('/').pop()); return f ? r.fulfill({ status: 200, contentType: f.mime, body: f.body }) : r.fulfill({ status: 404, body: '' }); }
-    if (m === 'POST' && u.pathname === '/upload/drive/v3/files') { const p = parseMultipart(req), id = drive.nextId(); drive.files.set(id, { id, name: p.meta.name, mime: p.mime, body: p.body }); return r.fulfill({ json: { id } }); }
-    if (m === 'PATCH' && u.pathname.startsWith('/upload/drive/v3/files/')) { const f = drive.files.get(u.pathname.split('/').pop()); if (f) f.body = req.postDataBuffer(); return r.fulfill({ json: { id: f && f.id } }); }
+    if (m === 'GET' && /^\/drive\/v3\/files\/[^/]+$/.test(u.pathname)) {      // content (alt=media) or metadata
+      const f = drive.files.get(u.pathname.split('/').pop()); if (!f) return r.fulfill({ status: 404, body: '' });
+      if (u.searchParams.get('alt') !== 'media') return r.fulfill({ json: { version: String(f.version) } });
+      drive.downloads++; return r.fulfill({ status: 200, contentType: f.mime, body: f.body });
+    }
+    if (m === 'POST' && u.pathname === '/upload/drive/v3/files') { const p = parseMultipart(req), id = drive.nextId(); drive.uploads++; drive.files.set(id, { id, name: p.meta.name, mime: p.mime, body: p.body, version: 1 }); return r.fulfill({ json: { id, version: '1' } }); }
+    if (m === 'PATCH' && u.pathname.startsWith('/upload/drive/v3/files/')) { const f = drive.files.get(u.pathname.split('/').pop()); if (f) { drive.uploads++; f.body = req.postDataBuffer(); f.version++; } return r.fulfill({ json: { id: f && f.id, version: f && String(f.version) } }); }
     return r.fulfill({ status: 404, body: '' });
   });
   const p = await ctx.newPage(); p.errors = []; p.dialogs = [];
@@ -60,4 +64,11 @@ const layoutDetect = () => {
   const a = document.querySelector('#ea'); if (a && a.scrollWidth > a.clientWidth + 1) out.push('AMOUNT clipped');
   return out;
 };
-module.exports = { makeDrive, newDevice, signIn, addIndicFonts, layoutDetect, skipSetup };
+/* The app's own source, joined in the order the page loads it (for the checks that read the code). */
+function appSource() {
+  const root = path.join(__dirname, '..'), html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  return [...html.matchAll(/<script src="(src\/[^"]+)"/g)].map(m => fs.readFileSync(path.join(root, m[1]), 'utf8')).join('\n');
+}
+/* The made-up books some tests work on; the app itself ships no demo data. */
+const addDemoData = page => page.addScriptTag({ path: path.join(__dirname, 'demo-data.js') });
+module.exports = { makeDrive, newDevice, signIn, addIndicFonts, layoutDetect, skipSetup, appSource, addDemoData };

@@ -7,10 +7,12 @@ equally / by exact amount / by % / by shares, see balances and suggested settle-
 * **Google sign-in + Drive storage** – data is one JSON file in your Drive's hidden *appDataFolder*
   (scope `drive.appdata`, so the app can't see any of your other files).
 * **Offline sync** – edits made offline are queued and synced when you're back online (on reconnect,
-  on app focus, every minute). Devices are merged per record with last-writer-wins; deletions are tombstones.
+  on app focus, and every 15 seconds while the app is visible; the data file is only downloaded when it changed).
+  Devices are merged per record with last-writer-wins; deletions are tombstones. Devices that were used before
+  signing in are folded into a single "You".
 * **First-run setup** – brand-new users get a one-screen setup (language, name, currency) before anything else; existing users never see it.
 * **Dashboard at a glance** – Today, This week, Next bill and Net worth tiles, plus Recent activity, with clean vector placeholders until there is data.
-* **Notifications** – opt in under Settings → Notifications: alerts for recurring bills due today/tomorrow, loans due soon or overdue, and when someone adds an expense or pays you in a shared book. They are local browser/PWA notifications (no server), so they appear while the app is open or was used recently; each alert fires once. Real background push/email would need a server.
+* **Notifications** – opt in under Settings → Notifications: alerts for recurring bills due today/tomorrow, loans due soon or overdue, and when shared-book expenses or payments paid by someone else sync from another of your devices. They are local browser/PWA notifications (no server), so they appear while the app is open or was used recently; each alert fires once. Real background push/email would need a server.
 * **Updates** – when a new version is deployed, installed apps show an "A new version is ready" popup (Update / Later). Settings → App updates has **Check for updates** and **Reset app cache** (clears saved app files and reloads; your data is kept).
 * **Voice entry** (currently hidden from the main screen; the code is in place for a later release) – tap 🎤 beside **Add** and say “Lunch 250 yesterday”, “Got salary 50000”, “Dinner 1200 with Ravi”, “Ravi paid 800 for cab”, “lent 500 to Ravi” or “Netflix 649 every month” — in any of the six languages (English, Hindi/Hinglish, Bengali, Marathi, Telugu, Tamil; number words like *ढाई सौ*, *two thousand five hundred*, *2.5 lakh* work). You get a preview to **Save** in one tap or **Edit**. Uses the browser's speech recognition (Chrome, Edge, Safari; needs internet); every browser can type the same sentence instead. Voice listens in your app language (browsers cannot truly auto-detect the spoken language); the Settings toggle "Auto-detect spoken language" is a disabled placeholder for a future release.
 * **Six languages** – English, हिन्दी, বাংলা, मराठी, తెలుగు, தமிழ். Auto-detected from your phone, chosen on the first-run setup page, switchable in Settings. Amounts keep Latin digits with Indian (lakh) grouping. Translations live in `i18n.js`; a test checks that every string exists in every language and that no screen leaks English.
@@ -19,9 +21,10 @@ equally / by exact amount / by % / by shares, see balances and suggested settle-
 * **Receipts** – attach photos (auto-shrunk) or PDFs to any entry; stored on the device, synced to your Drive as separate files, downloaded on demand on other devices.
 * **Install prompt** – offered once on first visit (Android/desktop; Share → Add to Home Screen steps on iPhone) and always available in Settings until installed.
 * **My money** – built-in personal space for **income and expenses**, no book needed: monthly totals, recurring salary/rent/bills, a 6-month summary and spending by category.
-* **Recurring entries** – mark any expense *Every week / month / year* (Netflix, rent, bills). Past and due occurrences are created automatically, safe across devices (deterministic ids, no duplicates, deleted ones stay deleted).
+* **Recurring entries** – mark any expense *Every week / month / year* (Netflix, rent, bills). Past and due occurrences are created automatically, safe across devices (deterministic ids, no duplicates, deleted ones stay deleted). Moving the start date never fills a period twice; changing the frequency, or resuming a stopped series, carries on from today.
 * **Loans** – pick the 💸 *Loan* category to lend/borrow with optional interest (% per year, simple) and a due date. See repaid/outstanding, overdue badges, a home-screen reminder, one-tap repayment, and *add interest to balance*.
-* **Sample data** – Settings → Demo loads realistic books (daily, trip, rent & bills, subscriptions, loans, EUR trip).
+* **No demo data** – the app starts empty. Data comes in by adding entries or through Settings → Backup → Import.
+  If demo data from an earlier version is still present, Settings offers *Remove sample data*.
 * **No native popups** – confirmations, the currency picker (160+ currencies, searchable) and the repeat options are all in-app UI, so nothing gets blocked or shows browser warnings.
 * Installable (Add to Home screen), dark mode, JSON export/import.
 
@@ -30,8 +33,69 @@ equally / by exact amount / by % / by shares, see balances and suggested settle-
 No build step. Serve the folder over HTTPS (or `localhost`):
 
 ```bash
-cd splitbook && python3 -m http.server 8080   # http://localhost:8080
+npm start                                     # http://localhost:8080
+# or any static server, e.g. python3 -m http.server 8080
 ```
+
+## Code layout
+
+Plain scripts that share one global scope, loaded in the order listed in `index.html`.
+
+| File | Contents |
+|---|---|
+| `src/core.js` | helpers, languages, money formatting and parsing |
+| `src/data.js` | state, persistence, merging, record validation, identity, split and balance maths |
+| `src/sync.js` | Google sign-in, Drive, sync engine |
+| `src/recurring.js` | recurring entries and loans |
+| `src/format.js` | categories, avatars, dates |
+| `src/receipts.js` | receipt files (IndexedDB and Drive) |
+| `src/dialogs.js` | illustrations, dialogs, pickers, toast, routing |
+| `src/views.js` | screens |
+| `src/notify.js` | local notifications |
+| `src/forms.js` | book and entry forms |
+| `src/settings.js` | settings and backup import |
+| `src/voice-ui.js`, `voice.js` | voice entry screen; sentence parser |
+| `src/insights.js` | net worth and money check-up |
+| `src/main.js` | install prompt, events, updates, start-up (loads last) |
+
+A new file in `src/` must be added to `index.html` and to the list in `sw.js`; `npm run check` fails otherwise.
+
+## Test
+
+```bash
+npm ci && npx playwright install chromium
+npm run check && npm test
+```
+
+### Testing with real bank statements
+
+Put statements in a folder per bank:
+
+| Folder | Files | Currency | Checked against |
+|---|---|---|---|
+| `sample_data/HDFC/` | `<ACCOUNT>_<period>.xls`, optionally `FD.xls` | INR | running balance and summary |
+| `sample_data/D360/` | account statement `.pdf` | SAR | running balance and account summary |
+| `sample_data/SAB/` | credit card statements `.pdf` | SAR | summary box; each month follows the last |
+| `sample_data/SNB/` | account statements `.xls` | SAR | running balance only (no summary) |
+
+```bash
+pip install xlrd==2.0.1 pdfplumber==0.11.7
+npm run test:data
+```
+
+The converter stops unless every statement reconciles; a bank folder without a reader also stops it. For each
+currency it writes `sample_data/generated/splitbook-<cur>.json` (statement rows in *My money*, deposits as
+loans) and `expected-<cur>.json`, which `tests/statements.test.js` compares the app against. The test skips
+when there is no data. A card is stored as money owed: purchases are spending, payments to the card are income,
+so *My money* shows account balances minus the card balance. Transfers between your own accounts count on both sides.
+
+To see the data in the app: `npm start`, open it, then **Settings → Backup → Import** and choose one file.
+
+**Import only one currency into an app.** *My money* holds a single currency, and importing a second file
+relabels the entries already there without converting them. Use separate browser profiles for the two files.
+
+`sample_data/` is personal financial data and is git-ignored. Import the backup only into a throw-away browser
+profile that is **not signed in**: importing merges it with whatever the app already holds.
 
 ## Google setup (one time, ~3 minutes)
 
@@ -46,14 +110,15 @@ cd splitbook && python3 -m http.server 8080   # http://localhost:8080
 
 * Designed for **one Google account across your devices**. To share a book with friends you'd enter
   their share as people in the book; they don't need the app.
-* Access tokens last 1 h; the app refreshes them silently. If the browser blocks the refresh popup,
-  tap the status pill (top bar) to reconnect.
+* Access tokens last 1 h; the app tries once to refresh silently. If the browser blocks the refresh popup,
+  the status pill (top bar) shows *Reconnect* — tap it.
+* Signing in with a different Google account asks first, then copies this device's data into that account.
 * Amounts are stored as integer minor units, so splits never lose a cent (remainders use largest-remainder allocation).
 
 ## GitHub CI/CD & hosting (no local machine needed)
 
-`.github/workflows/ci.yml` runs on every push/PR touching `splitbook/`:
-syntax check + Playwright end-to-end test (mocked Google/Drive, offline sync, two-device merge).
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`:
+syntax check + Playwright tests (mocked Google/Drive, offline sync, two-device merge).
 Pushes to `main` that pass are deployed to **GitHub Pages**.
 
 One-time repo setup:
@@ -62,4 +127,5 @@ One-time repo setup:
 3. In Google Cloud, add `https://<your-user>.github.io` to *Authorized JavaScript origins* (origin only, no path).
 4. Merge to `main`; the app appears at `https://<your-user>.github.io/<repo>/`. Open it on your phone and use *Add to Home screen*.
 
-Each deploy stamps a new service-worker cache name, so installed apps pick up updates on next launch.
+Each deploy stamps a new service-worker cache name. Installed apps keep serving the files of their release until
+the user taps **Update**. An unstamped local copy loads from the network first, so edits show on reload.

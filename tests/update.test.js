@@ -8,7 +8,8 @@ let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', 
 
 (async () => {
   const os = require('os'), path = require('path'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sbupd-'));
-  for (const f of ['index.html', 'styles.css', 'app.js', 'i18n.js', 'voice.js', 'manifest.webmanifest', 'sw.js']) fs.copyFileSync(path.join(__dirname, '..', f), path.join(dir, f));
+  for (const f of ['index.html', 'styles.css', 'i18n.js', 'voice.js', 'manifest.webmanifest', 'sw.js']) fs.copyFileSync(path.join(__dirname, '..', f), path.join(dir, f));
+  fs.cpSync(path.join(__dirname, '..', 'src'), path.join(dir, 'src'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'config.js'), 'window.SPLITBOOK_CONFIG={GOOGLE_CLIENT_ID:""};');
   fs.cpSync(path.join(__dirname, '..', 'icons'), path.join(dir, 'icons'), { recursive: true });
   const srv = await start(0, dir), URL = 'http://localhost:' + srv.address().port + '/index.html', b = await chromium.launch();

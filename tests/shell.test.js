@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
-const { makeDrive, newDevice, layoutDetect } = require('./harness');
+const { makeDrive, newDevice, layoutDetect, addDemoData } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 
@@ -73,7 +73,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   for (const w of [320, 360, 390, 430]) {
     const D = await dev({ width: w, locale: 'en-IN' }), pg = D.p, bad = {};
     await pg.addStyleTag({ content: '*{font-family:"DejaVu Sans",Verdana,sans-serif !important;letter-spacing:.015em}' });   /* worst-case wide font: CI runners render wider than a dev machine */ const chk = async n => { const r = await pg.evaluate(detect); if (r.length) bad[n] = r; };
-    await pg.evaluate(() => { loadSampleData(); const R = 'smp-p-ravi'; S.doc.people[R].name = 'Bartholomew Montgomery-Smythe'; S.doc.people['smp-p-meera'].name = 'Alexandria Vandersloot'; touched(); });
+    await addDemoData(pg); await pg.evaluate(() => { loadSampleData(); const R = 'smp-p-ravi'; S.doc.people[R].name = 'Bartholomew Montgomery-Smythe'; S.doc.people['smp-p-meera'].name = 'Alexandria Vandersloot'; touched(); });
     await pg.click('.fab'); await pg.waitForSelector('.sheet'); await pg.fill('#ea', '9876543.21'); await pg.fill('#ed', 'A very long description of what this expense was actually for'); await chk('personal expense');
     await pg.click('[data-x=type][data-v=income]'); await chk('personal income'); await pg.click('[data-x=rep][data-v=monthly]'); await chk('income + repeat');
     await pg.setInputFiles('#rfile', { name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') }); await pg.waitForSelector('.rc-th'); await chk('with receipt'); await pg.click('[data-x=close]');

@@ -4,14 +4,14 @@ const assert = require('assert');
 const fs = require('fs');
 const acorn = require('acorn'), walk = require('acorn-walk');
 const { start } = require('./serve');
-const { makeDrive, newDevice, addIndicFonts, layoutDetect } = require('./harness');
+const { makeDrive, newDevice, addIndicFonts, layoutDetect, appSource } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 const LANGS = ['hi', 'bn', 'mr', 'te', 'ta'], NAMES = { hi: 'Hindi', bn: 'Bengali', mr: 'Marathi', te: 'Telugu', ta: 'Tamil' };
 
 // ---- every translatable string used by the app (found with a real parser)
 function appKeys() {
-  const src = fs.readFileSync(__dirname + '/../app.js', 'utf8'), ast = acorn.parse(src, { ecmaVersion: 'latest' }), keys = new Set();
+  const src = appSource(), ast = acorn.parse(src, { ecmaVersion: 'latest' }), keys = new Set();
   const lit = n => { if (!n) return; if (n.type === 'Literal' && typeof n.value === 'string') keys.add(n.value); else if (n.type === 'ConditionalExpression') { lit(n.consequent); lit(n.alternate); } else if (n.type === 'LogicalExpression') { lit(n.left); lit(n.right); } else if (n.type === 'TemplateLiteral' && !n.expressions.length) keys.add(n.quasis[0].value.cooked); };
   walk.simple(ast, { VariableDeclarator(n) {                      // strings that reach T() indirectly (arrays / lookup tables)
     if (n.id.type !== 'Identifier' || !n.init) return;

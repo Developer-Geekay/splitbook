@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
-const { skipSetup } = require('./harness');
+const { skipSetup, addDemoData } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 
@@ -154,7 +154,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   eq(await p.evaluate(() => { const r = loanReport('l').find(x => x.entry.amount === 800000); return [r.repaid, r.out]; }), [300000, 500000], 'part-repayment: 3,000 repaid, 5,000 outstanding');
 
   console.log('Sample data uses the new features');
-  const S2 = await device(); await S2.p.evaluate(() => loadSampleData());
+  const S2 = await device(); await addDemoData(S2.p); await S2.p.evaluate(() => loadSampleData());
   const sm = await S2.p.evaluate(() => ({
     netflix: live('entries').filter(e => e.desc === 'Netflix').length, nExp: occurrences({ date: isoDay(Date.now() - 70 * 864e5), repeat: 'monthly' }, isoDay(Date.now())).length + 1,
     ravi: loanReport('smp-b-loans').find(r => r.entry.desc === 'Loan to Ravi'), banner: dueBanner().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),

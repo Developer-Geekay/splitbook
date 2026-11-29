@@ -1,0 +1,136 @@
+/* SplitBook – Install prompt, global events, app updates and start-up. Loads last. */
+'use strict';
+
+/* ───────────────────────── install as an app (PWA) ───────────────────────── */
+let deferredInstall = null;
+const isStandalone = () => { try { return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch { return false; } };
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const canInstall = () => !isStandalone() && !S.meta.installed;
+function installSheet(manual) {
+  if ($('.layer.install')) return;
+  const ios = !deferredInstall && isIOS(), generic = !deferredInstall && !ios;
+  const L = openLayer(`<div class="sheet" role="dialog" aria-modal="true" aria-label="${eT('Install SplitBook')}"><div class="grab"></div>
+    <div class="inst-top"><img src="icons/icon-192.png" alt="" width="64" height="64"><div><h2>${eT("Install SplitBook")}</h2><p class="note">${eT("One tap from your home screen, full-screen, and it works offline")}.</p></div></div>
+    ${ios ? `<ol class="inst-steps"><li>${hT('Tap the {share} button {icon} in Safari’s toolbar', { share: '<b>' + eT('Share') + '</b>', icon: '<span class="kbd">⎋</span>' })}</li><li>${hT('Scroll down and tap {x}', { x: '<b>' + eT('Add to Home Screen') + '</b>' })}</li><li>${hT('Tap {x}', { x: '<b>' + eT('Add') + '</b>' })}</li></ol>`
+      : generic ? `<ol class="inst-steps"><li>${hT('Open your browser’s menu {icon}', { icon: '<span class="kbd">⋮</span>' })}</li><li>${hT('Choose {a} or {b}', { a: '<b>' + eT('Install app') + '</b>', b: '<b>' + eT('Add to Home screen') + '</b>' })}</li></ol>`
+      : `<ul class="inst-pts"><li>⚡ ${eT("Opens instantly, like any app")}</li><li>📴 ${eT("Works offline — sync later")}</li><li>🔒 ${eT("Your data stays on your device & your own Drive")}</li></ul>`}
+    <div class="btns two">${(ios || generic) ? '' : `<button class="btn" data-x="later">${eT("Not now")}</button>`}<button class="${(ios || generic) ? 'cta' : 'btn primary'}" data-x="${(ios || generic) ? 'later' : 'go'}">${(ios || generic) ? T("Got it") : T("Install")}</button></div></div>`, 'bottom install');
+  L.el.addEventListener('click', async e => {
+    const x = e.target.closest('[data-x]'); if (!x) return;
+    if (x.dataset.x === 'go' && deferredInstall) {
+      const ev = deferredInstall; deferredInstall = null; L.close(); try { await ev.prompt(); const r = await ev.userChoice; if (r && r.outcome === 'accepted') { S.meta.installed = true; persist(); } } catch {}
+    } else L.close();
+  });
+  return L;
+}
+function maybeAskInstall() {
+  if (S.meta.installAsked || !canInstall() || !(deferredInstall || isIOS())) return;
+  if ($('.overlay') || $('.layer')) return setTimeout(maybeAskInstall, 6000);       // never interrupt a form
+  S.meta.installAsked = now(); persist(); installSheet(false);
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; setTimeout(maybeAskInstall, 2500); });
+window.addEventListener('appinstalled', () => { deferredInstall = null; S.meta.installed = true; persist(); const l = $('.layer.install'); l && l._close(null); toast(T('Installed — find SplitBook on your home screen 🎉')); });
+if (isIOS()) setTimeout(maybeAskInstall, 4000);
+
+/* ───────────────────────── events ───────────────────────── */
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-act]'); if (!t || t.closest('.overlay')) return;
+  const a = t.dataset.act, d = t.dataset;
+  if (a === 'back') go('');
+  else if (a === 'setlang') setLang(d.v);
+  else if (a === 'settings') settingsSheet();
+  else if (a === 'sync-now') { if (!S.meta.wasSignedIn) { if (clientId()) settingsSheet(); else toast(T('Saved on this device · Google backup not enabled')); } else if (!navigator.onLine) toast(T('Offline — changes will sync later')); else sync(true).then(() => toast(S.sync.state === 'err' ? T('Sync failed: {e}', { e: S.sync.error }) : T('Synced ✓'))); }
+  else if (a === 'new-book') bookSheet();
+  else if (a === 'setup-cur') pickCurrency(S.ui.setupDraft.cur).then(c => { if (c) { S.ui.setupDraft.cur = c; render(); } });
+  else if (a === 'setup-done') finishSetup();
+  else if (a === 'open-book') { S.ui.tab = 'entries'; S.ui.limit = 40; go('book/' + d.id); }
+  else if (a === 'more') { S.ui.limit += 40; render(); }
+  else if (a === 'tab') { S.ui.tab = d.tab; render(); }
+  else if (a === 'new-entry') entrySheet();
+  else if (a === 'quick-add') { let last = null; try { last = localStorage.getItem('sb.last'); } catch {} const lb = last && S.doc.books[last]; entrySheet(null, null, lb && !lb.deleted ? last : PERSONAL_ID); }
+  else if (a === 'slide') {
+    const el = $('#slides'), i = +d.i; if (!el) return;
+    document.querySelectorAll('.sl-tabs button').forEach((b, k) => b.classList.toggle('on', k === i));   // react instantly; the scroll listener keeps it in sync after
+    S.ui.slide = i; try { localStorage.setItem('sb.slide', JSON.stringify(i)); } catch {}
+    el.scrollTo({ left: i * slideStep(el), behavior: 'smooth' });
+  }
+  else if (a === 'voice') voiceSheet();
+  else if (a === 'open-insights') go('insights');
+  else if (a === 'open-personal') { S.ui.tab = 'entries'; S.ui.limit = 40; go('book/' + PERSONAL_ID); }
+
+  else if (a === 'edit-entry') entrySheet(d.id);
+  else if (a === 'edit-book') bookSheet(S.ui.bookId);
+  else if (a === 'del-book') {
+    const bk0 = S.doc.books[S.ui.bookId], n0 = bookEntries(S.ui.bookId).length;
+    askConfirm({ title: T('Delete “{name}”?', { name: bk0.name }), message: Tn(n0, 'This removes the book and its {n} entry on all your devices. You can undo right after.', 'This removes the book and its {n} entries on all your devices. You can undo right after.'), ok: T('Delete'), danger: true }).then(yes => { if (!yes) return;
+    const id = S.ui.bookId, old = S.doc.books[id], ens = bookEntries(id), t = now();
+    ens.forEach(en => { S.doc.entries[en.id] = { id: en.id, deleted: true, updatedAt: t, bookId: id }; });
+    S.doc.books[id] = { id, deleted: true, updatedAt: t };
+    S.ui.view = 'home'; S.ui.bookId = null; history.replaceState(null, '', location.pathname + location.search); touched();
+    toast(T('Book deleted'), () => { put('books', old); ens.forEach(en => put('entries', en)); toast(T('Restored')); }); });
+  }
+  else if (a === 'settle') {
+    const id = uid(), bk = S.doc.books[S.ui.bookId];
+    put('entries', { id, bookId: bk.id, type: 'settle', desc: 'Payment', amount: +d.amt, paidBy: d.from, split: { [d.to]: +d.amt }, method: 'exact', date: isoDay(Date.now()), cat: '🤝', note: '', createdAt: now() });
+    buzz(); toast(T('{a} paid {b} {amt}', { a: pname(d.from), b: pname(d.to), amt: fmt(+d.amt, bk.currency) }), () => { del('entries', id); toast(T('Payment removed')); });
+  }
+  else if (a === 'repay-loan') {
+    const r = loanReport(S.ui.bookId).find(x => x.id === d.id), bk = S.doc.books[S.ui.bookId];
+    entrySheet(null, { type: 'settle', paidBy: r.borrower, sel: [r.lender], amount: toInput(r.out + r.intDebt, bk.currency) });
+  }
+  else if (a === 'charge-interest') { const id = chargeInterest(d.id); if (id) { buzz(); toast(T('Interest added to balance'), () => { del('entries', id); toast(T('Interest removed')); }); } }
+  else if (a === 'open-loans') { S.ui.tab = 'balances'; go('book/' + d.id); }
+  else if (a === 'share') shareSummary();
+  else if (a === 'add-member') {
+    const inp = $('#addm'), n = inp && inp.value.trim(), bk = S.doc.books[S.ui.bookId]; if (!n) return;
+    inp.value = '';                                          // cleared first: a redraw keeps whatever is still typed
+    const p = { id: uid(), name: n, createdAt: now() }; batchPuts(() => { put('people', p); put('books', { ...bk, memberIds: [...bk.memberIds, p.id] }); }); toast(T('{name} added', { name: n }));
+    setTimeout(() => { const i = $('#addm'); i && i.focus(); }, 30);
+  }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'addm') { e.preventDefault(); $('[data-act=add-member]').click(); } });
+window.addEventListener('hashchange', route);
+window.addEventListener('online', () => { render(); sync(false); });
+window.addEventListener('offline', () => { render(); toast(T('Offline — everything is saved on this device')); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { materializeRecurring(); checkAlerts(); sync(false); } });
+setInterval(() => { if (!document.hidden) { if (renderedDay && renderedDay !== isoDay(Date.now())) render(); materializeRecurring(); checkAlerts(); sync(false); } }, 15000);
+window.addEventListener('focus', () => sync(false));
+window.addEventListener('storage', e => { if (e.key === 'sb.doc') { S.doc = sanitizeDoc(jget('sb.doc', S.doc)); render(); } });
+window.addEventListener('resize', fitAmounts);
+if (document.fonts) document.fonts.addEventListener('loadingdone', fitAmounts);     // a late font changes text widths
+
+/* ───────────────────────── boot ───────────────────────── */
+let swReg = null, updating = false;
+function showUpdate(worker) {
+  if ($('#upd')) return;
+  const d = document.createElement('div'); d.id = 'upd'; d.setAttribute('role', 'status');
+  d.innerHTML = `<span>🔄</span><div class="grow"><b>${eT('A new version is ready')}</b><small>${eT('Update to get the latest changes. Your data is not affected.')}</small></div><button class="btn" data-x="later">${eT('Later')}</button><button class="btn primary" data-x="go">${eT('Update')}</button>`;
+  d.addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (!x) return; if (x.dataset.x === 'later') d.remove(); else { updating = true; d.querySelector('[data-x=go]').disabled = true; (worker || (swReg && swReg.waiting)).postMessage('SKIP_WAITING'); setTimeout(() => { if (updating) location.reload(); }, 4000); } });
+  document.body.appendChild(d);
+}
+async function checkForUpdate() {
+  if (!swReg) return 'none';
+  try { await swReg.update(); } catch { return 'offline'; }
+  if (swReg.waiting) { showUpdate(swReg.waiting); return 'found'; }
+  return swReg.installing ? 'found' : 'latest';
+}
+async function resetAppCache() {
+  try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch {}
+  try { for (const k of await caches.keys()) await caches.delete(k); } catch {}
+  updating = true; location.reload();
+}
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (updating) location.reload(); });
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    swReg = reg; reg.update().catch(() => {});
+    const watch = w => w && w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) showUpdate(w); });
+    if (reg.waiting && navigator.serviceWorker.controller) showUpdate(reg.waiting);
+    reg.addEventListener('updatefound', () => watch(reg.installing));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    setInterval(() => reg.update().catch(() => {}), 30 * 60e3);
+  }).catch(e => console.warn('sw', e));
+}
+S.doc = sanitizeDoc(S.doc); ensureMe(); if (unifyMe()) { markDirty(); persist(); } ensurePersonal();
+if (!S.meta.owner && S.meta.user && S.meta.user.email) S.meta.owner = S.meta.user.email;    // signed in before accounts were tracked
+route(); materializeRecurring(); checkAlerts(true);
+if (S.meta.wasSignedIn) sync(false);

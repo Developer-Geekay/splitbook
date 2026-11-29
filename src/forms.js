@@ -1,0 +1,245 @@
+/* SplitBook – Bottom sheets: the book form and the entry form. */
+'use strict';
+
+/* ───────────────────────── UI: sheets ───────────────────────── */
+let sheetCleanup = null;
+const hideToast = () => { const t = $('#toast'); if (t) t.classList.remove('show'); };
+function openSheet(html) {
+  closeSheet(); hideToast();   // a lingering toast (e.g. Undo) must never cover the new sheet's buttons
+  const o = document.createElement('div'); o.className = 'overlay';
+  o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
+  o.addEventListener('pointerdown', e => { if (e.target === o) closeSheet(); });
+  document.body.appendChild(o); document.body.classList.add('noscroll'); return o;
+}
+function closeSheet() { if (sheetCleanup) { const f = sheetCleanup; sheetCleanup = null; f(); } const o = $('.overlay'); if (o) { o.remove(); document.body.classList.remove('noscroll'); } }
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const top = [...document.querySelectorAll('.layer')].pop(); if (top) top._close(null); else closeSheet(); });
+
+/* ---- book form ---- */
+const REGION_CUR = { IN: 'INR', US: 'USD', GB: 'GBP', AU: 'AUD', CA: 'CAD', JP: 'JPY', SG: 'SGD', AE: 'AED', CH: 'CHF', CN: 'CNY', BR: 'BRL', ZA: 'ZAR', MX: 'MXN',
+  DE: 'EUR', FR: 'EUR', ES: 'EUR', IT: 'EUR', NL: 'EUR', IE: 'EUR', PT: 'EUR', BE: 'EUR', AT: 'EUR', FI: 'EUR', GR: 'EUR', PK: 'PKR', BD: 'BDT', LK: 'LKR', NP: 'NPR',
+  ID: 'IDR', MY: 'MYR', TH: 'THB', PH: 'PHP', VN: 'VND', KR: 'KRW', SA: 'SAR', QA: 'QAR', KW: 'KWD', OM: 'OMR', BH: 'BHD', NZ: 'NZD', SE: 'SEK', NO: 'NOK', DK: 'DKK',
+  PL: 'PLN', TR: 'TRY', NG: 'NGN', KE: 'KES', EG: 'EGP', IL: 'ILS', RU: 'RUB', UA: 'UAH', CZ: 'CZK', HU: 'HUF', AR: 'ARS', CL: 'CLP', CO: 'COP', HK: 'HKD', TW: 'TWD' };
+const localeCurrency = () => REGION_CUR[((navigator.language || '').split('-')[1] || '').toUpperCase()] || 'INR';
+const EMOJIS = ['📒', '✈️', '🏠', '🍻', '🎉', '🏖️', '🚗', '🛒', '💼', '❤️'];
+function bookSheet(id) {
+  const ex = id && S.doc.books[id], m = me();
+  const B = ex ? { ...ex, memberIds: [...ex.memberIds] } : { name: '', emoji: '📒', currency: localStorage.getItem('sb.cur') || localeCurrency(), memberIds: m ? [m.id] : [] };
+  const o = openSheet('<div id="form"></div>'), root = $('#form', o);
+  const keep = () => { if ($('#bn', o)) B.name = $('#bn', o).value; };
+  const draw = () => {
+    const people = live('people');
+    root.innerHTML = `<div class="sh-head"><h2>${ex ? T("Edit book") : T("New book")}</h2><button class="iconbtn" data-x="close" aria-label="${eT("Close")}">✕</button></div>
+      <label class="field"><span>${eT("Name")}</span><input id="bn" value="${esc(B.name)}" placeholder="${eT("Goa trip, Flat 4B…")}" maxlength="60" autocomplete="off"></label>
+      <div class="field"><span>${eT("Icon")}</span><div class="emojis">${EMOJIS.map(e => `<button data-x="emoji" data-v="${e}" class="${B.emoji === e ? 'on' : ''}">${e}</button>`).join('')}</div></div>
+      <div class="field"><span>${eT("Currency")}</span><button class="curbtn" data-x="cur"><b>${esc(symbol(B.currency))} ${B.currency}</b><small>${esc(curName(B.currency))}</small><i>›</i></button>${ex ? '<p class="note">' + eT('Changing it keeps the same numbers — no exchange-rate conversion.') + '</p>' : ''}</div>
+      <div class="field"><span>${eT("Who's in this book")}?</span><div class="pcs">${people.map(p => `<button class="pc ${B.memberIds.includes(p.id) ? 'on' : ''}" data-x="mem" data-v="${esc(p.id)}">${avatar(p.id, 'xs')}<span class="pn">${esc(p.isMe ? T('You') : p.name)}</span></button>`).join('')}</div>
+      <div class="addrow"><input id="np" placeholder="${eT("Add someone new…")}" autocomplete="off"><button class="btn" data-x="addp">${eT("Add")}</button></div></div>
+      <button class="cta" data-x="save">${ex ? T("Save changes") : T("Create book")}</button>`;
+  };
+  draw();
+  root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'np') { e.preventDefault(); root.querySelector('[data-x=addp]').click(); } });
+  root.addEventListener('click', e => {
+    const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x; keep();
+    if (x === 'close') closeSheet();
+    else if (x === 'emoji') { B.emoji = t.dataset.v; draw(); }
+    else if (x === 'cur') { pickCurrency(B.currency).then(c => { if (c) { B.currency = c; draw(); } }); }
+    else if (x === 'mem') {
+      const v = t.dataset.v, i = B.memberIds.indexOf(v), why = i >= 0 && ex && whyKeepMember(ex.id, v);
+      if (why) return toast(why);
+      i < 0 ? B.memberIds.push(v) : B.memberIds.splice(i, 1); draw();
+    }
+    else if (x === 'addp') { const n = $('#np', o).value.trim(); if (!n) return; const p = { id: uid(), name: n, createdAt: now() }; put('people', p); B.memberIds.push(p.id); draw(); $('#np', o).focus(); }
+    else if (x === 'save') {
+      if (!B.name.trim()) return toast(T('Give the book a name'));
+      if (B.memberIds.length < 1) return toast(T('Add at least one person'));
+      localStorage.setItem('sb.cur', B.currency);
+      const book = { ...B, name: B.name.trim(), id: ex ? ex.id : uid(), createdAt: ex ? ex.createdAt : now() };
+      if (ex && ex.currency !== book.currency) { changeCurrency(ex.id, book.currency); book.updatedAt = now(); }
+      put('books', { ...book, ...(ex ? { currency: S.doc.books[ex.id].currency } : {}) }); closeSheet(); if (!ex) go('book/' + book.id); toast(T(ex ? 'Book updated' : 'Book created'));
+    }
+  });
+  if (!ex) setTimeout(() => $('#bn', o) && $('#bn', o).focus(), 60);
+}
+
+function whyKeepMember(bookId, id) {                // a reason this person cannot leave the book yet, or ''
+  if (netBalances(bookId)[id]) return T('{name} still has a balance in this book. Settle up first.', { name: pname(id) });
+  if (bookEntries(bookId).some(e => e.repeat && (e.paidBy === id || id in e.split))) return T('{name} is part of a repeating entry. Change or stop it first.', { name: pname(id) });
+  return '';
+}
+
+/* ---- add / edit entry (quick-add) ---- */
+function entrySheet(entryId, preset, bookId) {
+  const ex = entryId && S.doc.entries[entryId];
+  let bid = ex ? ex.bookId : (bookId || S.ui.bookId || (live('books')[0] || {}).id);
+  const found = bid && S.doc.books[bid];
+  if (!found || found.deleted || (ex && ex.deleted)) return toast(T('Create a book first'));
+  let b, cur, members;
+  const setBook = id => {
+    bid = id; b = S.doc.books[id]; cur = b.currency;
+    const used = ex && ex.bookId === id ? [ex.paidBy, ...Object.keys(ex.split)] : [];       // people on this entry stay editable
+    members = b.personal ? [me().id] : [...new Set([...b.memberIds, ...used])].filter(i => person(i) && !person(i).deleted);
+  };
+  setBook(bid);
+  const m = me();
+  const defPayer = () => (m && members.includes(m.id)) ? m.id : members[0];
+  const E = ex ? { type: ex.type, desc: ex.desc, amount: toInput(ex.amount, cur), paidBy: ex.paidBy, date: ex.date, cat: ex.cat || '🧾', note: ex.note || '',
+      method: ex.method || 'exact', sel: Object.keys(ex.split), vals: {}, custom: (ex.method || 'exact') !== 'equal' }
+    : { type: 'expense', desc: '', amount: '', paidBy: defPayer(), date: isoDay(Date.now()), cat: '🧾', note: '', method: 'equal', sel: [...members], vals: {}, custom: false };
+  if (ex) for (const [p, c] of Object.entries(ex.split)) E.vals[p] = (ex.method === 'percent' || ex.method === 'shares') ? ((ex.vals && ex.vals[p]) ?? '') : toInput(c, cur);
+  if (ex && ex.type === 'expense' && ex.method === 'equal') E.custom = false;
+  E.receipts = ex && ex.receipts ? ex.receipts.map(r => ({ ...r })) : []; E.fresh = [];
+  let saved = false;
+  E.repeat = ex ? (ex.repeat || '') : ''; E.rate = ex && ex.loan && ex.loan.rate ? String(ex.loan.rate) : ''; E.due = ex && ex.loan ? (ex.loan.due || '') : '';
+  if (preset) Object.assign(E, preset);
+  const o = openSheet('<div id="form"></div>'), root = $('#form', o);
+  sheetCleanup = () => { if (!saved) E.fresh.forEach(id => rcDB.del(id).catch(() => {})); };   // after openSheet, which runs the previous form's cleanup
+  const amt = () => parseMoney(E.amount, cur);
+
+  function compute() {
+    const total = amt();
+    if (b.personal) return { split: E.type === 'income' ? {} : { [members[0]]: total }, ok: total > 0 };
+    if (E.type === 'settle') return { split: { [E.sel[0]]: total }, ok: !!E.sel[0] && E.sel[0] !== E.paidBy && total > 0 };
+    if (!E.sel.length) return { split: {}, ok: false, msg: T('Pick at least one person') };
+    if (E.method === 'equal') { const w = {}; E.sel.forEach(i => w[i] = 1); return { split: byWeights(total, w), ok: total > 0 }; }
+    const negative = { split: {}, ok: false, msg: T('Amounts can’t be negative') };
+    if (E.method === 'shares' || E.method === 'percent') {
+      const w = {}; E.sel.forEach(i => w[i] = toNumber(E.vals[i]) || 0);
+      if (Object.values(w).some(v => v < 0)) return negative;
+      const s = Object.values(w).reduce((a, c) => a + c, 0);
+      if (s <= 0) return { split: {}, ok: false, msg: T('Enter a value for each person') };
+      if (E.method === 'percent' && Math.abs(s - 100) > 0.001) return { split: byWeights(total, w), ok: false, msg: T('Percentages add up to {n}% — need 100%', { n: +s.toFixed(2) }) };
+      return { split: byWeights(total, w), ok: total > 0 };
+    }
+    const split = {}; let s = 0; E.sel.forEach(i => { split[i] = parseMoney(E.vals[i] || 0, cur); s += split[i]; });
+    if (Object.values(split).some(v => v < 0)) return negative;
+    const diff = total - s;
+    return { split, ok: total > 0 && diff === 0, msg: diff === 0 ? '' : T(diff > 0 ? '{amt} left to assign' : '{amt} over the total', { amt: fmt(Math.abs(diff), cur) }) };
+  }
+  function updateCalc() {
+    const c = compute(), total = amt();
+    root.querySelectorAll('[data-calc]').forEach(el => { const i = el.dataset.calc; el.textContent = E.sel.includes(i) && total ? fmt(c.split[i] || 0, cur) : ''; });
+    const h = $('#hint', root);
+    if (h) {
+      if (c.msg) { h.textContent = c.msg; h.className = 'hint bad'; }
+      else if (isLoanForm() && total) { h.textContent = T('Lent {amt} to {who}', { amt: fmt(total, cur), who: pname(E.sel[0]) }); h.className = 'hint'; }
+      else if (E.method === 'equal' && E.sel.length && total) { h.textContent = Tn(E.sel.length, '{amt} each · {n} person', '{amt} each · {n} people', { amt: fmt(Math.round(total / E.sel.length), cur) }); h.className = 'hint'; }
+      else { h.textContent = ''; h.className = 'hint'; }
+    }
+    const sb = $('#savebtn', root); if (sb) sb.textContent = (ex ? T("Save") : E.type === 'settle' ? T("Record payment") : E.type === 'income' ? T("Add income") : isLoanForm() ? T("Add loan") : T("Add expense")) + (total ? ` · ${fmt(total, cur)}` : '');
+  }
+  const pc = (id, on, x) => `<button class="pc ${on ? 'on' : ''}" data-x="${x}" data-v="${esc(id)}">${avatar(id, 'xs')}<span class="pn">${esc(pname(id))}</span></button>`;
+
+  const isLoanForm = () => !b.personal && E.type === 'expense' && E.cat === '💸' && E.sel.length === 1 && E.sel[0] !== E.paidBy && !(ex && ex.interestFor);
+  function draw() {
+    const isS = E.type === 'settle', isP = !!b.personal, isI = E.type === 'income', unit = E.method === 'percent' ? '%' : E.method === 'shares' ? '×' : cur;
+    const books = live('books').sort((x, y) => (y.personal ? 1 : 0) - (x.personal ? 1 : 0));
+    root.innerHTML = `<div class="sh-head"><div class="seg2"><button data-x="type" data-v="expense" class="${E.type === 'expense' ? 'on' : ''}">${eT("Expense")}</button><button data-x="type" data-v="${isP ? 'income' : 'settle'}" class="${E.type === (isP ? 'income' : 'settle') ? 'on' : ''}">${esc(isP ? T('Income') : T('Payment'))}</button></div>
+        <button class="iconbtn" data-x="close" aria-label="${eT("Close")}">✕</button></div>
+      ${!ex && books.length > 1 ? `<div class="pcs scroll">${books.map(k => `<button class="pc ${k.id === bid ? 'on' : ''}" data-x="book" data-v="${esc(k.id)}">${esc(k.emoji || '📒')} ${esc(k.personal ? T('My money') : k.name)}</button>`).join('')}</div>` : ''}
+      <div class="amt">${ex ? `<span class="cur">${esc(symbol(cur))}</span>` : `<button class="curchip" data-x="cur" aria-label="${eT('Currency')}: ${cur}"><b>${esc(symbol(cur))}</b><small>${cur} ▾</small></button>`}<input id="ea" inputmode="decimal" autocomplete="off" value="${esc(E.amount)}" placeholder="0"></div>
+      ${isS ? '' : `<input id="ed" class="desc" value="${esc(E.desc)}" placeholder="${isI ? T("Where from?") : T("What was it for?")}" maxlength="80" autocomplete="off">
+      <div class="cats">${(isI ? INCOME_CATS : CATS).map(([c, l]) => `<button data-x="cat" data-v="${c}" data-l="${l}" class="${E.cat === c ? 'on' : ''}"><i>${c}</i>${esc(T(l))}</button>`).join('')}</div>`}
+      ${isP ? '' : `      <div class="lbl">${isS ? T("Who paid?") : T("Paid by")}</div><div class="pcs scroll">${members.map(i => pc(i, i === E.paidBy, 'paid')).join('')}</div>
+      ${isS ? `<div class="lbl">${eT("Paid to")}</div><div class="pcs scroll">${members.filter(i => i !== E.paidBy).map(i => pc(i, i === E.sel[0], 'to')).join('')}</div>` :
+      `<div class="lbl">${E.cat === '💸' ? T("Lent to") : T("Split between")} <button class="link" data-x="all">${E.sel.length === members.length ? T("Clear") : T("Everyone")}</button></div>
+      ${E.custom ? `<div class="seg">${[['equal', T("Equal")], ['exact', T("Exact")], ['percent', '%'], ['shares', T("Shares")]].map(([k, l]) => `<button data-x="method" data-v="${k}" class="${E.method === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <div class="card pad">${members.map(i => `<div class="who"><input type="checkbox" id="ck-${esc(i)}" data-x="sel" data-v="${esc(i)}" ${E.sel.includes(i) ? 'checked' : ''}><label for="ck-${esc(i)}">${avatar(i, 'xs')}<span>${esc(pname(i))}</span></label><span class="calc" data-calc="${esc(i)}"></span>
+          ${E.method !== 'equal' && E.sel.includes(i) ? `<input class="val" data-val="${esc(i)}" inputmode="decimal" value="${esc(E.vals[i] ?? '')}" placeholder="${unit}" aria-label="${eT('{name} amount', { name: pname(i) })}">` : ''}</div>`).join('')}</div>` :
+        `<div class="pcs">${members.map(i => pc(i, E.sel.includes(i), 'tog')).join('')}</div>`}
+      <div class="split-foot"><span id="hint" class="hint"></span><button class="link" data-x="custom">${E.custom ? T("Simple split") : T("Customize split")}</button></div>`}`}
+      <div class="row2"><label class="field"><span>${eT("Date")}</span><input id="edt" type="date" value="${E.date}"></label>
+        ${isS ? '' : `<label class="field grow"><span>${eT("Note")}</span><input id="en" value="${esc(E.note)}" placeholder="${eT("Optional")}" maxlength="300"></label>`}</div>
+      ${isS ? '' : `<div class="lbl">${eT("Receipts")} <small>${eT("optional")}</small></div><div class="rcpts">${E.receipts.map(r => `<div class="rc"><button class="rc-th" data-x="rview" data-v="${esc(r.id)}" data-rid="${esc(r.id)}" data-rtype="${esc(r.type)}" aria-label="${eT('View {name}', { name: r.name })}">${r.type === 'application/pdf' ? '<span>📄</span><small>' + eT('PDF') + '</small>' : ''}</button><button class="rc-x" data-x="rdel" data-v="${esc(r.id)}" aria-label="${eT("Remove receipt")}">×</button></div>`).join('')}${E.receipts.length < RC_MAX ? `<label class="rc add"><input type="file" id="rcam" accept="image/*" capture="environment" hidden><span>📷</span><small>${eT("Camera")}</small></label><label class="rc add"><input type="file" id="rfile" accept="image/*,application/pdf" multiple hidden><span>＋</span><small>${eT("Upload")}</small></label>` : ''}</div>`}
+      ${isS ? '' : `${isLoanForm() ? `<div class="loanbox"><div class="lbl">${eT("Loan terms")} <small>${eT("optional")}</small></div><div class="row2"><label class="field"><span>${eT("Interest % / yr")}</span><input id="elr" inputmode="decimal" value="${esc(E.rate)}" placeholder="0"></label>
+        <label class="field"><span>${eT("Due date")}</span><input id="eld" type="date" value="${E.due}"></label></div></div>` : ''}
+        ${ex && ex.fromRule ? `<p class="note">🔁 ${eT("Part of a recurring series. Edit the original to change future ones")}.</p>` : `<div class="field"><span>${eT("Repeat")}</span><div class="pcs scroll">${[['', T("Never")], ['weekly', T("Weekly")], ['monthly', T("Monthly")], ['yearly', T("Yearly")]].map(([k, l]) => `<button class="pc ${E.repeat === k ? 'on' : ''}" data-x="rep" data-v="${k}">${l}</button>`).join('')}</div></div>`}`}
+      <div class="btns"><button class="cta" id="savebtn" data-x="save"></button>${ex ? `<button class="btn danger" data-x="del" aria-label="${eT("Delete")}">🗑</button>` : ''}</div>`;
+    updateCalc(); if (typeof fitAmount === 'function') fitAmount(); hydrateReceipts(root);
+  }
+  const fitAmount = () => { const a = $('#ea', root); if (!a) return; a.style.fontSize = ''; let px = parseFloat(getComputedStyle(a).fontSize); while (a.scrollWidth > a.clientWidth + 1 && px > 16) { px -= 2; a.style.fontSize = px + 'px'; } };
+  const pull = () => {
+    const g = id => root.querySelector(id);
+    if (g('#ed')) E.desc = g('#ed').value; if (g('#ea')) E.amount = g('#ea').value; if (g('#edt')) E.date = g('#edt').value || E.date; if (g('#en')) E.note = g('#en').value;
+    if (g('#elr')) E.rate = g('#elr').value; if (g('#eld')) E.due = g('#eld').value;
+  };
+  root.addEventListener('input', e => {
+    if (e.target.dataset.val) { E.vals[e.target.dataset.val] = e.target.value; updateCalc(); }
+    else if (e.target.id === 'ea') { E.amount = e.target.value; fitAmount(); updateCalc(); }
+  });
+  root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'ea') { e.preventDefault(); const d = $('#ed', root); d ? d.focus() : $('#savebtn', root).click(); }
+    else if (e.key === 'Enter' && e.target.id === 'ed') { e.preventDefault(); $('#savebtn', root).click(); } });
+  root.addEventListener('change', async e => {
+    if (e.target.id === 'rcam' || e.target.id === 'rfile') {
+      const files = [...e.target.files]; e.target.value = ''; pull();
+      for (const f of files) {
+        if (E.receipts.length >= RC_MAX) { toast(T('Up to {n} receipts per entry', { n: RC_MAX })); break; }
+        try { const m = await addReceiptFile(f); E.receipts.push(m); E.fresh.push(m.id); } catch (err) { toast(err.message || T('Could not add that file')); }
+      }
+      draw(); return;
+    }
+    if (e.target.dataset.x === 'sel') { pull(); const v = e.target.dataset.v, i = E.sel.indexOf(v); i < 0 ? E.sel.push(v) : E.sel.splice(i, 1); draw(); }
+  });
+  root.addEventListener('click', e => {
+    const t = e.target.closest('[data-x]'); if (!t || t.tagName === 'INPUT') return;
+    const x = t.dataset.x, v = t.dataset.v; pull();
+    if (x === 'close') closeSheet();
+    else if (x === 'type') { E.type = v; E.sel = v === 'settle' ? [members.find(i => i !== E.paidBy)].filter(Boolean) : [...members]; if (v === 'income') E.cat = '💼'; else if (INCOME_CATS.some(([k]) => k === E.cat) && E.cat !== '🎁') E.cat = '🧾'; draw(); }
+    else if (x === 'book') { setBook(v); E.paidBy = defPayer(); E.sel = [...members]; E.vals = {}; if (b.personal && E.type === 'settle') E.type = 'expense'; if (!b.personal && E.type === 'income') { E.type = 'expense'; E.cat = '🧾'; } draw(); }
+    else if (x === 'cur') { pickCurrency(cur).then(async c => {
+      if (!c || c === cur) return;
+      if (bookEntries(bid).length && !(await askConfirm({ title: T('Change currency for “{name}”?', { name: b.personal ? T('My money') : b.name }), message: T('All amounts in this book switch to {cur}. Numbers are kept, not converted.', { cur: c }), ok: T('Change') }))) return;
+      pull(); changeCurrency(bid, c); setBook(bid); draw();
+    }); }
+    else if (x === 'rep') { E.repeat = v; draw(); }
+    else if (x === 'rview') { const r = E.receipts.find(z => z.id === v); r && viewReceipt(r); }
+    else if (x === 'rdel') { E.receipts = E.receipts.filter(z => z.id !== v); if (E.fresh.includes(v)) { E.fresh = E.fresh.filter(z => z !== v); rcDB.del(v).catch(() => {}); } draw(); }
+    else if (x === 'cat') { E.cat = v; if (!E.desc.trim()) E.desc = t.dataset.l === 'Other' ? '' : T(t.dataset.l); if (v === '💸' && !ex && E.sel.length !== 1) E.sel = [members.find(i => i !== E.paidBy)].filter(Boolean); draw(); $('#ed', root).focus(); }
+    else if (x === 'paid') { E.paidBy = v; if (E.type === 'settle' && E.sel[0] === v) E.sel = [members.find(i => i !== v)]; draw(); }
+    else if (x === 'to') { E.sel = [v]; draw(); }
+    else if (x === 'tog') { const i = E.sel.indexOf(v); i < 0 ? E.sel.push(v) : E.sel.splice(i, 1); draw(); }
+    else if (x === 'all') { E.sel = E.sel.length === members.length ? [] : [...members]; draw(); }
+    else if (x === 'custom') { E.custom = !E.custom; if (!E.custom) { E.method = 'equal'; E.vals = {}; } draw(); }
+    else if (x === 'method') { E.method = v; if (v === 'shares') E.sel.forEach(i => E.vals[i] = E.vals[i] || 1); else E.vals = {}; draw(); }
+    else if (x === 'del') { const old = del('entries', ex.id); closeSheet(); toast(T('Entry deleted'), () => { put('entries', old); toast(T('Restored')); }); }
+    else if (x === 'save') {
+      const c = compute(), total = amt();
+      if (total <= 0) { toast(T('Enter an amount')); return $('#ea', root).focus(); }
+      if (E.type === 'settle' && !c.ok) return toast(T('Choose who paid whom'));
+      if (!c.ok) return toast(c.msg || T('Check the split'));
+      const vals = (E.method === 'percent' || E.method === 'shares') ? Object.fromEntries(E.sel.map(i => [i, E.vals[i]])) : undefined;
+      const isS = E.type === 'settle', catLabel = catName(E.cat);
+      const entry = { id: ex ? ex.id : uid(), bookId: bid, type: E.type, desc: isS ? 'Payment' : (E.desc.trim() || catLabel || T(E.type === 'income' ? T("Income") : T("Expense"))), amount: total, paidBy: E.paidBy,
+        split: Object.fromEntries(Object.entries(c.split).filter(([, n]) => n > 0 || isS)), method: isS ? 'exact' : E.method, vals,
+        date: E.date, cat: E.cat, note: E.note.trim(), createdAt: ex ? ex.createdAt : now() };
+      if (!isS) {
+        if (E.repeat) entry.repeat = E.repeat;
+        const only = Object.keys(entry.split);
+        if (E.cat === '💸' && only.length === 1 && only[0] !== E.paidBy && !(ex && ex.interestFor)) entry.loan = { rate: Math.max(0, toNumber(E.rate) || 0), due: E.due || '' };
+      }
+      if (E.receipts.length && !isS) entry.receipts = E.receipts;
+      if (ex && ex.fromRule) entry.fromRule = ex.fromRule;
+      if (ex && ex.interestFor) entry.interestFor = ex.interestFor;
+      saved = true; saveEntry(entry, ex); materializeRecurring(); buzz(); closeSheet(); syncReceipts();
+      try { localStorage.setItem('sb.last', bid); } catch {}
+      if (S.ui.view === 'book' && S.ui.bookId !== bid) go('book/' + bid);
+      toast(T(ex ? 'Entry updated' : isS ? 'Payment recorded' : E.type === 'income' ? 'Income added' : 'Expense added'));
+    }
+  });
+  draw();
+  if (!ex && !(preset && preset.type === 'settle')) setTimeout(() => { const a = $('#ea', root); a && a.focus(); }, 80);
+}
+
+/* Saving an edited recurring original must not duplicate its history. */
+function saveEntry(entry, ex) {
+  const rep = entry.repeat;
+  if (ex && rep) {
+    if (ex.repeatFrom) entry.repeatFrom = ex.repeatFrom;
+    // frequency changed, or a stopped series resumed: carry on from today instead of filling in the past
+    if (ex.repeat ? ex.repeat !== rep : (ruleIndex().get(ex.id) || []).length) entry.repeatFrom = isoDay(Date.now());
+  }
+  batchPuts(() => {
+    if (ex && ex.repeat && rep && ex.date !== entry.date)       // the original now covers this period: drop the untouched automatic copy
+      for (const o of live('entries')) if (o.fromRule === ex.id && samePeriod(rep, o.date, entry.date) && o.updatedAt === occurrenceStamp(o.date)) del('entries', o.id);
+    put('entries', entry);
+  });
+}
