@@ -2,7 +2,7 @@
 'use strict';
 
 /* ───────────────────────── state & persistence ───────────────────────── */
-const emptyDoc = () => ({ v: 1, people: {}, books: {}, accounts: {}, entries: {} });
+const emptyDoc = () => ({ v: 1, people: {}, books: {}, accounts: {}, entries: {}, subs: {} });
 const S = {
   doc: jget('sb.doc', null) || emptyDoc(),
   meta: Object.assign({ fileId: null, lastSync: 0, dirty: false, user: null, clientId: '', token: null, tokenExp: 0, wasSignedIn: false, lang: null }, jget('sb.meta', {})),
@@ -86,6 +86,14 @@ const cleanNum = (v, d = 0) => (typeof v === 'number' || (typeof v === 'string' 
 const dayOf = ms => { const d = new Date(ms); return (isNaN(d) ? new Date(0) : d).toISOString().slice(0, 10); };
 const cleanMap = (o, fn) => Object.fromEntries(Object.entries(isObj(o) ? o : {}).filter(([k]) => safeId(k)).map(([k, v]) => [k, fn(v)]));
 const ENTRY_TYPES = ['expense', 'income', 'settle', 'transfer'], METHODS = ['equal', 'exact', 'percent', 'shares'], REPEATS = ['weekly', 'monthly', 'yearly'];
+const OWE_GROUPS = { lent: ['friends', 'family', 'others'], borrowed: ['friends', 'family', 'loan', 'emi', 'others'] };
+/* A person or loan kept among the accounts (see owing.js). */
+function cleanOwing(w) {
+  if (!isObj(w) || !Object.prototype.hasOwnProperty.call(OWE_GROUPS, w.side)) return undefined;
+  const whole = v => Math.max(0, Math.round(cleanNum(v))), p = w.emi;
+  const emi = isObj(p) && isDay(p.first) && whole(p.amount) ? { amount: whole(p.amount), months: Math.min(600, Math.max(1, whole(p.months))), first: p.first } : null;
+  return { side: w.side, group: OWE_GROUPS[w.side].includes(w.group) ? w.group : 'others', due: isDay(w.due) ? w.due : '', amount: whole(w.amount), before: whole(w.before), note: cleanStr(w.note, 300), ...(emi ? { emi } : {}) };
+}
 function cleanRecord(coll, id, r) {
   if (r.deleted) {
     const t = { id, deleted: true, updatedAt: cleanNum(r.updatedAt) };
@@ -109,6 +117,16 @@ function cleanRecord(coll, id, r) {
     o.opening = Math.round(cleanNum(o.opening)); o.openingDate = isDay(o.openingDate) ? o.openingDate : '';
     if (o.rate !== undefined) o.rate = Math.max(0, cleanNum(o.rate));
     if (o.maturity !== undefined) o.maturity = isDay(o.maturity) ? o.maturity : '';
+    if (o.owing !== undefined) { const w = cleanOwing(o.owing); if (w) o.owing = w; else delete o.owing; }
+    return o;
+  }
+  if (coll === 'subs') {
+    o.name = cleanStr(o.name, 80, '?'); if (!/^[A-Z]{3}$/.test(o.currency)) o.currency = 'INR';
+    o.amount = Math.max(0, Math.round(cleanNum(o.amount))); o.unit = ['week', 'month', 'year'].includes(o.unit) ? o.unit : '';
+    o.every = Math.min(120, Math.max(1, Math.round(cleanNum(o.every, 1)))); o.next = isDay(o.next) ? o.next : ''; o.closedOn = isDay(o.closedOn) ? o.closedOn : '';
+    o.remind = Math.min(30, Math.max(0, Math.round(cleanNum(o.remind, 3)))); o.accountId = safeId(o.accountId) ? o.accountId : '';
+    o.match = cleanStr(o.match, 60); o.note = cleanStr(o.note, 300);
+    o.history = (Array.isArray(o.history) ? o.history : []).filter(h => isObj(h) && isDay(h.on)).slice(-100).map(h => ({ type: h.type === 'closed' ? 'closed' : 'reopened', on: h.on, note: cleanStr(h.note, 200) }));
     return o;
   }
   if (!safeId(o.bookId)) return null;
@@ -116,6 +134,11 @@ function cleanRecord(coll, id, r) {
   o.amount = Math.round(cleanNum(o.amount));
   for (const k of ['accountId', 'toAccountId']) if (o[k] !== undefined && !safeId(o[k])) delete o[k];
   if (o.type === 'transfer') o.toAmount = Math.round(cleanNum(o.toAmount, o.amount)); else { delete o.toAccountId; delete o.toAmount; }
+  if (o.sub !== undefined && !(safeId(o.sub) && o.type === 'expense')) delete o.sub;      // the subscription an expense paid
+  if (o.owe !== undefined) {                       // the person or loan an income or expense belongs to
+    const w = o.owe, value = isObj(w) ? Math.max(0, Math.round(cleanNum(w.value))) : 0;
+    if (isObj(w) && safeId(w.id) && (o.type === 'expense' || o.type === 'income')) o.owe = { id: w.id, ...(value ? { value } : {}) }; else delete o.owe;
+  }
   if (o.skip !== undefined) o.skip = (Array.isArray(o.skip) ? o.skip : []).filter(safeId);
   o.split = cleanMap(o.split, v => Math.round(cleanNum(v)));
   o.paidBy = safeId(o.paidBy) ? o.paidBy : '';

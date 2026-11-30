@@ -13,9 +13,9 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
 
   console.log('Navigation');
   const A = await dev(), p = A.p;
-  eq(await p.$$eval('.nav-i span', e => e.map(x => x.textContent)), ['Home', 'Transactions', 'Accounts', 'Insights'], 'four screens in the bottom bar');
+  eq(await p.$$eval('.nav-i span', e => e.map(x => x.textContent)), ['Home', 'Transactions', 'Money', 'Insights'], 'four screens in the bottom bar');
   eq((await p.$$('.fab')).length, 1, 'one Add button');
-  for (const [view, title] of [['transactions', 'Transactions'], ['accounts', 'Accounts'], ['insights', 'Insights'], ['home', 'SplitBook']]) {
+  for (const [view, title] of [['transactions', 'Transactions'], ['accounts', 'Money'], ['insights', 'Insights'], ['home', 'SplitBook']]) {
     await p.click(`.nav [data-v=${view}]`); await p.waitForSelector(`.nav [data-v=${view}].on`);
     eq(await p.evaluate(() => [S.ui.view, document.querySelector('.top h1').textContent, document.querySelectorAll('[aria-current=page]').length]), [view, title, 1], `${title}: its title, and its tab highlighted`);
     ok(await p.isVisible('.top [data-act=settings]') && !(await p.$('[data-act=back]')), `${title}: Settings at the top, no back button`);

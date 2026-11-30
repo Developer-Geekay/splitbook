@@ -89,7 +89,7 @@ const near = (a, b, m, tol = 1) => ok(Math.abs(a - b) <= tol, `${m} → ${a} (ex
   await p.evaluate(() => { location.hash = 'insights'; }); await p.waitForSelector('#nw');
   const page = await p.innerText('#app');
   ok(!/NaN|undefined|Infinity|\[object/.test(page), 'page renders without NaN/undefined');
-  for (const h of ['Net worth', 'Money check-up', 'Cash flow', 'Where it goes', 'Subscriptions', 'Shared books', 'Biggest spends']) ok(new RegExp(h, 'i').test(page), `section: ${h}`);
+  for (const h of ['Net worth', 'Money check-up', 'Cash flow', 'Where it goes', 'Repeating entries', 'Shared books', 'Biggest spends']) ok(new RegExp(h, 'i').test(page), `section: ${h}`);
   ok((await p.$$('svg.chart')).length === 2 && !!(await p.$('svg.ring')), 'net-worth line chart, cash-flow bar chart and score ring drawn');
   eq(await p.innerText('#nw'), await p.evaluate(() => money(insightsData().netWorth, insightsData().cur)), 'headline equals the engine\'s net worth (today)');
   ok(/Other currencies/.test(page), 'other-currency balances called out separately');

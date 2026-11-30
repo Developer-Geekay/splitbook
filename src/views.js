@@ -7,7 +7,7 @@ const statusPill = () => `<button class="pill" id="status" data-act="sync-now" a
 /* ───────────────────────── first-run setup (language · name · currency) ───────────────────────── */
 function needsSetup() {
   if (S.meta.setup) return false;
-  const used = live('entries').length || live('books').some(b => !b.personal) || (me() && me().name !== 'Me') || S.meta.wasSignedIn;
+  const used = live('entries').length || live('subs').length || live('books').some(b => !b.personal) || (me() && me().name !== 'Me') || S.meta.wasSignedIn;
   if (used) { S.meta.setup = true; persist(); return false; }            // existing users never see it
   return true;
 }
@@ -44,7 +44,7 @@ function render() {
     ? { value: old.value, focus: document.activeElement === old, from: old.selectionStart, to: old.selectionEnd } : null;
   renderedDay = isoDay(Date.now());
   cached(() => {
-    try { app.innerHTML = S.ui.view === 'book' ? bookView() : ({ transactions: transactionsView, accounts: accountsView, insights: insightsView, books: booksView }[S.ui.view] || homeView)(); }
+    try { app.innerHTML = S.ui.view === 'book' ? bookView() : ({ transactions: transactionsView, accounts: accountsView, insights: insightsView, books: booksView, subscriptions: subscriptionsView }[S.ui.view] || homeView)(); }
     catch (e) { console.error('render', e); app.innerHTML = `<div class="empty"><div class="ico">${icon('alert')}</div><b>${eT("Something went wrong")}</b><p>${eT("Your data is safe on this device")}.</p><button class="btn sm" onclick="location.hash='';location.reload()">${eT("Reload")}</button></div>`; }
     paintStatus(); fitAmounts(); moveDock();
   });
@@ -84,7 +84,7 @@ let dockAt = 0;                                           // where the highlight
 function navBar(on) {
   const item = (view, ico, label) => `<button class="nav-i ${on === view ? 'on' : ''}" data-act="nav" data-v="${view}" ${on === view ? 'aria-current="page"' : ''}>${icon(ico)}<span>${esc(label)}</span></button>`;
   return `<nav class="nav"><div class="dock" data-at="${NAV_VIEWS.indexOf(on)}" style="--i:${dockAt}"><i class="dock-ind" aria-hidden="true"></i>
-    ${item('home', 'home', T('Home'))}${item('transactions', 'list', T('Transactions'))}${item('accounts', 'wallet', T('Accounts'))}${item('insights', 'chart', T('Insights'))}</div>
+    ${item('home', 'home', T('Home'))}${item('transactions', 'list', T('Transactions'))}${item('accounts', 'wallet', T('Money'))}${item('insights', 'chart', T('Insights'))}</div>
     <button class="fab" data-act="${on === 'transactions' || on === 'accounts' ? 'add-mine' : 'quick-add'}" aria-label="${eT('Add')}">${icon('plus')}</button></nav>${window.SB_VOICE_BUTTON ? `<div class="fabs"><button class="micfab" data-act="voice" aria-label="${eT('Add by voice')}">🎤</button></div>` : ''}`;
 }
 function moveDock() {
@@ -127,6 +127,9 @@ function dueBanner() {
     if (r.settled || !r.due || (r.lender !== m.id && r.borrower !== m.id)) continue;
     if (r.daysLeft <= 7 && (!best || r.daysLeft < best.r.daysLeft)) best = { r, b };
   }
+  const mine = owingReport().filter(x => x.due && x.daysLeft <= 7).sort((x, y) => x.daysLeft - y.daysLeft)[0];
+  if (mine && (!best || mine.daysLeft < best.r.daysLeft))
+    return `<button class="banner due" data-act="open-owing" data-id="${esc(mine.id)}"><span>${icon('bell')}</span><span><b>${esc(owingTitle(mine))}</b><small>${fmt(mine.emi ? Math.min(mine.emi.amount, mine.outstanding) : mine.outstanding, mine.currency)}</small></span><i>${icon('next')}</i></button>`;
   if (!best) return '';
   const { r, b } = best, title = loanTitle(r, m);
   return `<button class="banner due" data-act="open-loans" data-id="${esc(b.id)}"><span>${icon('bell')}</span><span><b>${esc(title)}</b><small>${fmt(r.out + r.intDebt, b.currency)} · ${esc(b.name)}</small></span><i>${icon('next')}</i></button>`;
@@ -146,6 +149,11 @@ function nextBill() {
   }
   return next;
 }
+/* The subscription most in need of paying. */
+function subBanner() {
+  const list = subUrgent(), r = list[0];
+  return r ? `<button class="banner bill sub" data-act="open-sub" data-id="${esc(r.id)}"><span>${icon('bell')}</span><span><b>${esc(subTitle(r))}</b><small>${esc(list.length > 1 ? Tn(list.length - 1, '{n} more due', '{n} more due') : T('Subscription'))}</small></span><i class="go">${esc(subAmount(r.s))}</i></button>` : '';
+}
 function billBanner() {
   const n = nextBill();
   return n ? `<button class="banner bill" data-act="edit-entry" data-id="${esc(n.e.id)}"><span>${icon('bell')}</span><span><b>${esc(n.e.desc)}</b><small>${eT('Next bill')} · ${esc(shortDate(n.d))}</small></span><i class="go">${esc(fmt(n.mine, n.cur))}</i></button>` : '';
@@ -158,9 +166,9 @@ function personalRow(e, cur) {
     return `<button class="tx" data-act="edit-entry" data-id="${esc(e.id)}"><span class="tx-ico pay">${icon('transfer')}</span><span class="tx-mid"><b>${esc(e.desc || T('Transfer'))}</b><small>${esc(transferRoute(e))}${rcMark(e)}</small></span>
       <span class="tx-end"><b class="muted">${a.main}</b>${a.other ? `<small class="muted">${a.other}</small>` : ''}</span></button>`;
   }
-  const inc = e.type === 'income';
+  const inc = e.type === 'income', who = owingOf(e), sub = subOf(e);
   return `<button class="tx" data-act="edit-entry" data-id="${esc(e.id)}"><span class="tx-ico ${inc ? 'pay' : ''}">${glyph(e.cat || (inc ? '💼' : '🧾'))}</span>
-    <span class="tx-mid"><b>${esc(e.desc || (inc ? T('Income') : T('Expense')))}</b><small>${esc(catName(e.cat) || (inc ? T('Income') : T('Expense')))}${accountList().length > 1 ? ' · ' + esc(accountName(accountOf(e))) : ''}${e.fromRule || e.repeat ? ' · ' + icon('repeat') : ''}${rcMark(e)}</small></span>
+    <span class="tx-mid"><b>${esc(e.desc || (inc ? T('Income') : T('Expense')))}</b><small>${esc(who ? owingLabel(who) : sub ? T('Subscriptions') : catName(e.cat) || (inc ? T('Income') : T('Expense')))}${accountList().length > 1 ? ' · ' + esc(accountName(accountOf(e))) : ''}${e.fromRule || e.repeat ? ' · ' + icon('repeat') : ''}${rcMark(e)}</small></span>
     <span class="tx-end"><b class="${inc ? 'pos' : 'neg'}">${inc ? '+' : '−'}${fmt(e.amount, cur)}</b></span></button>`;
 }
 function sharedRow(e, withBook) {
@@ -213,7 +221,7 @@ function homeView() {
   const recent = live('entries').sort(newestFirst).slice(0, 5);
   const name = (m && m.name !== 'Me' && m.name) || '';
   return `${topBar(name ? esc(name) : 'SplitBook')}
-    <main><div class="toolbar">${curSwitch()}${toolBtn('new-book', 'plus', T('New book'), T('New shared book'))}</div>${hero}${dueBanner()}${billBanner()}
+    <main><div class="toolbar">${curSwitch()}${toolBtn('new-book', 'plus', T('New book'), T('New shared book'))}</div>${hero}${dueBanner()}${subBanner()}${billBanner()}
       <div class="sec-row"><h2>${eT('Recent transactions')}</h2>${recent.length ? `<button class="link" data-act="nav" data-v="transactions">${eT('See all')}${icon('next')}</button>` : ''}</div>
       ${recent.length ? recent.map(e => anyRow(e, entryCur(e) || cur)).join('') : emptyNote(T('No transactions yet'))}
       ${books.length ? `<div class="sec-row"><h2>${eT("Shared books")}</h2><button class="link" data-act="nav" data-v="books">${eT('See all')}${icon('next')}</button></div>${owedCard(books)}<div class="list">${books.slice(0, HOME_BOOKS).map(bookCard).join('')}</div>` : ''}</main>${navBar('home')}`;
@@ -253,7 +261,9 @@ function filterSheet() {
   });
 }
 
-function accountsView() { return `${topBar(eT('Accounts'), false, toolBtn('add-account', 'plus', T('Add account')))}<main>${accountsTab()}</main>${navBar('accounts')}`; }
+function accountsView() {
+  return `${topBar(eT('Money'), false, toolBtn('add-account', 'plus', T('Add account')))}<main>${netWorthCard()}<div class="sec-row"><h2>${eT('Accounts')}</h2></div>${accountsTab()}${owingSection('lent')}${owingSection('borrowed')}${subSection()}</main>${navBar('accounts')}`;
+}
 
 function bookView() {
   const b = S.doc.books[S.ui.bookId], m = me(), cur = b.currency, tab = ['entries', 'balances', 'members'].includes(S.ui.tab) ? S.ui.tab : 'entries';

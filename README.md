@@ -11,17 +11,21 @@ equally / by exact amount / by % / by shares, see balances and suggested settle-
   Devices are merged per record with last-writer-wins; deletions are tombstones. Devices that were used before
   signing in are folded into a single "You".
 * **First-run setup** – brand-new users get a one-screen setup (language, name, currency) before anything else; existing users never see it.
-* **Navigation** – a floating bar with Home, Transactions, Accounts and Insights, and Add beside it. Shared books open from Home and have a back button.
+* **Navigation** – a floating bar with Home, Transactions, Money and Insights, and Add beside it. Shared books open from Home and have a back button.
 * **Shared books** – Home shows the three most recently changed; **See all** lists every book, with **New book** at the top. The gear on a book opens its settings (name, symbol, currency, people, delete); a new book starts in the currency being shown.
 * **No zooming** – pinch and double-tap zoom are turned off, so the screen behaves like an app.
 * **Pull to refresh** – in the installed app, pull down from the top of a screen to sync, check for a new version and redraw (the page is not reloaded). A browser tab keeps the browser’s own gesture.
 * **Home** – balance, this month’s income and spending, the next repeating bill, the five latest transactions with **See all**, and shared books.
-* **Cash in hand** – under each cash account on **Accounts**: type what you really hold and the difference is recorded as spent (or received).
-* **Transactions** – every entry in the chosen currency, grouped by day; **Filter** picks the currency and account. Tapping an account on **Accounts** lists its transactions, the pencil beside it edits it, and **Add account** is at the top.
+* **Money** – net worth per currency (accounts, plus what you are owed, minus what you owe), your accounts, and what you have lent and borrowed.
+* **Lent and borrowed** – **Add** beside either list: friends, family, loan, EMI or others. Money that changes hands is also an entry in My money: lending and repaying are spending, borrowing and getting money back are income. Choose **Don’t add an entry** when it is already recorded, or happened before you started. Record repayments in any account (in another currency you enter both amounts). An EMI takes the monthly amount, number of months and first date; what is outstanding is everything still to be paid, charges included. Due and overdue payments show on Home, in Insights and as reminders. Loans inside shared books work as before.
+* **Subscriptions** – a register of regular payments, on **Money**. It never creates entries by itself, so nothing is counted twice: **Record payment** picks the expense already recorded (or adds one), and the text on your statement helps find payments to link. Each has a schedule (any number of weeks, months or years, or no fixed date), a next due date that follows the latest payment, a reminder, **Skip this one**, and **Close** / **Reopen** with a history. Due ones show on Home; notifications arrive once when due soon, on the day, then weekly while unpaid.
+* **Cash in hand** – under each cash account on **Money**: type what you really hold and the difference is recorded as spent (or received).
+* **Transactions** – every entry in the chosen currency, grouped by day; **Filter** picks the currency and account. Tapping an account on **Money** lists its transactions, the pencil beside it edits it, and **Add account** is at the top.
 * **Notifications** – opt in under Settings → Notifications: alerts for recurring bills due today/tomorrow, loans due soon or overdue, and when shared-book expenses or payments paid by someone else sync from another of your devices. They are local browser/PWA notifications (no server), so they appear while the app is open or was used recently; each alert fires once. Real background push/email would need a server.
 * **Updates** – when a new version is deployed, installed apps show an "A new version is ready" popup (Update / Later). Settings → App updates has **Check for updates** and **Reset app cache** (clears saved app files and reloads; your data is kept).
 * **Voice entry** (currently hidden from the main screen; the code is in place for a later release) – tap 🎤 beside **Add** and say “Lunch 250 yesterday”, “Got salary 50000”, “Dinner 1200 with Ravi”, “Ravi paid 800 for cab”, “lent 500 to Ravi” or “Netflix 649 every month” — in any of the six languages (English, Hindi/Hinglish, Bengali, Marathi, Telugu, Tamil; number words like *ढाई सौ*, *two thousand five hundred*, *2.5 lakh* work). You get a preview to **Save** in one tap or **Edit**. Uses the browser's speech recognition (Chrome, Edge, Safari; needs internet); every browser can type the same sentence instead. Voice listens in your app language (browsers cannot truly auto-detect the spoken language); the Settings toggle "Auto-detect spoken language" is a disabled placeholder for a future release.
 * **Six languages** – English, हिन्दी, বাংলা, मराठी, తెలుగు, தமிழ். Auto-detected from your phone, chosen on the first-run setup page, switchable in Settings. Amounts and dates look the same on every device: Latin digits, "." before decimals, lakh grouping for rupee currencies and thousands for the rest. Translations live in `i18n.js`; a test checks that every string exists in every language and that no screen leaks English.
+* **Month by month** – on Insights, step through months to see income and spending by parent group (everyday, lent, borrowed, EMI, shared books), then category or person, with the accounts used.
 * **Insights** – net worth now and over 12 months, a *money check-up* score with findings (savings rate, spending pace, category spikes, fixed-bill load, cash runway, overdue loans, unusual spends, possible duplicates, missing receipts), cash-flow charts, subscriptions & bills, shared-book exposure.
 * **Receipts** – attach photos (auto-shrunk) or PDFs to any entry; stored on the device, synced to your Drive as separate files, downloaded on demand on other devices.
 * **Install prompt** – offered once on first visit (Android/desktop; Share → Add to Home Screen steps on iPhone) and always available in Settings until installed.
@@ -66,6 +70,8 @@ Plain scripts that share one global scope, loaded in the order listed in `index.
 | `src/views.js` | screens |
 | `src/notify.js` | local notifications |
 | `src/forms.js` | book and entry forms |
+| `src/owing.js` | money lent and borrowed, and instalment loans |
+| `src/subs.js` | subscriptions: schedule, payments and history |
 | `src/settings.js` | settings and backup import |
 | `src/voice-ui.js`, `voice.js` | voice entry screen; sentence parser |
 | `src/insights.js` | net worth and money check-up |

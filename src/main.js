@@ -37,7 +37,7 @@ if (isIOS()) setTimeout(maybeAskInstall, 4000);
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-act]'); if (!t || t.closest('.overlay')) return;
   const a = t.dataset.act, d = t.dataset;
-  if (a === 'back') { S.ui.acc = null; go(S.ui.view === 'book' && S.ui.fromList ? 'books' : ''); }
+  if (a === 'back') { S.ui.acc = null; go(S.ui.view === 'book' && S.ui.fromList ? 'books' : S.ui.view === 'subscriptions' ? 'accounts' : ''); }
   else if (a === 'view-cur') setViewCurrency(d.v);
   else if (a === 'filter') filterSheet();
   else if (a === 'filter-acc') { S.ui.acc = d.v || null; S.ui.limit = 40; render(); }
@@ -46,6 +46,11 @@ document.addEventListener('click', e => {
   else if (a === 'add-mine') entrySheet(null, null, PERSONAL_ID);
   else if (a === 'add-account') accountSheet();
   else if (a === 'cash-count') cashSheet(d.id);
+  else if (a === 'month') { S.ui.month = addMonths(d.m, +d.v); render(); }
+  else if (a === 'add-sub') subForm();
+  else if (a === 'open-sub') subSheet(d.id);
+  else if (a === 'add-owing') owingForm(null, d.v);
+  else if (a === 'open-owing') owingSheet(d.id);
   else if (a === 'edit-account') accountSheet(d.id);
   else if (a === 'review-transfers') transferSheet();
   else if (a === 'setlang') setLang(d.v);

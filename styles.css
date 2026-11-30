@@ -412,3 +412,20 @@ html.standalone,html.standalone body{overscroll-behavior-y:contain}
 .top.wrap h1{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}
 /* it behaves like an app: scrolling only, no pinch or double-tap zoom */
 *{touch-action:pan-x pan-y}
+/* lent and borrowed */
+.worth{padding:8px 0;border-bottom:1px solid var(--line)}.worth:last-child{border:0}.worth small{display:block;margin-top:2px;overflow-wrap:anywhere}
+.sec-row h2 small{display:inline-block;font-weight:600;margin-left:4px}.sec-row .link .ic{width:16px;height:16px;vertical-align:-3px;margin-right:3px}
+.mrow.owe>span:last-child,.mrow.mv>span:last-child{white-space:nowrap;text-align:right}.mrow.owe .grow,.mrow.mv .grow{overflow-wrap:anywhere}
+.settled summary{cursor:pointer;color:var(--muted);font-size:14px;font-weight:600;padding:10px 4px}
+#o-groups{margin-bottom:12px}#oview .loan{margin-bottom:12px}#oview .note.neg{color:var(--neg)}#oform .hint{display:block;min-height:20px;margin:-6px 2px 8px}
+#oview .btns{align-items:center}
+#oview .btns>.grow{flex:1}
+#oview .loan-n{margin-top:0;padding-top:0;border-top:0}#oview .cta{margin-top:14px}#oview .cta+.btns{margin-top:10px}.worth small span{display:inline-block;max-width:100%}
+/* a month's income and spending */
+.mb-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}.mb-nav .iconbtn{background:var(--soft);box-shadow:none}.mb-nav .flip .ic{transform:scaleX(-1)}.mb-nav .iconbtn:disabled{opacity:.35;cursor:default}
+.mb-side+.mb-side{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.mb-group{margin-top:8px}.mb-group>.bal-top{color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.mb-group .mrow>span{white-space:nowrap}.mb-group .grow{overflow-wrap:anywhere}.mb-acc span{display:inline-block;max-width:100%}
+/* subscriptions */
+.mrow.sub>span:last-child{max-width:45%;white-space:normal;overflow-wrap:anywhere}
+#sview .btns{margin-top:10px}#sview .cta{margin-top:6px}#sview .note.neg{color:var(--neg)}#sview .lbl .link{margin-left:8px}
+#sview .acc-row .acc-edit{flex:none}#spay .cta,#sturn .cta,#sform .cta{margin-top:10px}#units{margin-bottom:12px}

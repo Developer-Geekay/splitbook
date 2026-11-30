@@ -123,7 +123,7 @@ async function sync(interactive) {
       if (!f) await resetReceiptUploads();                               // a brand-new data file: its Drive may lack the receipts too
       if (remote) remote = sanitizeDoc(remote);
       // Brand-new device: adopt remote wholesale instead of merging a pristine local doc.
-      const pristine = !live('books').filter(b => !b.personal).length && !live('entries').length && !live('accounts').some(a => !a.auto || a.opening);
+      const pristine = !live('books').filter(b => !b.personal).length && !live('entries').length && !live('accounts').some(a => !a.auto || a.opening) && !live('subs').length;
       if (remote && pristine) {
         for (const p of live('people')) if (p.isMe && !remote.people[p.id]) delete S.doc.people[p.id];
         for (const a of live('accounts')) if (!remote.accounts[a.id]) delete S.doc.accounts[a.id];

@@ -16,7 +16,7 @@ const accountById = id => { const a = id && S.doc.accounts[id]; return a && !a.d
 function mainAccount(cur) {
   const m = accountById(mainId(cur));
   if (m && m.currency === cur) return m;
-  return live('accounts').filter(a => a.currency === cur).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))[0]
+  return live('accounts').filter(a => a.currency === cur && !a.owing).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))[0]
     || { ...newAccount(m ? mainId(cur) + '.2' : mainId(cur), cur), virtual: true };
 }
 /* An entry without a live account (made before accounts existed, or by an older version) belongs to the default currency. */
@@ -27,13 +27,14 @@ const touchesCur = (e, cur) => entryCur(e) === cur || (e.type === 'transfer' && 
 const touchesAcc = (e, id) => accountOf(e).id === id || (e.type === 'transfer' && e.toAccountId === id);
 
 function accountList() {
-  const list = live('accounts'), have = new Set(list.map(a => a.id));
-  for (const e of bookEntries(PERSONAL_ID)) { const a = accountOf(e); if (!have.has(a.id)) { have.add(a.id); list.push(a); } }
+  const list = live('accounts').filter(a => !a.owing), have = new Set(list.map(a => a.id));
+  for (const e of bookEntries(PERSONAL_ID)) { const a = accountOf(e); if (!a.owing && !have.has(a.id)) { have.add(a.id); list.push(a); } }
   if (!list.length) list.push(mainAccount(baseCurrency()));
   const base = baseCurrency(), order = ACC_TYPES.map(t => t[0]);
   return list.sort((a, b) => (b.currency === base) - (a.currency === base) || a.currency.localeCompare(b.currency) || order.indexOf(a.type) - order.indexOf(b.type) || accountName(a).localeCompare(accountName(b)) || a.id.localeCompare(b.id));
 }
-const currencies = () => [...new Set(accountList().map(a => a.currency))];
+const everyAccount = () => [...accountList(), ...owingList()];                   // accounts, then people and loans
+const currencies = () => [...new Set(everyAccount().map(a => a.currency))];
 /* The currency the totals are shown in; chosen with the switch on Home, My money and Insights. */
 function viewCurrency() {
   const all = currencies(), want = S.ui.cur || localStorage.getItem('sb.viewcur');
@@ -48,7 +49,7 @@ const curSwitch = () => {
 /* Balance of every account: opening amount, income and spending, and transfers in and out. */
 function accountBalances(asOf) {
   const bal = {};
-  for (const a of accountList()) bal[a.id] = !asOf || !a.openingDate || a.openingDate <= asOf ? a.opening || 0 : 0;
+  for (const a of everyAccount()) bal[a.id] = !asOf || !a.openingDate || a.openingDate <= asOf ? a.opening || 0 : 0;
   for (const e of bookEntries(PERSONAL_ID)) {
     if (asOf && e.date > asOf) continue;
     const id = accountOf(e).id;
@@ -87,7 +88,7 @@ function ensureAccounts() {
 function pruneAutoAccounts(ids) {
   for (const id of ids) {
     const a = accountById(id);
-    if (a && a.auto && !a.name && !a.opening && live('accounts').length > 1 && !bookEntries(PERSONAL_ID).some(e => touchesAcc(e, id)))
+    if (a && a.auto && !a.name && !a.opening && live('accounts').filter(x => !x.owing).length > 1 && !bookEntries(PERSONAL_ID).some(e => touchesAcc(e, id)))
       S.doc.accounts[id] = { id, deleted: true, updatedAt: a.updatedAt + 1 };
   }
 }
@@ -102,7 +103,12 @@ function changeAccountCurrency(id, cur) {
       if (into) n.toAmount = conv(e.toAmount);
       put('entries', n);
     }
-    put('accounts', { ...a, currency: cur, opening: conv(a.opening || 0) });
+    const w = a.owing, owing = w && { ...w, amount: conv(w.amount), before: conv(w.before), ...(w.emi ? { emi: { ...w.emi, amount: conv(w.emi.amount) } } : {}) };
+    if (w) for (const e of bookEntries(PERSONAL_ID)) if (e.owe && e.owe.id === id) {      // what each entry counts for, in the new currency
+      const cur0 = accountOf(e).currency, value = conv(e.owe.value || e.amount);
+      put('entries', { ...S.doc.entries[e.id], owe: { id, ...(cur0 !== cur ? { value } : {}) } });
+    }
+    put('accounts', { ...a, currency: cur, opening: conv(a.opening || 0), ...(w ? { owing } : {}) });
   });
 }
 function cashAccount(cur) {
@@ -135,7 +141,7 @@ function learnedRates() {
 }
 function transferSuggestions() {
   if (memo && memo.moves) return memo.moves;
-  const es = bookEntries(PERSONAL_ID).filter(e => !e.repeat && !e.fromRule).reverse(), rates = learnedRates(), byDay = new Map();
+  const es = bookEntries(PERSONAL_ID).filter(e => !e.repeat && !e.fromRule && !e.owe).reverse(), rates = learnedRates(), byDay = new Map();
   for (const i of es) if (i.type === 'income') { const d = dayNo(i.date); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(i); }
   const used = new Set(), found = [];
   for (const o of es) {

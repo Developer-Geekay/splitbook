@@ -30,6 +30,11 @@ function alertCandidates() {
     if (r.settled || !r.due || (r.lender !== m.id && r.borrower !== m.id) || r.daysLeft > 2) continue;
     out.push({ key: 'loan:' + b.id + ':' + r.lender + ':' + r.borrower + ':' + r.due + ':' + (r.overdue ? today : 'soon'), title: loanTitle(r, m), body: fmt(r.out + r.intDebt, b.currency) + ' · ' + b.name });
   }
+  if (nPref('bills')) out.push(...subAlerts());
+  if (nPref('loans')) for (const r of owingReport()) {
+    if (!r.due || r.daysLeft > 2) continue;
+    out.push({ key: 'owe:' + r.id + ':' + r.due + ':' + (r.overdue ? today : 'soon'), title: owingTitle(r), body: fmt(r.emi ? Math.min(r.emi.amount, r.outstanding) : r.outstanding, r.currency) });
+  }
   return out;
 }
 let lastAlertCheck = 0;

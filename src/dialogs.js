@@ -66,7 +66,7 @@ function changeCurrency(bookId, cur) {
     if (currencies().length > 1) return;
     batchPuts(() => {
       if (adoptAccounts(S.doc)) touched();
-      for (const a of accountList()) changeAccountCurrency(storeAccount(a).id, cur);
+      for (const a of everyAccount()) changeAccountCurrency(storeAccount(a).id, cur);
       if (b.currency !== cur) put('books', { ...S.doc.books[bookId], currency: cur });
     });
     return;
@@ -95,7 +95,7 @@ function route() {
   const hash = location.hash.slice(1), m = hash.match(/^book\/(.+)$/), from = S.ui.view;
   S.ui.bookId = null;
   if (m && from !== 'book') S.ui.fromList = from === 'books';              // Back returns to the list a book was opened from
-  if (['transactions', 'accounts', 'insights', 'books'].includes(hash)) S.ui.view = hash;
+  if (['transactions', 'accounts', 'insights', 'books', 'subscriptions'].includes(hash)) S.ui.view = hash;
   else if (m && S.doc.books[m[1]] && !S.doc.books[m[1]].deleted) { S.ui.view = 'book'; S.ui.bookId = m[1]; }
   else S.ui.view = 'home';
   window.scrollTo(0, 0); render();
