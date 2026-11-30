@@ -23,7 +23,7 @@ const localeCurrency = () => REGION_CUR[((navigator.language || '').split('-')[1
 const EMOJIS = ['📒', '✈️', '🏠', '🍻', '🎉', '🏖️', '🚗', '🛒', '💼', '❤️'];
 function bookSheet(id) {
   const ex = id && S.doc.books[id], m = me();
-  const B = ex ? { ...ex, memberIds: [...ex.memberIds] } : { name: '', emoji: '📒', currency: localStorage.getItem('sb.cur') || localeCurrency(), memberIds: m ? [m.id] : [] };
+  const B = ex ? { ...ex, memberIds: [...ex.memberIds] } : { name: '', emoji: '📒', currency: viewCurrency(), memberIds: m ? [m.id] : [] };   // the currency being shown
   const o = openSheet('<div id="form"></div>'), root = $('#form', o);
   const keep = () => { if ($('#bn', o)) B.name = $('#bn', o).value; };
   const draw = () => {
@@ -34,7 +34,7 @@ function bookSheet(id) {
       <div class="field"><span>${eT("Currency")}</span><button class="curbtn" data-x="cur"><b>${esc(curTitle(B.currency))}</b><small>${esc(curName(B.currency))}</small>${icon('next')}</button>${ex ? '<p class="note">' + eT('Changing it keeps the same numbers — no exchange-rate conversion.') + '</p>' : ''}</div>
       <div class="field"><span>${eT("Who's in this book")}?</span><div class="pcs">${people.map(p => `<button class="pc ${B.memberIds.includes(p.id) ? 'on' : ''}" data-x="mem" data-v="${esc(p.id)}">${avatar(p.id, 'xs')}<span class="pn">${esc(p.isMe ? T('You') : p.name)}</span></button>`).join('')}</div>
       <div class="addrow"><input id="np" placeholder="${eT("Add someone new…")}" autocomplete="off"><button class="btn" data-x="addp">${eT("Add")}</button></div></div>
-      <button class="cta" data-x="save">${ex ? T("Save changes") : T("Create book")}</button>`;
+      <div class="btns"><button class="cta" data-x="save">${ex ? T("Save changes") : T("Create book")}</button>${ex ? `<button class="btn danger" data-x="del" aria-label="${eT('Delete')}">${icon('trash')}</button>` : ''}</div>`;
   };
   draw();
   root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'np') { e.preventDefault(); root.querySelector('[data-x=addp]').click(); } });
@@ -48,17 +48,29 @@ function bookSheet(id) {
       if (why) return toast(why);
       i < 0 ? B.memberIds.push(v) : B.memberIds.splice(i, 1); draw();
     }
+    else if (x === 'del') deleteBook(ex.id);
     else if (x === 'addp') { const n = $('#np', o).value.trim(); if (!n) return; const p = { id: uid(), name: n, createdAt: now() }; put('people', p); B.memberIds.push(p.id); draw(); $('#np', o).focus(); }
     else if (x === 'save') {
       if (!B.name.trim()) return toast(T('Give the book a name'));
       if (B.memberIds.length < 1) return toast(T('Add at least one person'));
-      localStorage.setItem('sb.cur', B.currency);
       const book = { ...B, name: B.name.trim(), id: ex ? ex.id : uid(), createdAt: ex ? ex.createdAt : now() };
       if (ex && ex.currency !== book.currency) { changeCurrency(ex.id, book.currency); book.updatedAt = now(); }
       put('books', { ...book, ...(ex ? { currency: S.doc.books[ex.id].currency } : {}) }); closeSheet(); if (!ex) go('book/' + book.id); toast(T(ex ? 'Book updated' : 'Book created'));
     }
   });
   if (!ex) setTimeout(() => $('#bn', o) && $('#bn', o).focus(), 60);
+}
+
+/* Asks first; the settings stay open unless the answer is yes. */
+async function deleteBook(id) {
+  const old = S.doc.books[id], ens = bookEntries(id);
+  if (!(await askConfirm({ title: T('Delete “{name}”?', { name: old.name }), message: Tn(ens.length, 'This removes the book and its {n} entry on all your devices. You can undo right after.', 'This removes the book and its {n} entries on all your devices. You can undo right after.'), ok: T('Delete'), danger: true }))) return;
+  closeSheet();
+  const t = now();
+  ens.forEach(en => { S.doc.entries[en.id] = { id: en.id, deleted: true, updatedAt: t, bookId: id }; });
+  S.doc.books[id] = { id, deleted: true, updatedAt: t };
+  S.ui.view = 'home'; S.ui.bookId = null; history.replaceState(null, '', location.pathname + location.search); touched();
+  toast(T('Book deleted'), () => { put('books', old); ens.forEach(en => put('entries', en)); toast(T('Restored')); });
 }
 
 function whyKeepMember(bookId, id) {                // a reason this person cannot leave the book yet, or ''

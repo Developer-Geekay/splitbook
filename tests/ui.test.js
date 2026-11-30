@@ -50,6 +50,12 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   eq([e1.amount, Object.values(e1.split).reduce((a, c) => a + c, 0)], [1500, 1500], 'JPY 1,500 stored as 1500 (no decimals), split adds up');
   ok(/1,500/.test(await p.innerText('#app')) && !/1,500\.00/.test(await p.innerText('#app')), 'shown without decimals');
 
+  console.log('Book settings and the currency a new book starts in');
+  eq(await p.evaluate(() => [document.querySelectorAll('.top [data-act=edit-book]').length, document.querySelectorAll('.top [data-act=settings]').length]), [1, 0], 'the gear on a shared book opens that book’s settings');
+  await p.click('.top [data-act=edit-book]'); ok(/Edit book/.test(await p.innerText('.sheet')) && !!(await p.$('.sheet [data-x=del]')) && !!(await p.$('.sheet [data-x=cur]')), 'name, symbol, currency, people and Delete are there'); await p.click('.sheet [data-x=close]');
+  const starts = await p.evaluate(() => { localStorage.setItem('sb.cur', 'CHF'); const shown = viewCurrency(); bookSheet(); const text = document.querySelector('.sheet [data-x=cur] b').textContent; closeSheet(); return [shown, text.endsWith(shown)]; });
+  eq(starts[1], true, 'a new book starts in the currency being shown (' + starts[0] + '), not one remembered from before');
+
   console.log('Changing a book\'s currency keeps the numbers');
   await p.click('[data-tab=members]'); await p.click('[data-act=edit-book]'); await p.click('[data-x=cur]'); await p.fill('#cq', 'USD'); await p.click('.cur-row[data-v=USD]'); await p.click('[data-x=save]');
   const e2 = await p.evaluate(() => live('entries').find(e => e.desc === 'Ramen'));
@@ -63,13 +69,14 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await p.evaluate(() => changeCurrency(live('books').find(x => x.name === 'Japan trip').id, 'JPY'));
 
   console.log('Delete uses an in-app confirmation');
-  await p.click('[data-tab=members]'); await p.click('[data-act=del-book]');
+  await p.click('[data-tab=members]'); eq(await p.locator('main [data-act=edit-book], main [data-act=del-book]').count(), 0, 'editing and deleting live in the book’s settings');
+  await p.click('[data-act=edit-book]'); await p.click('[data-x=del]');
   ok(await p.isVisible('.dlg') && /Delete “Japan trip”\?/.test(await p.innerText('.dlg')) && /entr/.test(await p.innerText('.dlg')), 'custom dialog names the book and its entries');
   await p.waitForTimeout(80); eq(await p.evaluate(() => document.activeElement.dataset.x), 'no', 'focus starts on Cancel (safe default)');
   await p.click('.dlg [data-x=no]'); ok(!(await p.$('.dlg')) && (await p.evaluate(() => location.hash)).startsWith('#book/'), 'Cancel keeps the book');
-  await p.click('[data-act=del-book]'); await p.keyboard.press('Escape'); ok(!(await p.$('.dlg')) && !!(await p.evaluate(() => live('books').find(x => x.name === 'Japan trip'))), 'Esc cancels');
-  await p.click('[data-act=del-book]'); await p.mouse.click(5, 5); ok(!(await p.$('.dlg')) && !!(await p.evaluate(() => live('books').find(x => x.name === 'Japan trip'))), 'tapping outside cancels');
-  await p.click('[data-act=del-book]'); await p.click('.dlg [data-x=ok]');
+  await p.click('[data-x=del]'); await p.keyboard.press('Escape'); ok(!(await p.$('.dlg')) && !!(await p.evaluate(() => live('books').find(x => x.name === 'Japan trip'))), 'Esc cancels');
+  await p.click('[data-x=del]'); await p.mouse.click(5, 5); ok(!(await p.$('.dlg')) && !!(await p.evaluate(() => live('books').find(x => x.name === 'Japan trip'))), 'tapping outside cancels');
+  await p.click('[data-x=del]'); await p.click('.dlg [data-x=ok]');
   ok(!(await p.evaluate(() => live('books').find(x => x.name === 'Japan trip'))) && (await p.evaluate(() => location.hash)) === '', 'Delete removes it and returns home');
   await p.click('#toast button'); ok(!!(await p.evaluate(() => live('books').find(x => x.name === 'Japan trip'))), 'Undo restores it');
 

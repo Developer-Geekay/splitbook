@@ -20,7 +20,7 @@ function seed(big) {
   add('later', { desc: 'Education', cat: '💸', loan: { rate: 0, due: D(200) }, date: D(-10) });
 }
 const SCREENS = [['home', '', 'entries'], ['transactions', 'transactions', 'entries'], ['accounts', 'accounts', 'entries'], ['insights', 'insights', 'entries'],
-  ['book', 'book/trip', 'entries'], ['balances', 'book/trip', 'balances'], ['people', 'book/trip', 'members']];
+  ['book', 'book/trip', 'entries'], ['books', 'books', 'entries'], ['balances', 'book/trip', 'balances'], ['people', 'book/trip', 'members']];
 function inspect() {
   const out = [], vw = innerWidth;
   if (document.documentElement.scrollWidth > vw + 1) out.push(`page scrolls sideways`);

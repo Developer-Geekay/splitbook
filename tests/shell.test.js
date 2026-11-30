@@ -36,6 +36,23 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await p.click('.nav [data-v=home]'); await p.waitForSelector('.bk'); await p.click('.bk:has-text("Flat")'); await p.waitForSelector('.hero.compact');
   ok(!(await p.$('.nav')) && await p.isVisible('[data-act=back]'), 'a shared book has a back button and its own Add button');
 
+  console.log('Shared books list');
+  const L = (await dev()).p;
+  ok(!(await L.$('[data-act=nav][data-v=books]')), 'with no books Home has neither the section nor its “See all”');
+  await L.evaluate(() => { for (let i = 1; i <= 5; i++) S.doc.books['k' + i] = { id: 'k' + i, name: 'Book ' + i, emoji: '🏠', currency: 'INR', memberIds: [me().id], createdAt: i, updatedAt: i }; touched(); });
+  await L.waitForSelector('.bk');
+  eq(await L.$$eval('main .bk b', e => e.map(x => x.textContent)), ['Book 5', 'Book 4', 'Book 3'], 'Home shows the three latest');
+  await L.click('[data-act=nav][data-v=books]'); await L.waitForSelector('.top h1:has-text("Shared books")');
+  eq(await L.evaluate(() => [location.hash, document.querySelectorAll('main .bk').length, !!document.querySelector('.nav'), !!document.querySelector('[data-act=back]')]), ['#books', 5, false, true], '“See all” lists every book, with a back button');
+  await L.click('.bk:has-text("Book 1")'); await L.waitForSelector('.hero.compact'); await L.click('[data-act=back]'); await L.waitForSelector('.top h1:has-text("Shared books")'); ok(true, 'Back from a book returns to the list');
+  await L.click('[data-act=back]'); await L.waitForSelector('.nav [data-v=home].on'); ok(true, 'and Back from the list returns to Home');
+  await L.click('.bk:has-text("Book 5")'); await L.waitForSelector('.hero.compact'); await L.click('[data-act=back]'); await L.waitForSelector('.nav [data-v=home].on'); ok(true, 'a book opened from Home goes back to Home');
+  await L.click('[data-act=nav][data-v=books]'); await L.waitForSelector('.top h1:has-text("Shared books")'); await L.click('[data-act=new-book]'); await L.fill('#bn', 'Book 6'); await L.click('[data-x=save]'); await L.waitForSelector('.hero.compact');
+  await L.click('[data-act=back]'); await L.waitForSelector('.top h1:has-text("Shared books")'); eq(await L.locator('main .bk').count(), 6, 'a book created from the list appears in it');
+  await L.reload(); await L.waitForSelector('.top h1:has-text("Shared books")'); ok(true, 'a reload stays on the list');
+  await L.evaluate(() => { for (const b of live('books').filter(x => !x.personal)) del('books', b.id); }); await L.waitForFunction(() => !document.querySelector('main .bk'));
+  ok(/No shared books yet/.test(await L.innerText('main')), 'an empty list says so');
+
   console.log('Install prompt');
   const fire = pg => pg.evaluate(() => { window.__installCalls = 0; const ev = new Event('beforeinstallprompt', { cancelable: true }); ev.prompt = async () => { window.__installCalls++; }; ev.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(ev); });
   const I = await dev(); await fire(I.p);
@@ -73,7 +90,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
     await pg.click('[data-x=custom]'); for (const m of ['exact', 'percent', 'shares']) { await pg.click(`[data-x=method][data-v=${m}]`); await chk('custom ' + m); } await pg.click('[data-x=custom]');
     await pg.click('[data-x=cat][data-v="💸"]'); await chk('loan'); await pg.click('[data-x=type][data-v=settle]'); await chk('payment'); await pg.click('[data-x=close]');
     await pg.click('[data-act=tab][data-tab=members]'); await pg.click('[data-act=edit-book]'); await chk('edit book'); await pg.click('[data-x=cur]'); await chk('currency picker'); await pg.keyboard.press('Escape'); await pg.click('[data-x=close]');
-    await pg.click('[data-act=del-book]'); await chk('confirm dialog'); await pg.click('.dlg [data-x=no]');
+    await pg.click('[data-act=edit-book]'); await pg.click('[data-x=del]'); await chk('confirm dialog'); await pg.click('.dlg [data-x=no]'); await pg.click('[data-x=close]'); await pg.evaluate(() => { location.hash = ''; }); await pg.waitForSelector('.nav');
     await pg.click('.top .iconbtn[data-act=settings]'); await chk('settings'); await pg.keyboard.press('Escape');
     await pg.evaluate(() => installSheet(true)); await chk('install sheet'); await pg.keyboard.press('Escape');
     eq(bad, {}, `${w}px: every form, picker and dialog is clean`);

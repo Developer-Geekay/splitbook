@@ -95,7 +95,7 @@ const collect = () => { const at = [...document.querySelectorAll('[placeholder],
     await pg.click('[data-x=cat][data-v="💸"]'); await g('loan form'); await pg.click('[data-x=type][data-v=settle]'); await g('payment form');
     await pg.click('#savebtn'); await g('validation toast'); await closeAll();
     await pg.click('[data-act=tab][data-tab=members]'); await pg.click('[data-act=edit-book]'); await g('edit book'); await pg.click('[data-x=cur]'); await g('currency picker'); await pg.fill('#cq', 'zzzz'); await g('currency no match'); await closeAll();
-    await pg.click('[data-act=del-book]'); await g('confirm delete'); await closeAll();
+    await pg.click('[data-act=edit-book]'); await pg.click('[data-x=del]'); await g('confirm delete'); await closeAll(); await nav('home');
     await pg.click('.top .iconbtn[data-act=settings]'); await g('settings'); await pg.click('[data-x=lang]'); await g('language picker'); await closeAll();
     await pg.evaluate(() => { S.meta.wasSignedIn = true; S.meta.user = { name: 'आशा', email: 'a@b.c' }; S.meta.lastSync = Date.now(); persist(); settingsSheet(); }); await g('settings signed in'); await closeAll(); await pg.evaluate(() => { S.meta.wasSignedIn = false; persist(); });
     await pg.evaluate(() => installSheet(true)); await g('install sheet'); await closeAll();
@@ -128,11 +128,11 @@ const collect = () => { const at = [...document.querySelectorAll('[placeholder],
     await pg.click('[data-x=custom]'); for (const m of ['exact', 'percent', 'shares']) { await pg.click(`[data-x=method][data-v=${m}]`); await chk('custom ' + m); } await pg.click('[data-x=custom]');
     await pg.click('[data-x=cat][data-v="💸"]'); await chk('loan'); await pg.click('[data-x=type][data-v=settle]'); await chk('payment'); await pg.click('[data-x=close]');
     await pg.click('[data-act=tab][data-tab=members]'); await pg.click('[data-act=edit-book]'); await chk('edit book'); await pg.click('[data-x=cur]'); await chk('currency picker'); await pg.keyboard.press('Escape'); await pg.click('[data-x=close]');
-    await pg.click('[data-act=del-book]'); await chk('confirm'); await pg.click('.dlg [data-x=no]');
+    await pg.click('[data-act=edit-book]'); await pg.click('[data-x=del]'); await chk('confirm'); await pg.click('.dlg [data-x=no]'); await pg.click('[data-x=close]'); await pg.evaluate(() => { location.hash = ''; }); await pg.waitForSelector('.nav');
     await pg.click('.top .iconbtn[data-act=settings]'); await chk('settings'); await pg.click('[data-x=lang]'); await chk('language picker'); await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape');
     await pg.evaluate(() => installSheet(true)); await chk('install'); await pg.keyboard.press('Escape');
     // pages (not sheets): nothing may scroll sideways
-    const wide = []; for (const h of ['', 'book/g', 'transactions', 'accounts', 'insights']) { await pg.evaluate(h => { location.hash = h; }, h); await pg.waitForTimeout(80); if (await pg.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) wide.push(h || 'home'); }
+    const wide = []; for (const h of ['', 'books', 'book/g', 'transactions', 'accounts', 'insights']) { await pg.evaluate(h => { location.hash = h; }, h); await pg.waitForTimeout(80); if (await pg.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) wide.push(h || 'home'); }
     if (wide.length) bad.pages = wide;
     eq(bad, {}, `${NAMES[l]}: forms, pickers, dialogs and pages are clean`);
   }

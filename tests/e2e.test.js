@@ -31,8 +31,9 @@ const txt=await p.innerText('main'); console.log(txt.replace(/\n+/g,' | '));
 assert(/Ravi/.test(txt)); assert(/50\.01|50\.00/.test(txt));
 await A.ctx.setOffline(false);
 // sign in -> sync up
-await p.click('.iconbtn[data-act=settings]'); await p.click('[data-x=in]'); await p.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('Synced'),null,{timeout:8000});
+await p.evaluate(()=>go('')); await p.waitForSelector('.nav'); await p.click('.iconbtn[data-act=settings]'); await p.click('[data-x=in]'); await p.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('Synced'),null,{timeout:8000});
 assert(driveFile && Object.keys(driveFile.entries).length===1,'uploaded');
+await p.click('.bk:has-text("Goa trip")');   // back into the book
 // device B signs in -> receives data
 const B=await device(); await B.p.click('.iconbtn[data-act=settings]'); await B.p.click('[data-x=in]');
 await B.p.waitForFunction(()=>document.body.innerText.includes('Goa trip'),null,{timeout:8000});
@@ -55,7 +56,7 @@ assert.equal(await p.evaluate(()=>live('entries').length),before+1,'settle recor
 await p.click('#toast button');
 assert.equal(await p.evaluate(()=>live('entries').length),before,'settle undone');
 // settings must not expose the Google client id
-await p.click('.iconbtn[data-act=settings]');
+await p.evaluate(()=>go('')); await p.waitForSelector('.nav'); await p.click('.iconbtn[data-act=settings]');
 assert(!(await p.content()).includes('id="cid"'),'no client id field');
 console.log('E2E PASS'); await b.close();srv.close();
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -94,7 +94,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   console.log('Deleting a book from every tab');
   for (const tab of ['entries', 'balances', 'members']) {
     await p.evaluate(n => { const id = uid(), me0 = me().id; S.doc.books[id] = { id, name: n, emoji: '📒', currency: 'INR', memberIds: [me0], createdAt: 1, updatedAt: now() }; for (let i = 0; i < 3; i++) { const e = uid(); S.doc.entries[e] = { id: e, bookId: id, type: 'expense', desc: 'x' + i, amount: 100, paidBy: me0, split: { [me0]: 100 }, method: 'equal', date: isoDay(Date.now()), cat: '🧾', createdAt: now() + i, updatedAt: now() }; } touched(); }, 'Doomed ' + tab);
-    await p.click('.bk:has-text("Doomed ' + tab + '")'); await p.waitForSelector('.hero.compact'); await p.click('[data-tab=members]'); await p.click('[data-act=del-book]'); await p.click('.dlg [data-x=ok]');
+    await p.click('.bk:has-text("Doomed ' + tab + '")'); await p.waitForSelector('.hero.compact'); await p.click('[data-tab=members]'); await p.click('[data-act=edit-book]'); await p.click('[data-x=del]'); await p.click('.dlg [data-x=ok]');
     // while sitting on the People tab the delete button is there; for other tabs navigate via tab → then delete (button lives on People)
     const st2 = await p.evaluate(() => ({ hash: location.hash, view: S.ui.view, home: !!document.querySelector('.nav [data-v=home].on') }));
     ok(st2.hash === '' && st2.view === 'home' && st2.home, `delete (from ${tab} flow) returns to home immediately`);

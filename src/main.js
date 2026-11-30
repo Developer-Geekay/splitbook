@@ -37,7 +37,7 @@ if (isIOS()) setTimeout(maybeAskInstall, 4000);
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-act]'); if (!t || t.closest('.overlay')) return;
   const a = t.dataset.act, d = t.dataset;
-  if (a === 'back') { S.ui.acc = null; go(''); }
+  if (a === 'back') { S.ui.acc = null; go(S.ui.view === 'book' && S.ui.fromList ? 'books' : ''); }
   else if (a === 'view-cur') setViewCurrency(d.v);
   else if (a === 'filter') filterSheet();
   else if (a === 'filter-acc') { S.ui.acc = d.v || null; S.ui.limit = 40; render(); }
@@ -63,15 +63,6 @@ document.addEventListener('click', e => {
 
   else if (a === 'edit-entry') entrySheet(d.id);
   else if (a === 'edit-book') bookSheet(S.ui.bookId);
-  else if (a === 'del-book') {
-    const bk0 = S.doc.books[S.ui.bookId], n0 = bookEntries(S.ui.bookId).length;
-    askConfirm({ title: T('Delete “{name}”?', { name: bk0.name }), message: Tn(n0, 'This removes the book and its {n} entry on all your devices. You can undo right after.', 'This removes the book and its {n} entries on all your devices. You can undo right after.'), ok: T('Delete'), danger: true }).then(yes => { if (!yes) return;
-    const id = S.ui.bookId, old = S.doc.books[id], ens = bookEntries(id), t = now();
-    ens.forEach(en => { S.doc.entries[en.id] = { id: en.id, deleted: true, updatedAt: t, bookId: id }; });
-    S.doc.books[id] = { id, deleted: true, updatedAt: t };
-    S.ui.view = 'home'; S.ui.bookId = null; history.replaceState(null, '', location.pathname + location.search); touched();
-    toast(T('Book deleted'), () => { put('books', old); ens.forEach(en => put('entries', en)); toast(T('Restored')); }); });
-  }
   else if (a === 'settle') {
     const id = uid(), bk = S.doc.books[S.ui.bookId];
     put('entries', { id, bookId: bk.id, type: 'settle', desc: 'Payment', amount: +d.amt, paidBy: d.from, split: { [d.to]: +d.amt }, method: 'exact', date: isoDay(Date.now()), cat: '🤝', note: '', createdAt: now() });

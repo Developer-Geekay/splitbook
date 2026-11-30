@@ -44,7 +44,7 @@ function render() {
     ? { value: old.value, focus: document.activeElement === old, from: old.selectionStart, to: old.selectionEnd } : null;
   renderedDay = isoDay(Date.now());
   cached(() => {
-    try { app.innerHTML = S.ui.view === 'book' ? bookView() : ({ transactions: transactionsView, accounts: accountsView, insights: insightsView }[S.ui.view] || homeView)(); }
+    try { app.innerHTML = S.ui.view === 'book' ? bookView() : ({ transactions: transactionsView, accounts: accountsView, insights: insightsView, books: booksView }[S.ui.view] || homeView)(); }
     catch (e) { console.error('render', e); app.innerHTML = `<div class="empty"><div class="ico">${icon('alert')}</div><b>${eT("Something went wrong")}</b><p>${eT("Your data is safe on this device")}.</p><button class="btn sm" onclick="location.hash='';location.reload()">${eT("Reload")}</button></div>`; }
     paintStatus(); fitAmounts(); moveDock();
   });
@@ -67,8 +67,9 @@ const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
 
 /* ───────────────────────── frame: top bar and bottom navigation ───────────────────────── */
 const backBtn = () => `<button class="iconbtn" data-act="back" aria-label="${eT("Back")}">${icon('back')}</button>`;
-const topBar = (title, back, action = '') => `<header class="top">${back ? backBtn() : ''}<div class="grow"><h1>${title}</h1></div>${statusPill()}${action}
-  <button class="iconbtn" data-act="settings" aria-label="${eT("Settings")}">${icon('gear')}</button></header>`;
+/* The gear opens the app's settings, except on a shared book, where it opens that book's. */
+const topBar = (title, back, action = '', gear = ['settings', T('Settings')]) => `<header class="top">${back ? backBtn() : ''}<div class="grow"><h1>${title}</h1></div>${statusPill()}${action}
+  <button class="iconbtn" data-act="${gear[0]}" aria-label="${esc(gear[1])}">${icon('gear')}</button></header>`;
 /* A floating dock for the four main screens, with Add beside it. */
 const NAV_VIEWS = ['home', 'transactions', 'accounts', 'insights'];
 let dockAt = 0;                                           // where the highlight was drawn last, so that it can glide from there
@@ -172,29 +173,42 @@ function dayList(list, row) {
 }
 const anyRow = (e, cur) => e.bookId === PERSONAL_ID ? personalRow(e, cur) : sharedRow(e, true);
 
+/* ---- shared books: the cards and the totals, used by Home and by the full list ---- */
+const sharedBooks = () => live('books').filter(b => !b.personal).sort((a, b) => b.updatedAt - a.updatedAt);
+function bookCard(b) {
+  const m = me(), mine = m ? (netBalances(b.id)[m.id] || 0) : 0;
+  const chip = Math.abs(mine) < 1 ? `<span class="chip-b zero">${eT("Settled")}</span>` : mine > 0 ? `<span class="chip-b pos">+${fmt(mine, b.currency)}</span>` : `<span class="chip-b neg">−${fmt(-mine, b.currency)}</span>`;
+  return `<button class="bk" data-act="open-book" data-id="${esc(b.id)}"><span class="bk-ico">${esc(b.emoji || '📒')}</span>
+    <span class="bk-mid"><b>${esc(b.name)}</b>${avStack(b.memberIds)}</span>${chip}</button>`;
+}
+/* What is owed each way across all books, per currency; nothing while everything is settled. */
+function owedCard(books) {
+  const m = me(), tot = {};
+  for (const b of books) { const mine = m ? (netBalances(b.id)[m.id] || 0) : 0; (tot[b.currency] = tot[b.currency] || { owed: 0, owe: 0 })[mine > 0 ? 'owed' : 'owe'] += Math.abs(mine); }
+  const curs = Object.keys(tot).filter(c => tot[c].owed >= 1 || tot[c].owe >= 1);
+  return curs.length ? `<div class="card pad owes"><div><small>${eT('Owed to you')}</small>${curs.filter(c => tot[c].owed).map(c => `<b class="pos">${fmt(tot[c].owed, c)}</b>`).join('') || '<b>—</b>'}</div>
+    <div><small>${eT('You owe')}</small>${curs.filter(c => tot[c].owe).map(c => `<b class="neg">${fmt(tot[c].owe, c)}</b>`).join('') || '<b>—</b>'}</div></div>` : '';
+}
+const HOME_BOOKS = 3;                                    // Home shows the latest few; "See all" lists the rest
+function booksView() {
+  const books = sharedBooks();
+  return `${topBar(eT('Shared books'), true)}<main><div class="toolbar">${toolBtn('new-book', 'plus', T('New book'), T('New shared book'))}</div>
+    ${owedCard(books)}${books.length ? `<div class="list">${books.map(bookCard).join('')}</div>` : emptyNote(T('No shared books yet'))}</main>`;
+}
+
 function homeView() {
-  const m = me(), books = live('books').filter(b => !b.personal).sort((a, b) => b.updatedAt - a.updatedAt), tot = {};
-  const cards = books.map(b => {
-    const net = netBalances(b.id), mine = m ? (net[m.id] || 0) : 0;
-    (tot[b.currency] = tot[b.currency] || { owed: 0, owe: 0 })[mine > 0 ? 'owed' : 'owe'] += Math.abs(mine);
-    const chip = Math.abs(mine) < 1 ? `<span class="chip-b zero">${eT("Settled")}</span>` : mine > 0 ? `<span class="chip-b pos">+${fmt(mine, b.currency)}</span>` : `<span class="chip-b neg">−${fmt(-mine, b.currency)}</span>`;
-    return `<button class="bk" data-act="open-book" data-id="${esc(b.id)}"><span class="bk-ico">${glyph(b.emoji || '📒')}</span>
-      <span class="bk-mid"><b>${esc(b.name)}</b>${avStack(b.memberIds)}</span>${chip}</button>`;
-  }).join('');
+  const m = me(), books = sharedBooks();
   const cur = viewCurrency(), st = monthStats(PERSONAL_ID, isoDay(Date.now()).slice(0, 7), cur);
   const hero = `<section class="hero"><div class="hero-l">${eT('Balance')}</div><div class="hero-n">${money(balanceOf(cur), cur)}</div>
     <div class="hero-s">${new Date().toLocaleDateString(LOC(), { month: 'long', year: 'numeric' })}</div>
     <div class="hero-row"><div><span class="dot pos"></span>${eT("Income")}<b>${fmt(st.inc, cur)}</b></div><div><span class="dot neg"></span>${eT("Spent")}<b>${fmt(st.exp, cur)}</b></div></div></section>`;
-  const owes = Object.keys(tot).filter(c => tot[c].owed >= 1 || tot[c].owe >= 1);   // nothing to show while everything is settled
-  const shared = owes.length ? `<div class="card pad owes"><div><small>${eT('Owed to you')}</small>${owes.filter(c => tot[c].owed).map(c => `<b class="pos">${fmt(tot[c].owed, c)}</b>`).join('') || '<b>—</b>'}</div>
-    <div><small>${eT('You owe')}</small>${owes.filter(c => tot[c].owe).map(c => `<b class="neg">${fmt(tot[c].owe, c)}</b>`).join('') || '<b>—</b>'}</div></div>` : '';
   const recent = live('entries').sort(newestFirst).slice(0, 5);
   const name = (m && m.name !== 'Me' && m.name) || '';
   return `${topBar(name ? esc(name) : 'SplitBook')}
     <main><div class="toolbar">${curSwitch()}${toolBtn('new-book', 'plus', T('New book'), T('New shared book'))}</div>${hero}${dueBanner()}${billBanner()}
       <div class="sec-row"><h2>${eT('Recent transactions')}</h2>${recent.length ? `<button class="link" data-act="nav" data-v="transactions">${eT('See all')}${icon('next')}</button>` : ''}</div>
       ${recent.length ? recent.map(e => anyRow(e, entryCur(e) || cur)).join('') : emptyNote(T('No transactions yet'))}
-      ${books.length ? `<div class="sec-row"><h2>${eT("Shared books")}</h2></div>${shared}<div class="list">${cards}</div>` : ''}</main>${navBar('home')}`;
+      ${books.length ? `<div class="sec-row"><h2>${eT("Shared books")}</h2><button class="link" data-act="nav" data-v="books">${eT('See all')}${icon('next')}</button></div>${owedCard(books)}<div class="list">${books.slice(0, HOME_BOOKS).map(bookCard).join('')}</div>` : ''}</main>${navBar('home')}`;
 }
 
 /* ───────────────────────── transactions: every entry, or those of one account ───────────────────────── */
@@ -260,11 +274,10 @@ function bookView() {
   } else {
     const ids = b.memberIds.filter(i => person(i) && !person(i).deleted);
     body = `<div class="card pad">${ids.map(i => `<div class="bal">${avatar(i)}<div class="bal-mid"><b>${esc(pname(i))}</b></div></div>`).join('')}</div>
-      <div class="addrow"><input id="addm" data-book="${esc(b.id)}" placeholder="${eT("Add someone to this book…")}" maxlength="40" autocomplete="off"><button class="btn" data-act="add-member">${eT("Add")}</button></div>
-      <div class="btns two"><button class="btn" data-act="edit-book">${icon('edit')} ${eT("Edit book")}</button><button class="btn danger" data-act="del-book">${icon('trash')} ${eT("Delete")}</button></div>`;
+      <div class="addrow"><input id="addm" data-book="${esc(b.id)}" placeholder="${eT("Add someone to this book…")}" maxlength="40" autocomplete="off"><button class="btn" data-act="add-member">${eT("Add")}</button></div>`;
   }
   if (tab === 'entries') body = recurringBlock(b) + body;
-  return `${topBar(glyph(b.emoji || '📒') + ' ' + esc(b.name), true)}
+  return `${topBar(esc(b.emoji || '📒') + ' ' + esc(b.name), true, '', ['edit-book', T('Edit book')])}
     <main>${hero}<div class="tabs" role="tablist">${tabs}</div>${body}</main>
     ${tab === 'entries' || tab === 'balances' ? `<div class="fabs">${window.SB_VOICE_BUTTON ? `<button class="micfab" data-act="voice" aria-label="${eT('Add by voice')}">🎤</button>` : ''}<button class="fab" data-act="new-entry" aria-label="${eT("Add expense")}"><i>${icon('plus')}</i><span>${eT("Add expense")}</span></button></div>` : ''}`;
 }
