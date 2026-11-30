@@ -13,6 +13,7 @@ equally / by exact amount / by % / by shares, see balances and suggested settle-
 * **First-run setup** – brand-new users get a one-screen setup (language, name, currency) before anything else; existing users never see it.
 * **Navigation** – a floating bar with Home, Transactions, Accounts and Insights, and Add beside it. Shared books open from Home and have a back button.
 * **Home** – balance, this month’s income and spending, the next repeating bill, the five latest transactions with **See all**, and shared books.
+* **Cash in hand** – under each cash account on **Accounts**: type what you really hold and the difference is recorded as spent (or received).
 * **Transactions** – every entry in the chosen currency, grouped by day; **Filter** picks the currency and account. Tapping an account on **Accounts** lists its transactions, the pencil beside it edits it, and **Add account** is at the top.
 * **Notifications** – opt in under Settings → Notifications: alerts for recurring bills due today/tomorrow, loans due soon or overdue, and when shared-book expenses or payments paid by someone else sync from another of your devices. They are local browser/PWA notifications (no server), so they appear while the app is open or was used recently; each alert fires once. Real background push/email would need a server.
 * **Updates** – when a new version is deployed, installed apps show an "A new version is ready" popup (Update / Later). Settings → App updates has **Check for updates** and **Reset app cache** (clears saved app files and reloads; your data is kept).
@@ -98,6 +99,11 @@ their entries) and `expected-all.json`, which `tests/statements.test.js` compare
 there is no data. A card is stored as money owed. Transfers are not guessed by the converter: the app suggests them.
 
 To see the data in the app: `npm start`, open it, then **Settings → Backup → Import** and choose that file.
+
+Statements show cash being withdrawn but not what it was spent on. An optional `sample_data/cash-ledger.json` records
+that (withdrawals that went into cash, rent and other spending, cash received, and what is left in hand; the format is
+described in the converter). The converter then also writes `splitbook-with-cash.json`, and stops if cash would be
+overspent or does not end at the amount given. Import that file instead.
 
 `sample_data/` is personal financial data and is git-ignored. Import the backup only into a throw-away browser
 profile that is **not signed in**: importing merges it with whatever the app already holds.

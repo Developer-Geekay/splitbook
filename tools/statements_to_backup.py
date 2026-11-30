@@ -13,6 +13,7 @@ Writes
     <out>/splitbook-all.json    one backup the app can import: an account for each bank, card, deposit and cash, with the
                                 statement rows as their entries. Transfers are not guessed here; the app suggests them.
     <out>/expected-all.json     totals taken from the statements, used by tests/statements.test.js
+    <out>/splitbook-with-cash.json   only with <in>/cash-ledger.json: the same, plus what happened to the withdrawn cash
 
 Every statement must reconcile (running balance on each row and summary totals, where printed, and each account's
 statements following on from one another); otherwise nothing is written. Runs of six or more digits and IBANs
@@ -420,13 +421,83 @@ def build(accounts, deposits):
     return dict(v=1, people=people, books=books, accounts=book_accounts, entries=entries), expected
 
 
+# ───────────────────────── cash ledger (what happened to withdrawn cash, told by the owner) ─────────────────────────
+def apply_ledger(backup, ledger):
+    """A copy of the backup with the owner's account of their cash applied:
+
+    transfers   statement withdrawals that put money into a cash account  {account, date, amount, to, received?}
+    categorise  statement entries to relabel                              {account, date, amount, cat, desc}
+    cash        what statements cannot show, spent from or paid into cash {account, date, type, amount, desc, cat}
+    balances    what each cash account must hold at the end, in major units
+
+    Changed and added entries carry the ledger's time, so importing again replaces what the app already holds.
+    """
+    result = json.loads(json.dumps(backup))
+    entries, accounts = result['entries'], result['accounts']
+    stamp = int(datetime.fromisoformat(ledger['decidedAt'].replace('Z', '+00:00')).timestamp() * 1000)
+    me = next(iter(result['people']))
+
+    def the_one(item):
+        found = [e for e in entries.values() if e['type'] == 'expense' and e['accountId'] == item['account']
+                 and e['date'] == item['date'] and e['amount'] == minor(item['amount'])]
+        if len(found) != 1:
+            fail(f"cash ledger: {len(found)} statement entries match {item['account']} {item['date']} (exactly one expected)")
+        return found[0]
+
+    def account(account_id):
+        if account_id not in accounts:
+            fail(f'cash ledger: no account {account_id}')
+        return account_id
+
+    for item in ledger['transfers']:
+        e = the_one(item)
+        to = account(item['to'])
+        if 'received' not in item and accounts[to]['currency'] != accounts[e['accountId']]['currency']:
+            fail(f"cash ledger: {item['date']} crosses currencies, so it needs the amount received")
+        e.update(type='transfer', toAccountId=to, toAmount=minor(item.get('received', item['amount'])), split={}, cat='🔁', updatedAt=stamp)
+    for item in ledger['categorise']:
+        the_one(item).update(cat=item['cat'], desc=item['desc'], updatedAt=stamp)
+    for n, item in enumerate(ledger['cash']):
+        income, amount = item['type'] == 'income', minor(item['amount'])
+        when = date.fromisoformat(item['date'])
+        entry_id = f"cash-{item['date']}-{n}"
+        entries[entry_id] = dict(
+            id=entry_id, bookId='my-money', accountId=account(item['account']), type=item['type'], desc=item['desc'], amount=amount, paidBy=me,
+            split={} if income else {me: amount}, method='equal', date=when.isoformat(), note=item.get('note', ''), cat=item['cat'],
+            createdAt=int(datetime(when.year, when.month, when.day).timestamp() * 1000) + 500 + n, updatedAt=stamp)
+
+    # cash can never be spent before it is in hand, and must end at what the owner holds
+    for account_id, held in ledger['balances'].items():
+        moves = {}
+        for e in entries.values():
+            change = 0
+            if e['accountId'] == account(account_id):
+                change = e['amount'] if e['type'] == 'income' else -e['amount']
+            if e['type'] == 'transfer' and e['toAccountId'] == account_id:
+                change += e['toAmount']
+            moves[e['date']] = moves.get(e['date'], 0) + change
+        running = accounts[account_id]['opening']
+        for day in sorted(moves):
+            running += moves[day]
+            if running < 0:
+                fail(f'cash ledger: {account_id} is overspent on {day}')
+        if running != minor(held):
+            fail(f'cash ledger: {account_id} ends at {running / 100:,.2f}, not the {held:,.2f} given')
+    return result
+
+
 def main(source, target):
     source, out = Path(source), Path(target)
     accounts, deposits = load_accounts(source)
     if not accounts:
         fail(f'no statements found under {source}')
     backup, expected = build(accounts, deposits)            # everything is read and checked before a file is written
+    ledger_file = source / 'cash-ledger.json'
+    with_cash = apply_ledger(backup, json.loads(ledger_file.read_text(encoding='utf-8'))) if ledger_file.exists() else None
     out.mkdir(parents=True, exist_ok=True)
+    if with_cash:
+        (out / 'splitbook-with-cash.json').write_text(json.dumps(with_cash, ensure_ascii=False, indent=1), encoding='utf-8')
+        print(f"Cash ledger applied: {out / 'splitbook-with-cash.json'} ({len(with_cash['entries'])} entries) – import this one")
     (out / 'splitbook-all.json').write_text(json.dumps(backup, ensure_ascii=False, indent=1), encoding='utf-8')
     (out / 'expected-all.json').write_text(json.dumps(expected, indent=1), encoding='utf-8')
     print(f"Reconciled and written: {out / 'splitbook-all.json'}")

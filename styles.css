@@ -396,3 +396,5 @@ small .ic,.link .ic{width:14px;height:14px;vertical-align:-2px}
 #flt .pc{min-height:40px;padding-left:14px}
 .acc-row{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}.acc-row:last-child{border:0}.acc-row>.mrow{flex:1;min-width:0;border:0}
 .acc-edit{display:grid;place-items:center;flex:none;width:40px;height:40px;margin-right:-8px;border-radius:50%;color:var(--muted)}.acc-edit .ic{width:18px;height:18px}
+.acc-row.cash{border-bottom:0}.acc-sub{padding:0 0 6px 46px;border-bottom:1px solid var(--line)}.acc-sub:last-child{border:0}
+.acc-sub .link{min-height:36px;gap:6px;text-align:left}#cform .hint{display:block;min-height:22px;margin:0 2px 6px}#cform .cats{margin-bottom:12px}#cform .cats[hidden]{display:none}#cform .field+.hint{margin-top:-6px}

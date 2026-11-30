@@ -196,9 +196,9 @@ function transferBanner() {
 }
 function accountsTab() {
   const bal = accountBalances(), list = accountList();
-  const row = a => `<div class="acc-row"><button class="mrow link-row acc" data-act="open-account" data-id="${esc(a.id)}"><span class="tx-ico sm">${typeIcon(a.type)}</span>
+  const row = a => `<div class="acc-row ${a.type === 'cash' ? 'cash' : ''}"><button class="mrow link-row acc" data-act="open-account" data-id="${esc(a.id)}"><span class="tx-ico sm">${typeIcon(a.type)}</span>
     <div class="grow"><b>${esc(accountName(a))}</b><br><small class="muted">${esc(typeLabel(a.type))}${a.rate ? ' · ' + eT('{n}% a year', { n: a.rate }) : ''}${a.maturity ? ' · ' + eT('matures {date}', { date: fullDate(a.maturity) }) : ''}</small></div>
-    <span class="${bal[a.id] < 0 ? 'neg' : ''}">${money(bal[a.id], a.currency)}${a.type === 'card' && bal[a.id] < 0 ? `<small class="muted">${eT('Owed')}</small>` : ''}</span></button><button class="acc-edit" data-act="edit-account" data-id="${esc(a.id)}" aria-label="${eT('Edit account')}: ${esc(accountName(a))}">${icon('edit')}</button></div>`;
+    <span class="${bal[a.id] < 0 ? 'neg' : ''}">${money(bal[a.id], a.currency)}${a.type === 'card' && bal[a.id] < 0 ? `<small class="muted">${eT('Owed')}</small>` : ''}</span></button><button class="acc-edit" data-act="edit-account" data-id="${esc(a.id)}" aria-label="${eT('Edit account')}: ${esc(accountName(a))}">${icon('edit')}</button></div>${a.type === 'cash' ? `<div class="acc-sub"><button class="link" data-act="cash-count" data-id="${esc(a.id)}">${icon('cash')}${eT('Update cash in hand')}</button></div>` : ''}`;
   return currencies().map(c => `<div class="sec-h">${esc(c)} · ${money(list.filter(a => a.currency === c).reduce((s, a) => s + bal[a.id], 0), c)}</div>
     <div class="card pad">${list.filter(a => a.currency === c).map(row).join('')}</div>`).join('');
 }
@@ -244,6 +244,46 @@ function accountSheet(id) {
       closeSheet(); toast(T(ex ? 'Account saved' : 'Account added'));
     }
   });
+}
+
+/* Cash spending is rarely written down one by one: say what is really there, and the difference is recorded. */
+function cashSheet(id) {
+  const a = accountById(id); if (!a) return;
+  const shown = accountBalances()[a.id];
+  let cat = '🧾';
+  const o = openSheet('<div id="cform"></div>'), root = $('#cform', o);
+  root.innerHTML = `<div class="sh-head"><h2>${eT('Cash in hand')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
+    <p class="note">${esc(accountName(a))} · ${eT('The app shows {amt}', { amt: money(shown, a.currency) })}</p>
+    <label class="field"><span>${eT('Cash in hand')} (${esc(a.currency)})</span><input id="cv" inputmode="decimal" autocomplete="off" placeholder="0"></label>
+    <p class="hint" id="chint" aria-live="polite"></p>
+    <div class="cats" id="ccats" hidden>${CATS.filter(([c]) => c !== '💸' && c !== '🔁').map(([c, l]) => `<button data-x="ccat" data-v="${c}" class="${c === cat ? 'on' : ''}">${glyph(c)}${esc(T(l))}</button>`).join('')}</div>
+    <label class="field"><span>${eT('Date')}</span><input id="cd" type="date" value="${isoDay(Date.now())}"></label>
+    <div class="btns"><button class="cta" data-x="csave">${eT('Save')}</button></div>`;
+  /* what would be recorded: negative = spent, positive = received, null = nothing typed that makes sense */
+  const change = () => { const typed = $('#cv', root).value.trim(), n = toNumber(typed, digits(a.currency)); return !typed || !(n >= 0) ? null : parseMoney(typed, a.currency) - shown; };
+  const preview = () => {
+    const d = change(), amt = fmt(Math.abs(d || 0), a.currency);
+    $('#chint', root).textContent = d === null ? '' : d < 0 ? T('{amt} will be recorded as spent', { amt }) : d > 0 ? T('{amt} will be recorded as received', { amt }) : T('Matches what the app shows');
+    $('#ccats', root).hidden = !(d < 0);
+  };
+  const save = () => {
+    const d = change();
+    if (d === null) { toast(T('Enter an amount')); return $('#cv', root).focus(); }
+    if (!d) { closeSheet(); return toast(T('Matches what the app shows')); }
+    const spent = d < 0, amount = Math.abs(d), entry = { id: uid(), bookId: PERSONAL_ID, accountId: a.id, type: spent ? 'expense' : 'income',
+      desc: T(spent ? 'Cash spent' : 'Cash received'), amount, paidBy: me().id, split: spent ? { [me().id]: amount } : {}, method: 'equal',
+      date: $('#cd', root).value || isoDay(Date.now()), cat: spent ? cat : '➕', note: '', createdAt: now() };
+    put('entries', entry); buzz(); closeSheet(); toast(T('Cash updated'), () => del('entries', entry.id));
+  };
+  root.addEventListener('input', e => { if (e.target.id === 'cv') preview(); });
+  root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'cv') { e.preventDefault(); save(); } });
+  root.addEventListener('click', e => {
+    const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x;
+    if (x === 'close') closeSheet();
+    else if (x === 'ccat') { cat = t.dataset.v; root.querySelectorAll('[data-x=ccat]').forEach(b => b.classList.toggle('on', b === t)); }
+    else if (x === 'csave') save();
+  });
+  setTimeout(() => { const i = $('#cv', root); i && i.focus(); }, 60);
 }
 
 function transferSheet() {

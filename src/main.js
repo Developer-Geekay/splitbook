@@ -45,6 +45,7 @@ document.addEventListener('click', e => {
   else if (a === 'nav') { S.ui.acc = null; S.ui.limit = 40; go(d.v === 'home' ? '' : d.v); }
   else if (a === 'add-mine') entrySheet(null, null, PERSONAL_ID);
   else if (a === 'add-account') accountSheet();
+  else if (a === 'cash-count') cashSheet(d.id);
   else if (a === 'edit-account') accountSheet(d.id);
   else if (a === 'review-transfers') transferSheet();
   else if (a === 'setlang') setLang(d.v);

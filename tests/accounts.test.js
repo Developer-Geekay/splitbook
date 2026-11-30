@@ -101,6 +101,22 @@ const totals = () => ({ sarIn: 0, ...Object.fromEntries(['SAR', 'INR'].flatMap(c
   await p.evaluate(() => settingsSheet()); eq(await p.locator('[data-x=pcur]').count(), 0, 'with several currencies there is no switch-everything setting');
   await p.click('.overlay [data-x=close]'); eq(await p.evaluate(() => { changeCurrency('my-money', 'USD'); return currencies().sort(); }), ['INR', 'SAR'], 'and nothing can relabel every account');
 
+  console.log('Cash in hand');
+  const K = (await dev()).p; await K.evaluate(seed); await K.evaluate(() => { put('accounts', { id: 'hand', name: '', type: 'cash', currency: 'SAR', opening: 50000, openingDate: '', createdAt: now() }); setViewCurrency('SAR'); });
+  const held = () => K.evaluate(() => [accountBalances().hand, live('entries').filter(e => e.accountId === 'hand').length]);
+  await K.click('.nav [data-v=accounts]'); await K.click('[data-act=cash-count][data-id=hand]');
+  await K.click('[data-x=csave]'); ok(/enter an amount/i.test(await K.innerText('#toast')), 'an amount is needed');
+  await K.fill('#cv', '120'); eq([/SAR.380\.00 will be recorded as spent/.test(await K.innerText('#chint')), await K.isVisible('#ccats')], [true, true], 'less cash than shown: the rest will be spending, with a category');
+  await K.click('[data-x=ccat][data-v="🛒"]'); await K.click('[data-x=csave]');
+  eq(await held(), [12000, 1], 'the account now holds what was typed');
+  eq(await K.evaluate(() => { const e = live('entries').find(x => x.accountId === 'hand'); return [e.type, e.amount, e.cat, e.date === isoDay(Date.now())]; }), ['expense', 38000, '🛒', true], 'recorded as one expense today');
+  await K.click('#toast button'); eq(await held(), [50000, 0], 'and it can be undone');
+  await K.click('[data-act=cash-count][data-id=hand]'); await K.fill('#cv', '650'); eq([/received/.test(await K.innerText('#chint')), await K.isVisible('#ccats')], [true, false], 'more cash than shown is money received');
+  await K.press('#cv', 'Enter'); eq(await held(), [65000, 1], 'saved with the Enter key');
+  await K.click('[data-act=cash-count][data-id=hand]'); await K.fill('#cv', '650'); await K.click('[data-x=csave]'); eq(await held(), [65000, 1], 'a matching amount records nothing');
+  await K.click('[data-act=cash-count][data-id=hand]'); await K.fill('#cv', '0'); await K.click('[data-x=csave]'); eq((await held())[0], 0, 'nothing left is allowed');
+  eq(await K.locator('[data-act=cash-count][data-id=card]').count(), 0, 'only cash accounts offer it');
+
   console.log('Import and sync keep every currency');
   const exported = await p.evaluate(() => JSON.parse(JSON.stringify(S.doc)));
   const C = (await dev(makeDrive(), { locale: 'en-IN' })).p; await C.evaluate(d => importBackup(d), exported);
@@ -125,7 +141,7 @@ const totals = () => ({ sarIn: 0, ...Object.fromEntries(['SAR', 'INR'].flatMap(c
   for (const lang of ['en', 'hi', 'bn', 'mr', 'te', 'ta']) {
     await p.evaluate(l => setLang(l), lang);
     for (const [name, open] of [['transfer form', () => { entrySheet('sendOut'); document.querySelector('[data-x=type][data-v=transfer]').click(); document.querySelector('[data-x=match]').click(); }],
-      ['expense form', () => entrySheet(null, null, 'my-money')], ['account form', () => accountSheet('card')], ['review', () => transferSheet()]]) {
+      ['expense form', () => entrySheet(null, null, 'my-money')], ['cash form', () => { cashSheet(cashAccount('SAR').id); const i = document.querySelector('#cv'); i.value = '1234567.89'; i.dispatchEvent(new Event('input', { bubbles: true })); }], ['account form', () => accountSheet('card')], ['review', () => transferSheet()]]) {
       await p.evaluate(open); await p.waitForTimeout(60);
       const r = await p.evaluate(layoutDetect); if (r.length) bad.push(`${lang} ${name}: ${r.slice(0, 2).join(', ')}`);
       await p.evaluate(() => closeSheet());
