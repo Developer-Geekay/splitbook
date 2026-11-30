@@ -251,7 +251,7 @@ select{width:100%;padding:13px 14px;border-radius:14px;border:1.5px solid transp
 .inst-steps li{display:flex;gap:10px;align-items:flex-start}.inst-steps li::before{counter-increment:s;content:counter(s);flex:none;width:24px;height:24px;border-radius:50%;background:var(--brand);color:var(--on-brand);display:grid;place-items:center;font-size:13px;font-weight:700}
 .kbd{display:inline-block;padding:0 6px;border-radius:6px;background:var(--soft);font-size:14px}
 
-.sheet .row2~.field,.sheet .loanbox~.field{margin-top:14px}
+.sheet .row2~.field,.sheet .loanbox~.field,.sheet .pcs+.field{margin-top:14px}
 /* ---- insights ---- */
 .hero-oth{margin-top:12px;font-size:12.5px;opacity:.8}
 .chartcard{padding:12px 12px 8px}.chart{width:100%;height:auto;display:block;overflow:visible}
@@ -293,7 +293,7 @@ select{width:100%;padding:13px 14px;border-radius:14px;border:1.5px solid transp
 .lang-chips button{padding:6px 12px;border-radius:99px;background:rgba(255,255,255,.14);color:#fff;font-size:13.5px;font-weight:600;border:1.5px solid transparent}
 .lang-chips button.on{background:#fff;color:#312e81}
 body{line-height:1.5}.hero-n,.mm-n{line-height:1.15}
-.tabs button{flex:1 1 0;min-width:0;padding:9px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(12px,3.7vw,14px)}
+.tabs button{flex:1 1 auto;min-width:0;padding:9px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(12px,3.7vw,14px)}
 .sl-tabs button{white-space:nowrap}
 
 /* ---- floating actions: mic + Add ---- */
@@ -370,6 +370,7 @@ body{line-height:1.5}.hero-n,.mm-n{line-height:1.15}
 .row2 .field input{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
 .field input[type=date]{display:block;-webkit-appearance:none;appearance:none;text-align:left;line-height:1.2;min-height:48px;overflow:hidden}
 .field input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
+@media (max-width:359px){.field input[type=date]{padding-left:8px;padding-right:6px}}   /* or the year is cut off */
 .curchip{display:flex;flex-direction:column;align-items:center;gap:0;padding:6px 10px;border-radius:14px;background:var(--soft);color:var(--ink);flex:none;line-height:1.1}
 .curchip b{font-size:26px;font-weight:700}.curchip small{font-size:11px;font-weight:700;color:var(--brand)}
 
@@ -381,7 +382,7 @@ body{line-height:1.5}.hero-n,.mm-n{line-height:1.15}
 .mrow.acc small{display:block;font-weight:500}.mrow.acc>span:last-child{white-space:nowrap}
 .mrow.match.on{color:var(--brand)}.mrow.match.on b{color:var(--brand)}
 .move{margin-bottom:10px}.move .btns{margin-top:10px}.move small{display:block;overflow-wrap:anywhere}
-.banner>span:nth-child(2){min-width:0;overflow-wrap:anywhere}.banner i{white-space:nowrap}
+.banner{flex-wrap:wrap}.banner>span:nth-child(2){flex:1 1 170px;min-width:0;overflow-wrap:anywhere}.banner i{white-space:nowrap}
 .tx-end small.muted,.tx-end b.muted{color:var(--muted)}
 .move .btns{flex-wrap:wrap}.move .btns>*{flex:1 1 auto;min-width:0;white-space:normal}
 .banner i.go{font-size:14px;font-weight:700;color:var(--brand)}

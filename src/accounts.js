@@ -115,7 +115,10 @@ function cashAccount(cur) {
    Money that left one account and arrived in another is usually recorded twice: once as spending, once as income.
    Nothing changes until the user confirms. Across currencies, only rates the user has already recorded are used. */
 const MOVE_WORDS = /transfer|top.?up|payment|neft|imps|rtgs|beneficiary|sender name|sadad|withdraw|remit/i;
-const CASH_WORDS = /\batm\b|cash withdrawal|\bnwd\b|\batw\b/i;
+/* A withdrawal must say so: banks also print "ATM" on card purchases (the card's type) and on ATM fees. */
+const CASH_WORDS = /cash\s*(withdrawal|wdl)|emergency withdrawal|withdrawal\b.{0,40}\batm\b|\batm\b.{0,40}\bwithdrawal|\batm\s*cash\b|^\s*(nwd|atw|eaw)\b/i;
+const NOT_CASH = /purchase|refund|reversal|\bfees?\b|\bcharges?\b|\bchg\b|\bvat\b|deposit/i;
+const isCashOut = e => CASH_WORDS.test(entryText(e)) && !NOT_CASH.test(entryText(e));
 const entryText = e => (e.desc || '') + ' ' + (e.note || '');
 const dayNo = d => Math.round(Date.parse(d) / 864e5);
 const major = (v, cur) => v / factor(cur);
@@ -144,10 +147,11 @@ function transferSuggestions() {
       const to = accountOf(i); if (to.id === from.id) continue;
       const hinted = MOVE_WORDS.test(entryText(o)) || MOVE_WORDS.test(entryText(i));
       if (to.currency === from.currency) { if (hinted && i.amount === o.amount) best = i; }       // an equal refund on a card is not a transfer
-      else { const r = rates[from.currency + '>' + to.currency]; if (r && hinted && Math.abs(major(i.amount, to.currency) / major(o.amount, from.currency) / r - 1) < 0.03) best = i; }
+      /* A rate alone matches unrelated amounts by chance: the sending side must say it moved money, and nothing arrives before it is sent. */
+      else { const r = rates[from.currency + '>' + to.currency]; if (r && MOVE_WORDS.test(entryText(o)) && i.date >= o.date && Math.abs(major(i.amount, to.currency) / major(o.amount, from.currency) / r - 1) < 0.03) best = i; }
     }
     if (best) { used.add(best.id); found.push({ out: o, in: best }); }
-    else if (from.type !== 'cash' && !skip.includes('cash') && CASH_WORDS.test(entryText(o))) found.push({ out: o, cash: true });
+    else if (from.type !== 'cash' && !skip.includes('cash') && isCashOut(o)) found.push({ out: o, cash: true });
   }
   found.reverse();
   if (memo) memo.moves = found;

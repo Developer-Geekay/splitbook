@@ -109,6 +109,7 @@ const closingOf = cur => Object.values(want.accounts).filter(a => a.currency ===
     const original = JSON.stringify(S.doc);
     const sum = () => Object.fromEntries(curs.map(c => { const rows = costRows(c); return [c, { inc: rows.reduce((s, r) => s + r.inc, 0), exp: rows.reduce((s, r) => s + r.cost, 0) }]; }));
     const t0 = performance.now(), found = transferSuggestions(), ms = Math.round(performance.now() - t0);
+    const notCash = found.filter(s => s.cash && /purchase|\bfees?\b|charge/i.test(s.out.desc + ' ' + s.out.note)).length;
     const bal = accountBalances(), totals = sum();
     const expectOut = {}, expectIn = {}, cashIn = {}; let pairs = 0, cash = 0, wrong = 0;
     for (const s of found) {
@@ -132,12 +133,13 @@ const closingOf = cur => Object.values(want.accounts).filter(a => a.currency ===
       const y = accountBalances(); crossBalances = accountList().filter(a => a.type !== 'cash').every(a => y[a.id] === x[a.id]);
     }
     S.doc = JSON.parse(original); persist(); render();
-    return { pairs, cash, wrong, n: done.n, badTotals, badBalances, badCash, ms, share, linked: !!link, cross, crossBalances };
+    return { pairs, cash, wrong, notCash,n: done.n, badTotals, badBalances, badCash, ms, share, linked: !!link, cross, crossBalances };
   }, CURS);
   console.log(`   suggested: ${moves.pairs} pairs and ${moves.cash} cash withdrawals in ${moves.ms} ms; share of totals they remove: ${CURS.map(c => `${c} spending ${moves.share[c].spending}%, income ${moves.share[c].income}%`).join(' · ')}`);
   console.log(`   after linking one remittance by hand: ${moves.cross} more cross-currency suggestion(s)`);
   ok(moves.pairs > 0 && moves.wrong === 0 && moves.n === moves.pairs + moves.cash, 'every suggested pair is the same amount, in two accounts, within three days — and all confirm');
-  none(moves.badTotals, 'income and spending fall by exactly the confirmed amounts');
+  ok(moves.notCash === 0, 'no purchase or fee is offered as a cash withdrawal');
+  none(moves.badTotals,'income and spending fall by exactly the confirmed amounts');
   none(moves.badBalances.concat(moves.badCash), 'bank and card balances are unchanged; withdrawn cash lands in the cash account');
   ok(moves.linked && moves.crossBalances, 'cross-currency transfers keep every balance');
   ok(moves.ms < 500, 'suggestions are found quickly');

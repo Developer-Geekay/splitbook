@@ -47,6 +47,10 @@ const totals = () => ({ sarIn: 0, ...Object.fromEntries(['SAR', 'INR'].flatMap(c
   console.log('Suggested transfers');
   const found = await p.evaluate(() => transferSuggestions().map(s => [s.out.id, s.cash ? 'cash' : s.in.id]).sort());
   eq(found, [['atm', 'cash'], ['payOut', 'payIn']], 'the card payment and the cash withdrawal; no rate is known yet, and a coincidence is ignored');
+  const cash = await p.evaluate(list => list.map(([desc, note]) => isCashOut({ desc, note })), [
+    ['Cash withdrawal at City ATM', ''], ['Cash Withdrawal USD - Example Bank ATM', ''], ['Emergency Withdrawal - Example Bank ATM', ''],['ATW-416021XXXXXX1234-S1AB-CITY', ''], ['NWD-416021XXXXXX1234-CITY', ''], ['ATM withdrawal', ''],
+    ['Corner Shop', 'POS purchase - Apple Pay · Corner Shop CARD:4160 mada ATM'], ['Online store', 'Internet Purchase Intl · ATM card'], ['.ATM FEES 2/2 TXN', ''], ['.DC INTL ATM TXN CHG+GST', ''], ['Cash withdrawal fee', ''], ['Lunch at ATM Diner', '']]);
+  eq(cash, [true, true, true, true, true, true, false, false, false, false, false, false], 'only real withdrawals count as cash, not purchases or fees that mention an ATM');
   await p.evaluate(() => { S.ui.tab = 'accounts'; location.hash = 'book/my-money'; }); await p.waitForSelector('.banner[data-act=review-transfers]');
   await p.click('[data-act=review-transfers]'); eq(await p.locator('.move').count(), 2, 'the review sheet lists them');
   await p.click('.move:has-text("ATM") [data-x=yes]'); await p.click('.move:has-text("Card payment") [data-x=yes]'); await p.click('.overlay [data-x=close]');
@@ -71,6 +75,10 @@ const totals = () => ({ sarIn: 0, ...Object.fromEntries(['SAR', 'INR'].flatMap(c
   eq([moved.SARbal, moved.INRbal, moved.INRin, moved.SARout], [after.SARbal, after.INRbal, after.INRin - 22500, after.SARout - 1000], 'balances unchanged; neither side counts as income or spending');
   await p.evaluate(() => { const M = me().id; for (const [id, acc, type, amt, days] of [['s2', 'snb', 'expense', 40000, 1], ['r2', 'nre', 'income', 905000, 0]]) put('entries', { id, bookId: 'my-money', accountId: acc, type, desc: 'Transfer', amount: amt, paidBy: M, split: {}, method: 'equal', date: isoDay(Date.now() - days * 864e5), cat: '🧾', note: '', createdAt: now() }); });
   eq(await p.evaluate(() => transferSuggestions().filter(s => s.out.id === 's2').map(s => s.in.id)), ['r2'], 'after one recorded rate, a similar remittance is suggested');
+  const odd = await p.evaluate(() => { const M = me().id, ids = ['s3', 'r3', 's4', 'r4'];
+    for (const [id, acc, type, desc, amt, days] of [['s3', 'snb', 'expense', 'Transfer', 30000, 0], ['r3', 'nre', 'income', 'Transfer', 678000, 1], ['s4', 'snb', 'expense', 'Groceries', 12000, 1], ['r4', 'nre', 'income', 'Transfer', 270000, 0]]) put('entries', { id, bookId: 'my-money', accountId: acc, type, desc, amount: amt, paidBy: M, split: {}, method: 'equal', date: isoDay(Date.now() - days * 864e5), cat: '🧾', note: '', createdAt: now() });
+    const found = transferSuggestions().filter(s => ids.includes(s.out.id)).map(s => s.out.id); ids.forEach(id => del('entries', id)); return found; });
+  eq(odd, [], 'but not money that arrived before it was sent, or an amount that fits by chance when the sender says nothing of a transfer');
   await p.click('.fab'); await p.click('[data-x=type][data-v=transfer]'); await p.fill('#ea', '50'); await p.click('#toaccs [data-v=nre]'); await p.click('#savebtn');
   ok(/amount received/i.test(await p.innerText('#toast')), 'a cross-currency transfer needs the amount received');
   await p.fill('#eta', '1,125'); await p.click('#savebtn');
