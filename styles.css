@@ -351,7 +351,7 @@ small .ic,.link .ic{width:14px;height:14px;vertical-align:-2px}
 
 .hero-n{font-size:36px}
 
-@media (max-width:359px){.pill{padding:10px}.pill .st-t{display:none}.pill .sync-dot{margin:0}}   /* the screen title comes first */
+@media (max-width:359px){.pill{width:32px;height:32px;padding:0;flex:none}.pill .st-t{display:none}.pill .sync-dot{margin:0}}   /* the screen title comes first */
 
 /* ---- bottom navigation: a floating, translucent dock; the highlight glides to the open screen ---- */
 .nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));z-index:6;display:flex;align-items:center;gap:10px;width:min(536px,calc(100% - 24px))}
@@ -399,3 +399,16 @@ small .ic,.link .ic{width:14px;height:14px;vertical-align:-2px}
 .acc-row.cash{border-bottom:0}.acc-sub{padding:0 0 6px 46px;border-bottom:1px solid var(--line)}.acc-sub:last-child{border:0}
 .acc-sub .link{min-height:36px;gap:6px;text-align:left}#cform .hint{display:block;min-height:22px;margin:0 2px 6px}#cform .cats{margin-bottom:12px}#cform .cats[hidden]{display:none}#cform .field+.hint{margin-top:-6px}
 @media (max-width:359px){.top h1{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}}   /* a long title takes a second line before it is cut */
+/* pull down to refresh (installed app) */
+html.standalone,html.standalone body{overscroll-behavior-y:contain}
+#ptr{position:fixed;left:50%;top:env(safe-area-inset-top);z-index:15;width:40px;height:40px;margin-left:-20px;border-radius:50%;display:grid;place-items:center;background:var(--card);color:var(--muted);border:1px solid var(--line);box-shadow:0 6px 18px rgba(0,0,0,.16);transform:translateY(calc(var(--pull,0px) - 48px));opacity:0;pointer-events:none;transition:transform .2s,opacity .2s}
+#ptr .ic{width:20px;height:20px;transform:rotate(var(--turn,0deg))}
+#ptr.drag{opacity:1;transition:none}#ptr.ready,#ptr.busy{color:var(--brand)}#ptr.busy{opacity:1}#ptr.busy .ic{animation:spin .8s linear infinite}
+@keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#ptr{transition:none}#ptr.busy .ic{animation:pulse 1s infinite}}
+/* the screen title comes first (set by fitTitle when it would be cut off) */
+.top.tight .pill{width:32px;height:32px;padding:0;flex:none}.top.tight .pill .st-t{display:none}.top.tight .pill .sync-dot{margin:0}
+.top.tighter .tool-btn{width:40px;padding:0}.top.tighter .tool-btn span{display:none}
+.top.wrap h1{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}
+/* it behaves like an app: scrolling only, no pinch or double-tap zoom */
+*{touch-action:pan-x pan-y}

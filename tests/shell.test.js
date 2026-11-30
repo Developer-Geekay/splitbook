@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
-const { makeDrive, newDevice, layoutDetect, addDemoData } = require('./harness');
+const { makeDrive, newDevice, signIn, layoutDetect, addDemoData } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 
@@ -52,6 +52,51 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await L.reload(); await L.waitForSelector('.top h1:has-text("Shared books")'); ok(true, 'a reload stays on the list');
   await L.evaluate(() => { for (const b of live('books').filter(x => !x.personal)) del('books', b.id); }); await L.waitForFunction(() => !document.querySelector('main .bk'));
   ok(/No shared books yet/.test(await L.innerText('main')), 'an empty list says so');
+
+  console.log('Pull to refresh');
+  const drive = makeDrive(), R = await newDevice(b, URL, drive, { standalone: true, ctx: { hasTouch: true } }); devs.push(R);
+  const q = R.p, cdp = await R.ctx.newCDPSession(q);
+  /* a real finger: down at (x, y), moved by (dx, dy) in steps, then lifted */
+  const swipe = async (dy, { dx = 0, x = 195, y = 180, hold = false, page = q, session = cdp } = {}) => {
+    const send = (type, i) => session.send('Input.dispatchTouchEvent', { type, touchPoints: i === null ? [] : [{ x: x + dx * i / 8, y: y + dy * i / 8 }] });
+    await send('touchStart', 0); for (let i = 1; i <= 8; i++) await send('touchMove', i); if (!hold) await send('touchEnd', null); await page.waitForTimeout(60);
+  };
+  const state = (page = q) => page.evaluate(() => { const el = document.querySelector('#ptr'); return el ? el.className : ''; });
+  const settled = (page = q) => page.waitForFunction(() => !refreshing, null, { timeout: 8000 });
+  const said = (page = q) => page.innerText('#toast');
+  ok(await q.evaluate(() => document.documentElement.classList.contains('standalone') && getComputedStyle(document.documentElement).overscrollBehaviorY === 'contain'), 'the installed app turns off the browser’s own gesture');
+  await swipe(80); eq([await state(), await q.evaluate(() => refreshing)], ['', false], 'a short pull springs back');
+  await swipe(220, { hold: true }); eq(await state(), 'drag ready', 'a long pull shows it is ready');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await q.waitForSelector('#ptr.busy'); await settled();
+  eq([await said(), await state()], ['Refreshed', ''], 'letting go refreshes and says so');
+  await q.evaluate(() => { document.querySelector('#toast').textContent = ''; });
+  await swipe(-120, { y: 500 }); await swipe(40, { dx: 220, x: 60 }); eq([await state(), await said()], ['', ''], 'scrolling up and swiping sideways do nothing');
+  await q.evaluate(() => settingsSheet()); await swipe(260, { y: 300 }); eq([await state(), await said()], ['', ''], 'nothing happens over an open sheet'); await q.keyboard.press('Escape'); await q.evaluate(() => closeSheet());
+  await q.evaluate(() => { const M = me().id; for (let i = 0; i < 30; i++) put('entries', { id: 'r' + i, bookId: 'my-money', type: 'expense', desc: 'Row ' + i, amount: 100, paidBy: M, split: {}, method: 'equal', date: isoDay(Date.now()), cat: '🧾', note: '', createdAt: i }); location.hash = 'transactions'; });
+  await q.waitForSelector('.nav [data-v=transactions].on'); await q.evaluate(() => window.scrollTo({ top: 600, behavior: 'instant' }));
+  await q.evaluate(() => { document.querySelector('#toast').textContent = ''; }); await swipe(260); eq(await said(), '', 'further down the page a pull only scrolls');
+  await q.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' })); await q.waitForTimeout(300);
+  await signIn(q); await q.waitForFunction(() => !syncing && !S.meta.dirty);
+  const other = drive.byName('splitbook-data.json'), doc = JSON.parse(other.body.toString('utf8'));
+  doc.entries.far = { id: 'far', bookId: 'my-money', type: 'expense', desc: 'From the other phone', amount: 4200, paidBy: Object.keys(doc.people)[0], split: {}, method: 'equal', date: await q.evaluate(() => isoDay(Date.now())), cat: '🧾', note: '', createdAt: Date.now(), updatedAt: Date.now() };
+  other.body = Buffer.from(JSON.stringify(doc)); other.version++;
+  await swipe(260); await settled(); await q.waitForSelector('main .tx:has-text("From the other phone")');
+  eq(await said(), 'Synced ✓', 'signed in: a pull brings in changes from another device');
+  await R.ctx.setOffline(true); await swipe(260); await settled(); ok(/Offline/.test(await said()), 'offline it says changes will sync later'); await R.ctx.setOffline(false);
+  await q.evaluate(() => { S.meta.token = null; S.meta.tokenExp = 0; silentFailed = true; }); await swipe(260); await settled();
+  ok(/tap to reconnect/.test(await said()), 'an expired sign-in is reported, without opening Google');
+
+  const T2 = await dev({ ctx: { hasTouch: true } }), tab = await T2.ctx.newCDPSession(T2.p);
+  await swipe(260, { page: T2.p, session: tab });
+  eq(await T2.p.evaluate(() => [!!document.querySelector('#ptr'), document.documentElement.classList.contains('standalone')]), [false, false], 'in a browser tab the browser’s own gesture is left alone');
+
+  console.log('No zooming');
+  const Z = await dev({ ctx: { hasTouch: true, isMobile: true } }), z = await Z.ctx.newCDPSession(Z.p), scale = () => Z.p.evaluate(() => visualViewport.scale);
+  await z.send('Input.synthesizePinchGesture', { x: 195, y: 400, scaleFactor: 2.5, gestureSourceType: 'touch' }); await Z.p.waitForTimeout(200);
+  eq(await scale(), 1, 'pinching does not zoom');
+  await z.send('Input.synthesizeTapGesture', { x: 195, y: 400, tapCount: 2, gestureSourceType: 'touch' }); await Z.p.waitForTimeout(400);
+  eq(await scale(), 1, 'nor does a double tap');
+  eq(await Z.p.evaluate(() => { const g = new Event('gesturestart', { bubbles: true, cancelable: true }); document.body.dispatchEvent(g); return [g.defaultPrevented, getComputedStyle(document.body).touchAction]; }), [true, 'pan-x pan-y'], 'iPhone pinch gestures are stopped and only scrolling is allowed');
 
   console.log('Install prompt');
   const fire = pg => pg.evaluate(() => { window.__installCalls = 0; const ev = new Event('beforeinstallprompt', { cancelable: true }); ev.prompt = async () => { window.__installCalls++; }; ev.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(ev); });

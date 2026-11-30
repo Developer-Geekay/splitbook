@@ -90,6 +90,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { ma
 setInterval(() => { if (!document.hidden) { if (renderedDay && renderedDay !== isoDay(Date.now())) render(); materializeRecurring(); checkAlerts(); sync(false); } }, 15000);
 window.addEventListener('focus', () => sync(false));
 window.addEventListener('storage', e => { if (e.key === 'sb.doc') { S.doc = sanitizeDoc(jget('sb.doc', S.doc)); render(); } });
+for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, e => e.preventDefault(), { passive: false });   // iPhone pinch: Safari ignores the viewport setting
 window.addEventListener('resize', fitAmounts);
 if (document.fonts) document.fonts.addEventListener('loadingdone', fitAmounts);     // a late font changes text widths
 
@@ -126,5 +127,6 @@ if ('serviceWorker' in navigator) {
 }
 S.doc = sanitizeDoc(S.doc); ensureMe(); if ([unifyMe(), adoptAccounts(S.doc)].some(Boolean)) { markDirty(); persist(); } ensurePersonal();
 if (!S.meta.owner && S.meta.user && S.meta.user.email) S.meta.owner = S.meta.user.email;    // signed in before accounts were tracked
+if (isStandalone()) document.documentElement.classList.add('standalone');       // pull to refresh replaces the browser's own
 route(); materializeRecurring(); checkAlerts(true);
 if (S.meta.wasSignedIn) sync(false);

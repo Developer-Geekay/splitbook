@@ -180,4 +180,4 @@ function statusInfo() {
   if (S.meta.dirty) return { cls: 'pending', text: T('Pending') };
   return { cls: 'ok', text: T('Synced') };
 }
-function paintStatus() { const el = $('#status'); if (!el) return; const s = statusInfo(); el.title = s.text; el.hidden = !S.meta.wasSignedIn; el.innerHTML = `<span class="sync-dot ${s.cls}"></span><span class="st-t">${s.text}</span>`; }
+function paintStatus() { const el = $('#status'); if (!el) return; const s = statusInfo(); el.title = s.text; el.hidden = !S.meta.wasSignedIn; el.innerHTML = `<span class="sync-dot ${s.cls}"></span><span class="st-t">${s.text}</span>`; fitTitle(); }

@@ -1,7 +1,7 @@
 // Large amounts and long labels on narrow phones: every amount stays whole, inside its card and clear of its neighbours.
 const { chromium } = require('playwright');
 const { start } = require('./serve');
-const { makeDrive, newDevice, addIndicFonts } = require('./harness');
+const { makeDrive, newDevice, signIn, addIndicFonts } = require('./harness');
 let pass = 0; const failures = [];
 const ok = (c, m) => { if (c) pass++; else failures.push(m); console.log(c ? '  ✓' : '  ✗', m); };
 
@@ -62,6 +62,24 @@ function inspect() {
     }
     errors.push(...p.errors); await ctx.close();
   }
+
+  console.log('Screen titles with the sync status showing');
+  const s = await newDevice(b, URL, makeDrive(), { width: 390 }), t = s.p;
+  await addIndicFonts(t); await signIn(t); await t.evaluate(seed, 250);
+  for (const width of [320, 360, 390, 430]) {
+    await t.setViewportSize({ width, height: 800 }); const bad = [];
+    for (const lang of ['en', 'hi', 'bn', 'mr', 'te', 'ta']) {
+      await t.evaluate(l => setLang(l), lang);
+      for (const [name, hash] of [['home', ''], ['transactions', 'transactions'], ['accounts', 'accounts'], ['insights', 'insights'], ['books', 'books']]) {
+        await t.evaluate(h => { location.hash = h; route(); }, hash); await t.evaluate(() => document.fonts.ready); await t.waitForTimeout(60);
+        if (await t.evaluate(() => { const h = document.querySelector('.top h1'); return h.scrollWidth > h.clientWidth || h.scrollHeight - h.clientHeight > 8 || document.documentElement.scrollWidth > innerWidth + 1; })) bad.push(lang + '/' + name);
+      }
+    }
+    ok(!bad.length, `${width}px: no title is cut off and the header fits${bad.length ? ' — ' + bad.join(', ') : ''}`);
+  }
+  await t.setViewportSize({ width: 700, height: 800 }); await t.evaluate(() => { setLang('en'); location.hash = 'accounts'; route(); }); await t.waitForTimeout(150);
+  ok(await t.isVisible('#status .st-t') && await t.isVisible('.top .tool-btn span'), 'with room to spare the status and the button keep their words');
+  errors.push(...t.errors);
 
   console.log('Turning the phone, and ordinary amounts');
   const { p } = await newDevice(b, URL, makeDrive(), { width: 390 });

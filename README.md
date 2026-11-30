@@ -13,6 +13,8 @@ equally / by exact amount / by % / by shares, see balances and suggested settle-
 * **First-run setup** – brand-new users get a one-screen setup (language, name, currency) before anything else; existing users never see it.
 * **Navigation** – a floating bar with Home, Transactions, Accounts and Insights, and Add beside it. Shared books open from Home and have a back button.
 * **Shared books** – Home shows the three most recently changed; **See all** lists every book, with **New book** at the top. The gear on a book opens its settings (name, symbol, currency, people, delete); a new book starts in the currency being shown.
+* **No zooming** – pinch and double-tap zoom are turned off, so the screen behaves like an app.
+* **Pull to refresh** – in the installed app, pull down from the top of a screen to sync, check for a new version and redraw (the page is not reloaded). A browser tab keeps the browser’s own gesture.
 * **Home** – balance, this month’s income and spending, the next repeating bill, the five latest transactions with **See all**, and shared books.
 * **Cash in hand** – under each cash account on **Accounts**: type what you really hold and the difference is recorded as spent (or received).
 * **Transactions** – every entry in the chosen currency, grouped by day; **Filter** picks the currency and account. Tapping an account on **Accounts** lists its transactions, the pencil beside it edits it, and **Add account** is at the top.
@@ -67,6 +69,7 @@ Plain scripts that share one global scope, loaded in the order listed in `index.
 | `src/settings.js` | settings and backup import |
 | `src/voice-ui.js`, `voice.js` | voice entry screen; sentence parser |
 | `src/insights.js` | net worth and money check-up |
+| `src/refresh.js` | pull down to refresh in the installed app |
 | `src/main.js` | install prompt, events, updates, start-up (loads last) |
 
 A new file in `src/` must be added to `index.html` and to the list in `sw.js`; `npm run check` fails otherwise.

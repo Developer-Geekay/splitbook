@@ -52,8 +52,16 @@ function render() {
   if (inp) { inp.value = typing.value; if (typing.focus) { inp.focus(); inp.setSelectionRange(typing.from, typing.to); } }
 }
 const money = (v, cur, signed) => (signed && v > 0 ? '+' : '') + fmt(v, cur).replace(/^-/, '−');
+/* A screen title is not cut off to make room for controls: the sync status shrinks to its dot first,
+   then the action to its icon, and last the title takes a second line. */
+function fitTitle() {
+  const top = $('.top'), h = top && top.querySelector('h1'); if (!h) return;
+  top.classList.remove('tight', 'tighter', 'wrap');
+  for (const step of ['tight', 'tighter', 'wrap']) { if (h.scrollWidth <= h.clientWidth && h.scrollHeight - h.clientHeight <= 8) return; top.classList.add(step); }
+}
 /* Amounts are never cut off: one still too wide for its box, after the layout has wrapped what it can, is drawn smaller. */
 function fitAmounts() {
+  fitTitle();
   for (const el of document.querySelectorAll('.hero-n, .hero-row b, .owes b, .loan-n b, .stat-grid b')) {
     el.style.fontSize = '';
     if (el.scrollWidth <= el.clientWidth) continue;
