@@ -14,7 +14,7 @@ Writes
                                 statement rows as their entries. Transfers are not guessed here; the app suggests them.
     <out>/expected-all.json     totals taken from the statements, used by tests/statements.test.js
 
-Every statement must reconcile (running balance on each row where printed, summary totals, and each account's
+Every statement must reconcile (running balance on each row and summary totals, where printed, and each account's
 statements following on from one another); otherwise nothing is written. Runs of six or more digits and IBANs
 are masked. The output is still personal financial data: keep it out of version control.
 """
@@ -121,16 +121,28 @@ def hdfc_statement(path):
     cells = lambda r: [sheet.cell_value(r, c) for c in range(sheet.ncols)]
     rows_at = [r for r in range(sheet.nrows) if [str(v).strip() for v in cells(r)][:7] == HDFC_HEADER]
     summary_at = [r for r in range(sheet.nrows) if str(sheet.cell_value(r, 0)).startswith('STATEMENT SUMMARY')]
-    if len(rows_at) != 1 or len(summary_at) != 1:
-        fail(f'{path.name}: not an HDFC account statement (header or summary not found)')
+    if len(rows_at) != 1 or len(summary_at) > 1:
+        fail(f'{path.name}: not an HDFC account statement (one header row expected)')
+    # Some downloads stop after the transactions, without a summary. The table is then closed by a second line of asterisks.
+    rules = [r for r in range(rows_at[0] + 1, sheet.nrows) if re.fullmatch(r'\*{4,}', str(sheet.cell_value(r, 0)).strip())]
+    if not summary_at and len(rules) < 2:
+        fail(f'{path.name}: neither a summary nor the closing line of the table is there (is the file complete?)')
     rows = []
-    for r in range(rows_at[0] + 1, summary_at[0]):
+    for r in range(rows_at[0] + 1, summary_at[0] if summary_at else rules[1]):
         v = cells(r)
         if not re.fullmatch(r'\d\d/\d\d/\d\d', str(v[0]).strip()):
+            if not summary_at and r != rules[0] and any(str(c).strip() for c in v):
+                fail(f'{path.name} row {r + 1}: a line in the table is not a transaction')
             continue
         narration = str(v[1]).strip()
         rows.append(row(f'row {r + 1}', datetime.strptime(v[0].strip(), '%d/%m/%y').date(), narration,
                         minor(v[4]) if str(v[4]).strip() else 0, minor(v[5]) if str(v[5]).strip() else 0, hdfc_describe(narration), minor(v[6])))
+    if not summary_at:                                   # the running balance is the only check inside the file
+        if not rows:
+            fail(f'{path.name}: no transactions found')
+        first = rows[0]
+        return reconcile(dict(file=path.name, rows=rows, opening=first['balance'] - first['into'] + first['out'], closing=rows[-1]['balance'],
+                              debits=sum(r['out'] for r in rows), credits=sum(r['into'] for r in rows), unsummed=True))
     head = summary_at[0] + 1
     opening, debits, credits, closing = (minor(sheet.cell_value(head + 1, c)) for c in (0, 4, 5, 6))
     counts_at = next(r for r in range(head + 2, sheet.nrows) if str(sheet.cell_value(r, 4)).strip() == 'Dr Count')
@@ -424,6 +436,9 @@ def main(source, target):
     netted = [s['file'] for a in accounts for s in a['statements'] if s.get('netted')]
     if netted:
         print(f'Note: {len(netted)} card statement(s) leave matching money out and in off the summary box; the rows still give its closing balance.')
+    unsummed = [s['file'] for a in accounts for s in a['statements'] if s.get('unsummed')]
+    if unsummed:
+        print(f"Note: no summary in {', '.join(unsummed)}; checked by running balance only.")
     held = [s['file'] for a in accounts for s in a['statements'] if s.get('instalments')]
     if held:
         print(f'Note: {len(held)} card statement(s) list an instalment balance that is not part of the statement balance; it is not imported.')
