@@ -13,14 +13,17 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
+          cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - run: npm run check
+      # tests/statements.test.js skips here: bank data is private and never in the repository
       - run: npm test
 
   deploy:
@@ -35,7 +38,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build site (inject Google Client ID + cache version)
         env:
           GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
@@ -45,10 +48,11 @@ jobs:
                 manifest.webmanifest icons _site/
           printf 'window.SPLITBOOK_CONFIG = { GOOGLE_CLIENT_ID: "%s" };\n' "$GOOGLE_CLIENT_ID" > _site/config.js
           sed -i "s/splitbook-v1/splitbook-${GITHUB_SHA::8}/" _site/sw.js
-          touch _site/.nojekyll
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+          # without a new cache name, installed apps would never be offered the update
+          grep -q "splitbook-${GITHUB_SHA::8}" _site/sw.js
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
