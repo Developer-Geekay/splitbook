@@ -19,7 +19,7 @@ function setupView() {
     <div class="lbl">${eT('Language')}</div>
     <div class="lang-grid" role="group" aria-label="${eT('Language')}">${LANGS.map(([c, nat, eng]) => `<button class="lg ${c === LANG ? 'on' : ''}" data-act="setlang" data-v="${c}" aria-pressed="${c === LANG}"><b>${esc(nat)}</b><small>${esc(eng)}</small></button>`).join('')}</div>
     <label class="field"><span>${eT('Your name')}</span><input id="sn" value="${esc(d.name)}" maxlength="40" autocomplete="given-name" placeholder="${eT('Your name (optional)')}"></label>
-    <div class="field"><span>${eT('Currency')}</span><button class="curbtn" data-act="setup-cur"><b>${esc(symbol(d.cur))} ${d.cur}</b><small>${esc(curName(d.cur))}</small>${icon('next')}</button></div>
+    <div class="field"><span>${eT('Currency')}</span><button class="curbtn" data-act="setup-cur"><b>${esc(curTitle(d.cur))}</b><small>${esc(curName(d.cur))}</small>${icon('next')}</button></div>
     <button class="cta" data-act="setup-done">${eT('Get started')}</button></main>`;
 }
 function finishSetup() {
@@ -47,7 +47,6 @@ function render() {
     try { app.innerHTML = S.ui.view === 'book' ? bookView() : ({ transactions: transactionsView, accounts: accountsView, insights: insightsView }[S.ui.view] || homeView)(); }
     catch (e) { console.error('render', e); app.innerHTML = `<div class="empty"><div class="ico">${icon('alert')}</div><b>${eT("Something went wrong")}</b><p>${eT("Your data is safe on this device")}.</p><button class="btn sm" onclick="location.hash='';location.reload()">${eT("Reload")}</button></div>`; }
     paintStatus(); fitAmounts(); moveDock();
-    const row = $('#accfilter'), on = row && row.querySelector('.on'); if (on) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - 8);   // the chosen account stays in sight
   });
   const inp = typing && $('#addm');
   if (inp) { inp.value = typing.value; if (typing.focus) { inp.focus(); inp.setSelectionRange(typing.from, typing.to); } }
@@ -55,7 +54,7 @@ function render() {
 const money = (v, cur, signed) => (signed && v > 0 ? '+' : '') + fmt(v, cur).replace(/^-/, '−');
 /* Amounts are never cut off: one still too wide for its box, after the layout has wrapped what it can, is drawn smaller. */
 function fitAmounts() {
-  for (const el of document.querySelectorAll('.hero-n, .hero-row b, .owes b, .acc-head b, .loan-n b, .stat-grid b')) {
+  for (const el of document.querySelectorAll('.hero-n, .hero-row b, .owes b, .loan-n b, .stat-grid b')) {
     el.style.fontSize = '';
     if (el.scrollWidth <= el.clientWidth) continue;
     let px = parseFloat(getComputedStyle(el).fontSize);
@@ -68,7 +67,7 @@ const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
 
 /* ───────────────────────── frame: top bar and bottom navigation ───────────────────────── */
 const backBtn = () => `<button class="iconbtn" data-act="back" aria-label="${eT("Back")}">${icon('back')}</button>`;
-const topBar = (title, back) => `<header class="top">${back ? backBtn() : ''}<div class="grow"><h1>${title}</h1></div>${statusPill()}
+const topBar = (title, back, action = '') => `<header class="top">${back ? backBtn() : ''}<div class="grow"><h1>${title}</h1></div>${statusPill()}${action}
   <button class="iconbtn" data-act="settings" aria-label="${eT("Settings")}">${icon('gear')}</button></header>`;
 /* A floating dock for the four main screens, with Add beside it. */
 const NAV_VIEWS = ['home', 'transactions', 'accounts', 'insights'];
@@ -85,6 +84,8 @@ function moveDock() {
   void d.firstElementChild.offsetWidth;                   // draw at the old place first, so the move is animated
   d.style.setProperty('--i', to); dockAt = to;
 }
+/* A labelled button for the top-right corner of a screen. */
+const toolBtn = (act, ico, label, aria = label) => `<button class="tool-btn" data-act="${act}" aria-label="${esc(aria)}">${icon(ico)}<span>${esc(label)}</span></button>`;
 const emptyNote = title => `<div class="empty small"><b>${esc(title)}</b></div>`;
 const whoName = id => (me() && id === me().id) ? T('you') : pname(id);
 function recurringBlock(b) {
@@ -190,10 +191,10 @@ function homeView() {
   const recent = live('entries').sort(newestFirst).slice(0, 5);
   const name = (m && m.name !== 'Me' && m.name) || '';
   return `${topBar(name ? esc(name) : 'SplitBook')}
-    <main>${curSwitch()}${hero}${dueBanner()}${billBanner()}
+    <main><div class="toolbar">${curSwitch()}${toolBtn('new-book', 'plus', T('New book'), T('New shared book'))}</div>${hero}${dueBanner()}${billBanner()}
       <div class="sec-row"><h2>${eT('Recent transactions')}</h2>${recent.length ? `<button class="link" data-act="nav" data-v="transactions">${eT('See all')}${icon('next')}</button>` : ''}</div>
       ${recent.length ? recent.map(e => anyRow(e, entryCur(e) || cur)).join('') : emptyNote(T('No transactions yet'))}
-      <div class="sec-row"><h2>${eT("Shared books")}</h2></div>${shared}<div class="list">${cards}<button class="bk new" data-act="new-book"><span class="bk-ico">${icon('plus')}</span><span class="bk-mid"><b>${books.length ? T("New book") : T("New shared book")}</b></span></button></div></main>${navBar('home')}`;
+      ${books.length ? `<div class="sec-row"><h2>${eT("Shared books")}</h2></div>${shared}<div class="list">${cards}</div>` : ''}</main>${navBar('home')}`;
 }
 
 /* ───────────────────────── transactions: every entry, or those of one account ───────────────────────── */
@@ -201,15 +202,36 @@ function transactionsView() {
   const only = accountById(S.ui.acc), cur = only ? only.currency : viewCurrency(), offered = currencies();
   const list = live('entries').filter(e => e.bookId === PERSONAL_ID ? (only ? touchesAcc(e, only.id) : touchesCur(e, cur))
     : !only && (entryCur(e) === cur || !offered.includes(entryCur(e)))).sort(newestFirst);    // a book in a currency without its own tab shows in every one
-  const mine = accountList().filter(a => a.currency === cur);
-  const chip = (id, label, ico) => `<button class="pc ${(only ? only.id : '') === id ? 'on' : ''}" data-act="filter-acc" data-v="${esc(id)}" aria-pressed="${(only ? only.id : '') === id}">${ico}<span class="pn">${esc(label)}</span></button>`;
-  const chips = mine.length > 1 ? `<div class="pcs scroll chips" id="accfilter">${chip('', T('All'), '')}${mine.map(a => chip(a.id, accountName(a), typeIcon(a.type))).join('')}</div>` : '';
-  const head = only ? `<div class="card acc-head"><div class="grow"><small>${eT('Balance')}</small><b>${money(accountBalances()[only.id], only.currency)}</b></div><button class="link" data-act="edit-account" data-id="${esc(only.id)}">${icon('edit')}${eT('Edit account')}</button></div>` : '';
+  /* What is being shown, with one button to change it. */
+  const choice = currencies().length > 1 || accountList().length > 1;
+  const showing = (currencies().length > 1 ? `<span class="tag">${esc(cur)}</span>` : '') + (only
+    ? `<button class="tag on" data-act="filter-acc" data-v="" aria-label="${eT('Clear')}: ${esc(accountName(only))}">${typeIcon(only.type)}<span>${esc(accountName(only))}</span>${icon('close')}</button>`
+    : `<span class="tag">${eT('All accounts')}</span>`);
+  const bar = choice ? `<div class="toolbar"><div class="tags">${showing}</div>${toolBtn('filter', 'filter', T('Filter'))}</div>` : '';
   const extra = only ? '' : transferBanner() + recurringBlock(personalBook());
-  return `${topBar(eT('Transactions'))}<main>${curSwitch()}${chips}${head}${extra}${list.length ? dayList(list, e => anyRow(e, cur)) : emptyNote(T('No transactions yet'))}</main>${navBar('transactions')}`;
+  return `${topBar(eT('Transactions'))}<main>${bar}${extra}${list.length ? dayList(list, e => anyRow(e, cur)) : emptyNote(T('No transactions yet'))}</main>${navBar('transactions')}`;
 }
 
-function accountsView() { return `${topBar(eT('Accounts'))}<main>${accountsTab()}</main>${navBar('accounts')}`; }
+/* Which currency and account the Transactions screen shows. Picking an account applies it at once. */
+function filterSheet() {
+  const o = openSheet('<div id="flt"></div>'), root = $('#flt', o);
+  const draw = () => {
+    const only = accountById(S.ui.acc), cur = only ? only.currency : viewCurrency(), curs = currencies();
+    const chip = (id, label, ico) => `<button class="pc ${(only ? only.id : '') === id ? 'on' : ''}" data-x="facc" data-v="${esc(id)}" aria-pressed="${(only ? only.id : '') === id}">${ico}<span class="pn">${esc(label)}</span></button>`;
+    root.innerHTML = `<div class="sh-head"><h2>${eT('Filter')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
+      ${curs.length > 1 ? `<div class="lbl">${eT('Currency')}</div><div class="pcs">${curs.map(c => `<button class="pc ${c === cur ? 'on' : ''}" data-x="fcur" data-v="${c}" aria-pressed="${c === cur}">${c}</button>`).join('')}</div>` : ''}
+      <div class="lbl">${eT('Accounts')}</div><div class="pcs">${chip('', T('All'), '')}${accountList().filter(a => a.currency === cur).map(a => chip(a.id, accountName(a), typeIcon(a.type))).join('')}</div>`;
+  };
+  draw();
+  root.addEventListener('click', e => {
+    const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x, v = t.dataset.v;
+    if (x === 'close') closeSheet();
+    else if (x === 'fcur') { setViewCurrency(v); draw(); }
+    else if (x === 'facc') { S.ui.acc = v || null; S.ui.limit = 40; closeSheet(); render(); }
+  });
+}
+
+function accountsView() { return `${topBar(eT('Accounts'), false, toolBtn('add-account', 'plus', T('Add account')))}<main>${accountsTab()}</main>${navBar('accounts')}`; }
 
 function bookView() {
   const b = S.doc.books[S.ui.bookId], m = me(), cur = b.currency, tab = ['entries', 'balances', 'members'].includes(S.ui.tab) ? S.ui.tab : 'entries';

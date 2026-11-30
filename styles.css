@@ -322,7 +322,7 @@ body{line-height:1.5}.hero-n{line-height:1.15}
 .curchip b{font-size:26px;font-weight:700}.curchip small{font-size:11px;font-weight:700;color:var(--brand)}
 
 /* accounts: currency switch, account rows, transfer form and suggestions */
-.curswitch{display:flex;justify-content:center;gap:4px;padding:4px;background:var(--soft);border-radius:14px;width:max-content;max-width:100%;margin:0 auto 12px;flex-wrap:wrap}
+.curswitch{display:flex;gap:4px;padding:4px;background:var(--soft);border-radius:14px;width:max-content;max-width:100%;margin:0 0 12px;flex-wrap:wrap}
 .curswitch button{padding:7px 16px;min-height:34px;border-radius:11px;font-weight:700;font-size:13px;color:var(--muted)}.curswitch button.on{background:var(--card);color:var(--ink);box-shadow:var(--sh)}
 .seg2 button:nth-child(3){padding-left:14px;padding-right:14px}.sh-head .seg2{flex-wrap:wrap;min-width:0}.sh-head .seg2 button{padding-left:14px;padding-right:14px}
 #accs .pc,#toaccs .pc,.pc[data-x=atype]{padding-left:12px;min-height:36px}
@@ -377,10 +377,22 @@ small .ic,.link .ic{width:14px;height:14px;vertical-align:-2px}
 .sec-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:22px 4px 10px}
 .sec-row h2{margin:0;font-size:16px;letter-spacing:-.01em;min-width:0}.sec-row .link{flex:none;min-height:32px;font-size:14px}
 .sheet .btns.two{flex-wrap:wrap}.sheet .btns.two>*{flex:1 1 auto;min-width:0;white-space:normal}
-.chips{margin:0 0 12px}.chips .pc{padding-left:12px;min-height:36px}
-.acc-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 16px;margin-bottom:10px}.acc-head small{display:block;color:var(--muted);font-size:12px}
-.acc-head b{display:block;font-size:24px;font-variant-numeric:tabular-nums}.acc-head .link{min-height:36px}
 .owes{display:flex;flex-wrap:wrap;gap:10px;padding:12px 14px;margin-bottom:10px}.owes>div{flex:1 1 0;min-width:0}.owes small{display:block;color:var(--muted);font-size:12px}
 .owes b{display:block;font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tx-mid small .ic{margin-right:1px}
 .legend i.av3{background:var(--muted);opacity:.55}.cats~.legend{margin-top:10px}
+
+/* ---- screen controls: what is shown on the left, the action on the right ---- */
+.toolbar{display:flex;align-items:center;gap:10px;margin-bottom:12px;min-width:0}.toolbar .curswitch{margin:0;min-width:0}
+.toolbar>.tool-btn{margin-left:auto}
+.tool-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-height:40px;padding:0 14px;border-radius:99px;background:var(--card);box-shadow:var(--sh);color:var(--brand);font-weight:700;font-size:14px;white-space:nowrap}
+.tool-btn .ic{width:18px;height:18px}
+.top>.tool-btn{max-width:55%}.tool-btn span{overflow:hidden;text-overflow:ellipsis}
+@media (max-width:359px){.top .tool-btn{width:40px;padding:0}.top .tool-btn span{display:none}.tool-btn{padding:0 10px;font-size:13px}}
+.tags{display:flex;flex-wrap:wrap;gap:8px;flex:1;min-width:0}
+.tag{display:inline-flex;align-items:center;gap:6px;min-height:36px;max-width:100%;padding:0 12px;border-radius:99px;background:var(--soft);font-weight:700;font-size:13px}
+.tag.on{background:color-mix(in srgb,var(--brand) 15%,var(--card));border:1.5px solid var(--brand)}
+.tag>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tag .ic{width:16px;height:16px}
+#flt .pc{min-height:40px;padding-left:14px}
+.acc-row{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}.acc-row:last-child{border:0}.acc-row>.mrow{flex:1;min-width:0;border:0}
+.acc-edit{display:grid;place-items:center;flex:none;width:40px;height:40px;margin-right:-8px;border-radius:50%;color:var(--muted)}.acc-edit .ic{width:18px;height:18px}

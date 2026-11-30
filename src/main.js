@@ -39,6 +39,7 @@ document.addEventListener('click', e => {
   const a = t.dataset.act, d = t.dataset;
   if (a === 'back') { S.ui.acc = null; go(''); }
   else if (a === 'view-cur') setViewCurrency(d.v);
+  else if (a === 'filter') filterSheet();
   else if (a === 'filter-acc') { S.ui.acc = d.v || null; S.ui.limit = 40; render(); }
   else if (a === 'open-account') { const acc = accountById(d.id); if (!acc) return; setViewCurrency(acc.currency); S.ui.acc = acc.id; go('transactions'); }
   else if (a === 'nav') { S.ui.acc = null; S.ui.limit = 40; go(d.v === 'home' ? '' : d.v); }

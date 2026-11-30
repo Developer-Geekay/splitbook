@@ -24,7 +24,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   eq(await p.evaluate(() => localeCurrency()), 'INR', 'default currency follows the device region (en-IN → INR)');
 
   console.log('Picker inside the New book sheet');
-  await p.click('.bk.new'); await p.fill('#bn', 'Japan trip');
+  await p.click('[data-act=new-book]'); await p.fill('#bn', 'Japan trip');
   await p.click('[data-x=cur]');
   ok(await p.isVisible('.layer .picker'), 'tapping Currency opens the in-app picker');
   eq(await p.$eval('.cur-row', e => e.dataset.v), 'INR', 'current currency is first under "Popular"');

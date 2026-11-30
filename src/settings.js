@@ -19,7 +19,7 @@ function settingsSheet() {
       return `<button class="togrow nrow ${k === 'on' ? '' : 'sub'}" data-x="n-${k}" ${k !== 'on' && !(nn.on && notifGranted()) ? 'disabled' : ''}><div class="grow"><b>${esc(t)}</b></div><span class="switch ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}"><i></i></span></button>`; }).join('')}
       ${S.meta.notif && S.meta.notif.on && notifGranted() ? `<button class="btn" data-x="n-test">${eT('Send a test notification')}</button>` : ''}</div>
     ${canInstall() ? `<div class="lbl">${eT("Install")}</div><div class="btns two"><button class="btn" data-x="install">${eT("Install app")}</button></div>` : ''}
-    ${personalBook() && currencies().length === 1 ? `<div class="lbl">${eT("My money currency")}</div><button class="curbtn" data-x="pcur"><b>${esc(symbol(personalBook().currency))} ${personalBook().currency}</b><small>${esc(curName(personalBook().currency))}</small>${icon('next')}</button>` : ''}
+    ${personalBook() && currencies().length === 1 ? `<div class="lbl">${eT("My money currency")}</div><button class="curbtn" data-x="pcur"><b>${esc(curTitle(personalBook().currency))}</b><small>${esc(curName(personalBook().currency))}</small>${icon('next')}</button>` : ''}
     <div class="lbl">${eT('App updates')}</div>
     <div class="btns two"><button class="btn" data-x="upd-check">${eT('Check for updates')}</button><button class="btn" data-x="upd-reset">${eT('Reset app cache')}</button></div>
     <div class="lbl">${eT("Backup")}</div><div class="btns two"><button class="btn" data-x="export">${eT("Export")}</button><button class="btn" data-x="import">${eT("Import")}</button></div>

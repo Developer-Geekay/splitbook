@@ -76,7 +76,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
 
   console.log('Quick-add from home reaches both personal and shared books');
   await p.click('.nav [data-v=home]'); await p.waitForSelector('.nav [data-v=home].on');
-  await p.click('.bk.new'); await p.fill('#bn', 'Trip'); await p.fill('#np', 'Ravi'); await p.click('[data-x=addp]'); await p.click('[data-x=save]');
+  await p.click('[data-act=new-book]'); await p.fill('#bn', 'Trip'); await p.fill('#np', 'Ravi'); await p.click('[data-x=addp]'); await p.click('[data-x=save]');
   await p.click('[data-act=back]'); await p.waitForSelector('.nav [data-v=home].on'); await p.click('.fab');
   const chips = await p.$$eval('.sheet [data-x=book]', els => els.map(e => e.textContent.trim()));
   ok(chips.length === 2 && /My money/.test(chips[0]) && /Trip/.test(chips[1]), 'quick-add offers My money (first) and each shared book: ' + chips.join(' | '));

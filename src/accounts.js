@@ -196,11 +196,11 @@ function transferBanner() {
 }
 function accountsTab() {
   const bal = accountBalances(), list = accountList();
-  const row = a => `<button class="mrow link-row acc" data-act="open-account" data-id="${esc(a.id)}"><span class="tx-ico sm">${typeIcon(a.type)}</span>
+  const row = a => `<div class="acc-row"><button class="mrow link-row acc" data-act="open-account" data-id="${esc(a.id)}"><span class="tx-ico sm">${typeIcon(a.type)}</span>
     <div class="grow"><b>${esc(accountName(a))}</b><br><small class="muted">${esc(typeLabel(a.type))}${a.rate ? ' · ' + eT('{n}% a year', { n: a.rate }) : ''}${a.maturity ? ' · ' + eT('matures {date}', { date: fullDate(a.maturity) }) : ''}</small></div>
-    <span class="${bal[a.id] < 0 ? 'neg' : ''}">${money(bal[a.id], a.currency)}${a.type === 'card' && bal[a.id] < 0 ? `<small class="muted">${eT('Owed')}</small>` : ''}</span></button>`;
+    <span class="${bal[a.id] < 0 ? 'neg' : ''}">${money(bal[a.id], a.currency)}${a.type === 'card' && bal[a.id] < 0 ? `<small class="muted">${eT('Owed')}</small>` : ''}</span></button><button class="acc-edit" data-act="edit-account" data-id="${esc(a.id)}" aria-label="${eT('Edit account')}: ${esc(accountName(a))}">${icon('edit')}</button></div>`;
   return currencies().map(c => `<div class="sec-h">${esc(c)} · ${money(list.filter(a => a.currency === c).reduce((s, a) => s + bal[a.id], 0), c)}</div>
-    <div class="card pad">${list.filter(a => a.currency === c).map(row).join('')}</div>`).join('') + `<button class="btn more" data-act="add-account">${icon('plus')} ${eT('Add account')}</button>`;
+    <div class="card pad">${list.filter(a => a.currency === c).map(row).join('')}</div>`).join('');
 }
 
 function accountSheet(id) {
@@ -215,7 +215,7 @@ function accountSheet(id) {
     root.innerHTML = `<div class="sh-head"><h2>${ex ? eT('Edit account') : eT('Add account')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
       <label class="field"><span>${eT('Account name')}</span><input id="an" value="${esc(A.name)}" maxlength="40" autocomplete="off" placeholder="${esc(accountName({ ...A, name: '' }))}"></label>
       <div class="field"><span>${eT('Type')}</span><div class="pcs">${ACC_TYPES.map(([k, ico]) => `<button class="pc ${A.type === k ? 'on' : ''}" data-x="atype" data-v="${k}">${icon(ico)} ${esc(typeLabel(k))}</button>`).join('')}</div></div>
-      <div class="field"><span>${eT('Currency')}</span><button class="curbtn" data-x="acur"><b>${esc(symbol(A.currency) === A.currency ? A.currency : symbol(A.currency) + ' ' + A.currency)}</b><small>${esc(curName(A.currency))}</small>${icon('next')}</button></div>
+      <div class="field"><span>${eT('Currency')}</span><button class="curbtn" data-x="acur"><b>${esc(curTitle(A.currency))}</b><small>${esc(curName(A.currency))}</small>${icon('next')}</button></div>
       <div class="row2"><label class="field"><span>${A.type === 'card' ? eT('Owed at the start') : eT('Opening balance')}</span><input id="ab" inputmode="decimal" value="${esc(F.opening)}" placeholder="0"></label>
         <label class="field"><span>${eT('Opening date')}</span><input id="ad" type="date" value="${esc(A.openingDate || '')}"></label></div>
       ${A.type === 'deposit' ? `<div class="row2"><label class="field"><span>${eT('Interest % / yr')}</span><input id="ar" inputmode="decimal" value="${esc(F.rate)}" placeholder="0"></label><label class="field"><span>${eT('Matures on')}</span><input id="am" type="date" value="${esc(A.maturity || '')}"></label></div>` : ''}

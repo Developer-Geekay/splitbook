@@ -174,7 +174,7 @@ const closingOf = cur => Object.values(want.accounts).filter(a => a.currency ===
           const out = [], text = document.querySelector('#app').innerText;
           if (/NaN|undefined|\[object|Infinity|Invalid Date|Something went wrong/.test(text)) out.push('bad text');
           if (document.documentElement.scrollWidth > innerWidth + 1) out.push(`page scrolls ${document.documentElement.scrollWidth - innerWidth}px sideways`);
-          for (const el of document.querySelectorAll('.hero-n, .hero-row b, .acc-head b, .tx-end b, .stat-grid b, .mrow > span')) {
+          for (const el of document.querySelectorAll('.hero-n, .hero-row b, .tx-end b, .stat-grid b, .mrow > span')) {
             const r = el.getBoundingClientRect(); if (!r.width) continue;
             if (r.right > innerWidth + 1 || (el.clientWidth && el.scrollWidth > el.clientWidth + 1)) out.push(`amount does not fit in .${el.closest('[class]').className.split(' ')[0]}`);
           }

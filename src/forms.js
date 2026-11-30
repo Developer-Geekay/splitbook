@@ -31,7 +31,7 @@ function bookSheet(id) {
     root.innerHTML = `<div class="sh-head"><h2>${ex ? T("Edit book") : T("New book")}</h2><button class="iconbtn" data-x="close" aria-label="${eT("Close")}">${icon('close')}</button></div>
       <label class="field"><span>${eT("Name")}</span><input id="bn" value="${esc(B.name)}" placeholder="${eT("Goa trip, Flat 4B…")}" maxlength="60" autocomplete="off"></label>
       <div class="field"><span>${eT("Icon")}</span><div class="emojis">${EMOJIS.map(e => `<button data-x="emoji" data-v="${e}" class="${B.emoji === e ? 'on' : ''}">${e}</button>`).join('')}</div></div>
-      <div class="field"><span>${eT("Currency")}</span><button class="curbtn" data-x="cur"><b>${esc(symbol(B.currency))} ${B.currency}</b><small>${esc(curName(B.currency))}</small>${icon('next')}</button>${ex ? '<p class="note">' + eT('Changing it keeps the same numbers — no exchange-rate conversion.') + '</p>' : ''}</div>
+      <div class="field"><span>${eT("Currency")}</span><button class="curbtn" data-x="cur"><b>${esc(curTitle(B.currency))}</b><small>${esc(curName(B.currency))}</small>${icon('next')}</button>${ex ? '<p class="note">' + eT('Changing it keeps the same numbers — no exchange-rate conversion.') + '</p>' : ''}</div>
       <div class="field"><span>${eT("Who's in this book")}?</span><div class="pcs">${people.map(p => `<button class="pc ${B.memberIds.includes(p.id) ? 'on' : ''}" data-x="mem" data-v="${esc(p.id)}">${avatar(p.id, 'xs')}<span class="pn">${esc(p.isMe ? T('You') : p.name)}</span></button>`).join('')}</div>
       <div class="addrow"><input id="np" placeholder="${eT("Add someone new…")}" autocomplete="off"><button class="btn" data-x="addp">${eT("Add")}</button></div></div>
       <button class="cta" data-x="save">${ex ? T("Save changes") : T("Create book")}</button>`;
@@ -145,7 +145,7 @@ function entrySheet(entryId, preset, bookId) {
       else { h.textContent = ''; h.className = 'hint'; }
     }
     const rate = $('#rate', root), to = toAcc();
-    if (rate) rate.textContent = total && received() > 0 ? T('1 {a} = {b}', { a: cur, b: new Intl.NumberFormat(LOCN(), { maximumFractionDigits: 4 }).format(major(received(), to.currency) / major(total, cur)) + ' ' + to.currency }) : '';
+    if (rate) rate.textContent = total && received() > 0 ? T('1 {a} = {b}', { a: cur, b: new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(major(received(), to.currency) / major(total, cur)) + ' ' + to.currency }) : '';
     const sb = $('#savebtn', root); if (sb) sb.textContent = (ex ? T("Save") : E.type === 'settle' ? T("Record payment") : E.type === 'transfer' ? T('Add transfer') : E.type === 'income' ? T("Add income") : isLoanForm() ? T("Add loan") : T("Add expense")) + (total ? ` · ${fmt(total, cur)}` : '');
   }
   const accountChips = (list, on, x) => list.slice().sort((a, b) => (b.currency === cur) - (a.currency === cur)).map(a => `<button class="pc ${a.id === on ? 'on' : ''}" data-x="${x}" data-v="${esc(a.id)}">${typeIcon(a.type)} <span class="pn">${esc(accountLabel(a))}</span></button>`).join('');

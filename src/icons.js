@@ -41,6 +41,7 @@ const ICON_PATHS = {
   refund: '<path d="M9 6 4.500 10.500 9 15"/><path d="M4.500 10.500H14a5.500 5.500 0 0 1 0 11h-3"/>',
   settle: '<circle cx="12" cy="12" r="8.500"/><path d="m8 12.500 3 3 5-6"/>',
   alert: '<path d="M12 4 21 19.500H3z"/><path d="M12 10v4M12 17h.01"/>',
+  filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
   search: '<circle cx="11" cy="11" r="6.500"/><path d="m16 16 4.500 4.500"/>',
   bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l1.600 2H4.400z"/><path d="M10 21a2.200 2.200 0 0 0 4 0"/>',
   refresh: '<path d="M19.500 9A8 8 0 0 0 5 8M4.500 15A8 8 0 0 0 19 16"/><path d="M5 3.500V8h4.500M19 20.500V16h-4.500"/>',

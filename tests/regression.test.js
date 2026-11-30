@@ -35,6 +35,10 @@ const addBook = p => p.evaluate(() => {
   eq(await de.evaluate(() => ['1.000', '1.000,50', '12,5'].map(s => parseMoney(s, 'EUR') / 100)), [1000, 1000.5, 12.5], 'a comma-decimal locale reads dots as grouping');
   eq(await de.evaluate(() => [['EUR', 123456], ['KWD', 1250], ['JPY', 5000]].map(([c, v]) => parseMoney(toInput(v, c), c))), [123456, 1250, 5000], 'a stored amount survives a round trip through the input box');
 
+  const shown = q => q.evaluate(() => [['INR', 123456789], ['SAR', 4567890], ['USD', 1234567], ['EUR', -50], ['KWD', 1234567], ['JPY', 1234567]].map(([c, v]) => fmt(v, c)).join(' | ') + ' | ' + fullDate('2026-11-28'));
+  const seen = []; for (const locale of ['en-IN', 'en-US', 'de-DE', 'ar-SA', 'fr-FR']) seen.push(await shown((await dev(makeDrive(), { locale })).p));
+  eq([...new Set(seen)], ['₹12,34,567.89 | SAR\u00a045,678.90 | $12,345.67 | -€0.50 | KWD\u00a01,234.567 | ¥1,234,567 | 28 Nov 2026'], 'amounts and dates look the same whatever the device’s language');
+
   console.log('Negative splits');
   ({ p } = await dev()); await addBook(p);
   await p.click('.fab'); await p.fill('#ea', '100'); await p.fill('#ed', 'x'); await p.click('[data-x=custom]');

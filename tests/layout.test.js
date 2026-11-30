@@ -24,7 +24,7 @@ const SCREENS = [['home', '', 'entries'], ['transactions', 'transactions', 'entr
 function inspect() {
   const out = [], vw = innerWidth;
   if (document.documentElement.scrollWidth > vw + 1) out.push(`page scrolls sideways`);
-  const AMOUNTS = '.hero-n, .hero-row b, .owes b, .acc-head b, .loan-n b, .stat-grid b, .tx-end b, .chip-b, .bal-top span, .mrow > span:not(.ci):not(.tx-ico)';
+  const AMOUNTS = '.hero-n, .hero-row b, .owes b, .loan-n b, .stat-grid b, .tx-end b, .chip-b, .bal-top span, .mrow > span:not(.ci):not(.tx-ico)';
   const rects = [];
   for (const el of document.querySelectorAll(AMOUNTS)) {
     if (!el.getBoundingClientRect().width || !el.textContent.trim()) continue;

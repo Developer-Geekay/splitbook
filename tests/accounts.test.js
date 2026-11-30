@@ -63,7 +63,7 @@ const totals = () => ({ sarIn: 0, ...Object.fromEntries(['SAR', 'INR'].flatMap(c
   eq(await p.evaluate(() => S.doc.entries.coffee.skip), ['refund'], '"Not a transfer" is remembered');
 
   console.log('A transfer across currencies, in the form');
-  await p.click('.curswitch [data-v=SAR]');
+  await p.evaluate(() => { closeSheet(); setViewCurrency('SAR'); });
   await p.evaluate(() => entrySheet('sendOut')); await p.click('[data-x=type][data-v=transfer]');
   ok(await p.locator('[data-x=match]:has-text("NEFT")').count() === 1, 'editing the money sent offers the matching rupee entry');
   await p.click('[data-x=match]:has-text("NEFT")');
@@ -91,8 +91,13 @@ const totals = () => ({ sarIn: 0, ...Object.fromEntries(['SAR', 'INR'].flatMap(c
   ok(/Fixed deposit[\s\S]*5% a year/.test(await p.innerText('main')), 'a deposit account shows its balance and rate');
   await p.click('.acc:has-text("SNB")'); await p.waitForSelector('main .tx');
   eq(await p.evaluate(() => [location.hash, S.ui.acc, document.querySelectorAll('.tx').length > 0]), ['#transactions', 'snb', true], 'tapping an account lists its transactions');
-  await p.click('[data-act=edit-account]'); await p.click('[data-x=adel]'); ok(/has entries/i.test(await p.innerText('#toast')), 'an account with entries cannot be deleted');
-  await p.click('.overlay [data-x=close]'); await p.click('#accfilter [data-v=""]'); eq(await p.evaluate(() => S.ui.acc), null, '“All” clears the account filter');
+  await p.click('.nav [data-v=accounts]'); await p.click('[data-act=edit-account][data-id=snb]'); await p.click('[data-x=adel]'); ok(/has entries/i.test(await p.innerText('#toast')), 'an account with entries cannot be deleted');
+  await p.click('.overlay [data-x=close]'); await p.click('.nav [data-v=transactions]');
+  await p.click('[data-act=filter]'); await p.click('[data-x=facc][data-v=snb]'); await p.waitForSelector('.tag.on');
+  eq(await p.evaluate(() => [S.ui.acc, !!document.querySelector('.overlay'), [...document.querySelectorAll('main .tx')].every(t => /SNB/.test(t.textContent))]), ['snb', false, true], 'the Filter sheet shows one account’s transactions');
+  await p.click('.tag.on'); eq(await p.evaluate(() => S.ui.acc), null, 'its tag clears the filter');
+  await p.click('[data-act=filter]'); await p.click('[data-x=fcur][data-v=INR]'); eq(await p.evaluate(() => [viewCurrency(), [...document.querySelectorAll('[data-x=facc]')].map(b => b.dataset.v).includes('snb')]), ['INR', false], 'changing currency offers that currency’s accounts');
+  await p.click('[data-x=fcur][data-v=SAR]'); await p.click('.overlay [data-x=close]'); await p.click('.nav [data-v=accounts]');
   await p.evaluate(() => settingsSheet()); eq(await p.locator('[data-x=pcur]').count(), 0, 'with several currencies there is no switch-everything setting');
   await p.click('.overlay [data-x=close]'); eq(await p.evaluate(() => { changeCurrency('my-money', 'USD'); return currencies().sort(); }), ['INR', 'SAR'], 'and nothing can relabel every account');
 
