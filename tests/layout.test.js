@@ -19,17 +19,17 @@ function seed(big) {
   add('soon', { desc: 'Loan for the new apartment', cat: '💸', loan: { rate: 12, due: D(3) }, date: D(-100) });
   add('later', { desc: 'Education', cat: '💸', loan: { rate: 0, due: D(200) }, date: D(-10) });
 }
-const SCREENS = [['home', '', 'entries'], ['my money', 'book/my-money', 'entries'], ['summary', 'book/my-money', 'summary'], ['insights', 'insights', 'entries'],
+const SCREENS = [['home', '', 'entries'], ['transactions', 'transactions', 'entries'], ['accounts', 'accounts', 'entries'], ['insights', 'insights', 'entries'],
   ['book', 'book/trip', 'entries'], ['balances', 'book/trip', 'balances'], ['people', 'book/trip', 'members']];
 function inspect() {
   const out = [], vw = innerWidth;
   if (document.documentElement.scrollWidth > vw + 1) out.push(`page scrolls sideways`);
-  const AMOUNTS = '.hero-n, .hero-row b, .qm b, .loan-n b, .stat-grid b, .tx-end b, .chip-b, .bal-top span, .mrow > span:not(.ci):not(.tx-ico)';
+  const AMOUNTS = '.hero-n, .hero-row b, .owes b, .acc-head b, .loan-n b, .stat-grid b, .tx-end b, .chip-b, .bal-top span, .mrow > span:not(.ci):not(.tx-ico)';
   const rects = [];
   for (const el of document.querySelectorAll(AMOUNTS)) {
     if (!el.getBoundingClientRect().width || !el.textContent.trim()) continue;
     const range = document.createRange(); range.selectNodeContents(el);
-    const r = range.getBoundingClientRect(), card = el.closest('.qt, .loan, .tx, .bk, .stat-grid, .hero, .card, .settle');
+    const r = range.getBoundingClientRect(), card = el.closest('.owes, .loan, .tx, .bk, .stat-grid, .hero, .card, .settle');
     const name = el.closest('[class]').className.split(' ')[0];
     if (el.clientWidth && el.scrollWidth > el.clientWidth + 1) out.push(`cut off in .${name}`);
     if (card) { const c = card.getBoundingClientRect(); if (r.left < c.left - 1 || r.right > c.right + 1) out.push(`outside its card in .${name}`); }
@@ -72,9 +72,8 @@ function inspect() {
   ok(small < wide && again === wide, `a large total shrinks and grows back with the width (${wide} → ${small} → ${again}px)`);
   const q = (await newDevice(b, URL, makeDrive(), { width: 390 })).p;
   await q.evaluate(seed, 250);
-  const usual = await q.evaluate(() => { const px = s => parseFloat(getComputedStyle(document.querySelector(s)).fontSize), top = e => Math.round(e.getBoundingClientRect().top);
-    const tile = document.querySelector('.qt'); return { hero: px('.hero-n'), tile: px('.qm b'), beside: top(tile.querySelector('.qm')) < tile.querySelector('.qi').getBoundingClientRect().bottom, rows: new Set([...document.querySelector('.slide .hero-row').children].map(top)).size }; });
-  ok(usual.hero === 36 && usual.tile === 16 && usual.beside && usual.rows === 1, 'ordinary amounts keep the usual sizes: icon beside the text, one summary row');
+  const usual = await q.evaluate(() => ({ hero: parseFloat(getComputedStyle(document.querySelector('.hero-n')).fontSize), rows: new Set([...document.querySelector('.hero-row').children].map(e => Math.round(e.getBoundingClientRect().top))).size }));
+  ok(usual.hero === 36 && usual.rows === 1, 'ordinary amounts keep the usual size and one summary row');
   errors.push(...p.errors, ...q.errors);
   ok(!errors.length, 'no page errors ' + errors.join(', '));
   await b.close(); srv.close();

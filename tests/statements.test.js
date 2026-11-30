@@ -64,8 +64,8 @@ const closingOf = cur => Object.values(want.accounts).filter(a => a.currency ===
     ok(ins.cur === cur && ins.net === closingOf(cur), 'net worth = the accounts of this currency');
     none(ins.series.filter(([k, v]) => v !== worthAt(cur, k)).map(([k]) => k), 'the 12-month net-worth line matches month by month');
     ok(ins.score >= 0 && ins.score <= 100 && !/NaN|undefined|Infinity/.test(ins.text), 'money check-up produces a score and clean findings');
-    await p.evaluate(() => { S.ui.tab = 'entries'; location.hash = 'book/my-money'; route(); });
-    ok(await p.evaluate(([v, cur]) => document.querySelector('.hero.compact .hero-row').textContent.includes(money(v, cur)), [closingOf(cur), cur]), 'My money shows the balance');
+    await p.evaluate(() => { location.hash = ''; route(); });
+    ok(await p.evaluate(([v, cur]) => document.querySelector('main .hero-n').textContent === money(v, cur), [closingOf(cur), cur]), 'Home shows the balance');
   }
 
   console.log('Amounts typed or pasted the way a statement writes them');
@@ -160,7 +160,7 @@ const closingOf = cur => Object.values(want.accounts).filter(a => a.currency ===
   await p.waitForTimeout(100);
 
   console.log('Every screen, both currencies, six languages, two phone widths');
-  const screens = [['home', '', 'entries'], ['my money', 'book/my-money', 'entries'], ['accounts', 'book/my-money', 'accounts'], ['summary', 'book/my-money', 'summary'], ['insights', 'insights', 'entries']];
+  const screens = [['home', '', 'entries'], ['transactions', 'transactions', 'entries'], ['accounts', 'accounts', 'entries'], ['insights', 'insights', 'entries']];
   const show = (hash, tab) => p.evaluate(([hash, tab]) => { S.ui.tab = tab; S.ui.limit = 40; location.hash = hash; route(); }, [hash, tab]);
   await addIndicFonts(p);
   for (const width of [320, 390]) {
@@ -174,11 +174,9 @@ const closingOf = cur => Object.values(want.accounts).filter(a => a.currency ===
           const out = [], text = document.querySelector('#app').innerText;
           if (/NaN|undefined|\[object|Infinity|Invalid Date|Something went wrong/.test(text)) out.push('bad text');
           if (document.documentElement.scrollWidth > innerWidth + 1) out.push(`page scrolls ${document.documentElement.scrollWidth - innerWidth}px sideways`);
-          const first = document.querySelector('.slides .slide');
-          for (const el of document.querySelectorAll('.hero-n, .hero-row b, .qm b, .tx-end b, .stat-grid b, .mrow > span')) {
-            const slide = el.closest('.slide'); if (slide && slide !== first && slide.getBoundingClientRect().left >= innerWidth) continue;
+          for (const el of document.querySelectorAll('.hero-n, .hero-row b, .acc-head b, .tx-end b, .stat-grid b, .mrow > span')) {
             const r = el.getBoundingClientRect(); if (!r.width) continue;
-            if ((!slide && r.right > innerWidth + 1) || (el.clientWidth && el.scrollWidth > el.clientWidth + 1)) out.push(`amount does not fit in .${el.closest('[class]').className.split(' ')[0]}`);
+            if (r.right > innerWidth + 1 || (el.clientWidth && el.scrollWidth > el.clientWidth + 1)) out.push(`amount does not fit in .${el.closest('[class]').className.split(' ')[0]}`);
           }
           return [...new Set(out)];
         });
@@ -189,7 +187,7 @@ const closingOf = cur => Object.values(want.accounts).filter(a => a.currency ===
       `${width}px: ${screens.length} screens × ${CURS.length} currencies × 6 languages — no bad text, sideways scrolling or clipped amounts`);
   }
   await p.evaluate(c => { setLang('en'); setViewCurrency(c); }, want.base);
-  await show('book/my-money', 'entries');
+  await show('transactions', 'entries');
   const mine = await p.evaluate(() => bookEntries('my-money').filter(e => touchesCur(e, viewCurrency())).length);
   while (await p.locator('[data-act=more]').count()) await p.click('[data-act=more]');
   ok(await p.locator('main .tx:not(.rec)').count() === mine, `"Show older" reaches all ${mine} ${want.base} entries`);

@@ -10,10 +10,10 @@ function installSheet(manual) {
   if ($('.layer.install')) return;
   const ios = !deferredInstall && isIOS(), generic = !deferredInstall && !ios;
   const L = openLayer(`<div class="sheet" role="dialog" aria-modal="true" aria-label="${eT('Install SplitBook')}"><div class="grab"></div>
-    <div class="inst-top"><img src="icons/icon-192.png" alt="" width="64" height="64"><div><h2>${eT("Install SplitBook")}</h2><p class="note">${eT("One tap from your home screen, full-screen, and it works offline")}.</p></div></div>
+    <div class="inst-top"><img src="icons/icon-192.png" alt="" width="64" height="64"><div><h2>${eT("Install SplitBook")}</h2></div></div>
     ${ios ? `<ol class="inst-steps"><li>${hT('Tap the {share} button {icon} in Safari’s toolbar', { share: '<b>' + eT('Share') + '</b>', icon: '<span class="kbd">⎋</span>' })}</li><li>${hT('Scroll down and tap {x}', { x: '<b>' + eT('Add to Home Screen') + '</b>' })}</li><li>${hT('Tap {x}', { x: '<b>' + eT('Add') + '</b>' })}</li></ol>`
       : generic ? `<ol class="inst-steps"><li>${hT('Open your browser’s menu {icon}', { icon: '<span class="kbd">⋮</span>' })}</li><li>${hT('Choose {a} or {b}', { a: '<b>' + eT('Install app') + '</b>', b: '<b>' + eT('Add to Home screen') + '</b>' })}</li></ol>`
-      : `<ul class="inst-pts"><li>⚡ ${eT("Opens instantly, like any app")}</li><li>📴 ${eT("Works offline — sync later")}</li><li>🔒 ${eT("Your data stays on your device & your own Drive")}</li></ul>`}
+      : ''}
     <div class="btns two">${(ios || generic) ? '' : `<button class="btn" data-x="later">${eT("Not now")}</button>`}<button class="${(ios || generic) ? 'cta' : 'btn primary'}" data-x="${(ios || generic) ? 'later' : 'go'}">${(ios || generic) ? T("Got it") : T("Install")}</button></div></div>`, 'bottom install');
   L.el.addEventListener('click', async e => {
     const x = e.target.closest('[data-x]'); if (!x) return;
@@ -25,6 +25,7 @@ function installSheet(manual) {
 }
 function maybeAskInstall() {
   if (S.meta.installAsked || !canInstall() || !(deferredInstall || isIOS())) return;
+  if (needsSetup()) return setTimeout(maybeAskInstall, 6000);                     // not on top of the first-run screen
   if ($('.overlay') || $('.layer')) return setTimeout(maybeAskInstall, 6000);       // never interrupt a form
   S.meta.installAsked = now(); persist(); installSheet(false);
 }
@@ -38,7 +39,10 @@ document.addEventListener('click', e => {
   const a = t.dataset.act, d = t.dataset;
   if (a === 'back') { S.ui.acc = null; go(''); }
   else if (a === 'view-cur') setViewCurrency(d.v);
-  else if (a === 'clear-acc') { S.ui.acc = null; S.ui.limit = 40; render(); }
+  else if (a === 'filter-acc') { S.ui.acc = d.v || null; S.ui.limit = 40; render(); }
+  else if (a === 'open-account') { const acc = accountById(d.id); if (!acc) return; setViewCurrency(acc.currency); S.ui.acc = acc.id; go('transactions'); }
+  else if (a === 'nav') { S.ui.acc = null; S.ui.limit = 40; go(d.v === 'home' ? '' : d.v); }
+  else if (a === 'add-mine') entrySheet(null, null, PERSONAL_ID);
   else if (a === 'add-account') accountSheet();
   else if (a === 'edit-account') accountSheet(d.id);
   else if (a === 'review-transfers') transferSheet();
@@ -53,15 +57,7 @@ document.addEventListener('click', e => {
   else if (a === 'tab') { S.ui.tab = d.tab; render(); }
   else if (a === 'new-entry') entrySheet();
   else if (a === 'quick-add') { let last = null; try { last = localStorage.getItem('sb.last'); } catch {} const lb = last && S.doc.books[last]; entrySheet(null, null, lb && !lb.deleted ? last : PERSONAL_ID); }
-  else if (a === 'slide') {
-    const el = $('#slides'), i = +d.i; if (!el) return;
-    document.querySelectorAll('.sl-tabs button').forEach((b, k) => b.classList.toggle('on', k === i));   // react instantly; the scroll listener keeps it in sync after
-    S.ui.slide = i; try { localStorage.setItem('sb.slide', JSON.stringify(i)); } catch {}
-    el.scrollTo({ left: i * slideStep(el), behavior: 'smooth' });
-  }
   else if (a === 'voice') voiceSheet();
-  else if (a === 'open-insights') go('insights');
-  else if (a === 'open-personal') { S.ui.tab = 'entries'; S.ui.limit = 40; S.ui.acc = null; go('book/' + PERSONAL_ID); }
 
   else if (a === 'edit-entry') entrySheet(d.id);
   else if (a === 'edit-book') bookSheet(S.ui.bookId);
@@ -109,7 +105,7 @@ let swReg = null, updating = false;
 function showUpdate(worker) {
   if ($('#upd')) return;
   const d = document.createElement('div'); d.id = 'upd'; d.setAttribute('role', 'status');
-  d.innerHTML = `<span>🔄</span><div class="grow"><b>${eT('A new version is ready')}</b><small>${eT('Update to get the latest changes. Your data is not affected.')}</small></div><button class="btn" data-x="later">${eT('Later')}</button><button class="btn primary" data-x="go">${eT('Update')}</button>`;
+  d.innerHTML = `<span>${icon('refresh')}</span><div class="grow"><b>${eT('A new version is ready')}</b><small>${eT('Update to get the latest changes. Your data is not affected.')}</small></div><button class="btn" data-x="later">${eT('Later')}</button><button class="btn primary" data-x="go">${eT('Update')}</button>`;
   d.addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (!x) return; if (x.dataset.x === 'later') d.remove(); else { updating = true; d.querySelector('[data-x=go]').disabled = true; (worker || (swReg && swReg.waiting)).postMessage('SKIP_WAITING'); setTimeout(() => { if (updating) location.reload(); }, 4000); } });
   document.body.appendChild(d);
 }

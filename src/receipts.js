@@ -74,10 +74,10 @@ async function hydrateReceipts(root = document) {
 }
 async function viewReceipt(meta) {
   const blob = await receiptBlob(meta), pdf = meta.type === 'application/pdf';
-  const L = openLayer(`<div class="rview" role="dialog" aria-modal="true" aria-label="${eT("Receipt")}"><div class="rv-top"><b>${esc(meta.name)}</b><button class="iconbtn" data-x="x" aria-label="${eT("Close")}">✕</button></div><div class="rv-body"></div></div>`, 'center rv');
+  const L = openLayer(`<div class="rview" role="dialog" aria-modal="true" aria-label="${eT("Receipt")}"><div class="rv-top"><b>${esc(meta.name)}</b><button class="iconbtn" data-x="x" aria-label="${eT("Close")}">${icon('close')}</button></div><div class="rv-body"></div></div>`, 'center rv');
   const body = $('.rv-body', L.el);
   if (!blob) body.innerHTML = `<div class="empty small"><b>${eT("Not downloaded yet")}</b><p>${eT("Connect to the internet and open it again")}.</p></div>`;
-  else { let u = rcURL.get(meta.id); if (!u) rcURL.set(meta.id, u = URL.createObjectURL(blob)); body.innerHTML = pdf ? `<a class="btn primary" href="${u}" target="_blank" rel="noopener">📄 ${eT("Open PDF")}</a>` : `<img src="${u}" alt="Receipt">`; }
+  else { let u = rcURL.get(meta.id); if (!u) rcURL.set(meta.id, u = URL.createObjectURL(blob)); body.innerHTML = pdf ? `<a class="btn primary" href="${u}" target="_blank" rel="noopener">${icon('file')} ${eT("Open PDF")}</a>` : `<img src="${u}" alt="Receipt">`; }
   L.el.addEventListener('click', e => { if (e.target.closest('[data-x]') || e.target === L.el) L.close(null); });
 }
-const rcMark = e => e.receipts && e.receipts.length ? ' · 📎' + e.receipts.length : '';
+const rcMark = e => e.receipts && e.receipts.length ? ' · ' + icon('clip') + e.receipts.length : '';

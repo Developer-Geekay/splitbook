@@ -4,8 +4,8 @@
 /* ───────────────────────── accounts ─────────────────────────
    "My money" is split into accounts. Each has one currency, and every personal entry belongs to one. A transfer moves money
    between two accounts and is neither income nor spending. Totals are kept per currency: nothing is ever converted. */
-const ACC_TYPES = [['bank', '🏦'], ['cash', '💵'], ['card', '💳'], ['wallet', '👛'], ['deposit', '🔒']];
-const typeIcon = t => (ACC_TYPES.find(x => x[0] === t) || ACC_TYPES[0])[1];
+const ACC_TYPES = [['bank', 'bank'], ['cash', 'cash'], ['card', 'card'], ['wallet', 'wallet'], ['deposit', 'lock']];
+const typeIcon = t => icon((ACC_TYPES.find(x => x[0] === t) || ACC_TYPES[0])[1]);
 const typeLabel = t => ({ bank: T('Bank'), cash: T('Cash'), card: T('Credit card'), wallet: T('Wallet'), deposit: T('Deposit') })[t] || T('Bank');
 const accountName = a => a.name || (a.type === 'bank' ? T('Main account') : typeLabel(a.type));
 const baseCurrency = () => (personalBook() || {}).currency || localeCurrency();
@@ -192,15 +192,15 @@ function transferAmount(e, cur) {
 }
 function transferBanner() {
   const n = transferSuggestions().length;
-  return n ? `<button class="banner" data-act="review-transfers"><span>🔁</span><span><b>${esc(Tn(n, '{n} possible transfer', '{n} possible transfers'))}</b><small>${eT('Money moved between your own accounts is not income or spending.')}</small></span><i class="go">${eT('Review')} ›</i></button>` : '';
+  return n ? `<button class="banner" data-act="review-transfers"><span>${icon('transfer')}</span><span><b>${esc(Tn(n, '{n} possible transfer', '{n} possible transfers'))}</b></span><i class="go">${eT('Review')}</i></button>` : '';
 }
 function accountsTab() {
   const bal = accountBalances(), list = accountList();
-  const row = a => `<button class="mrow link-row acc" data-act="edit-account" data-id="${esc(a.id)}"><span class="tx-ico sm">${typeIcon(a.type)}</span>
+  const row = a => `<button class="mrow link-row acc" data-act="open-account" data-id="${esc(a.id)}"><span class="tx-ico sm">${typeIcon(a.type)}</span>
     <div class="grow"><b>${esc(accountName(a))}</b><br><small class="muted">${esc(typeLabel(a.type))}${a.rate ? ' · ' + eT('{n}% a year', { n: a.rate }) : ''}${a.maturity ? ' · ' + eT('matures {date}', { date: fullDate(a.maturity) }) : ''}</small></div>
     <span class="${bal[a.id] < 0 ? 'neg' : ''}">${money(bal[a.id], a.currency)}${a.type === 'card' && bal[a.id] < 0 ? `<small class="muted">${eT('Owed')}</small>` : ''}</span></button>`;
-  return transferBanner() + currencies().map(c => `<div class="sec-h">${esc(c)} · ${money(list.filter(a => a.currency === c).reduce((s, a) => s + bal[a.id], 0), c)}</div>
-    <div class="card pad">${list.filter(a => a.currency === c).map(row).join('')}</div>`).join('') + `<button class="btn more" data-act="add-account">＋ ${eT('Add account')}</button>`;
+  return currencies().map(c => `<div class="sec-h">${esc(c)} · ${money(list.filter(a => a.currency === c).reduce((s, a) => s + bal[a.id], 0), c)}</div>
+    <div class="card pad">${list.filter(a => a.currency === c).map(row).join('')}</div>`).join('') + `<button class="btn more" data-act="add-account">${icon('plus')} ${eT('Add account')}</button>`;
 }
 
 function accountSheet(id) {
@@ -212,15 +212,14 @@ function accountSheet(id) {
   const pull = () => { const g = s => $(s, root); if (g('#an')) A.name = g('#an').value; if (g('#ab')) F.opening = g('#ab').value; if (g('#ad')) A.openingDate = g('#ad').value; if (g('#ar')) F.rate = g('#ar').value; if (g('#am')) A.maturity = g('#am').value; };
   const used = () => ex && bookEntries(PERSONAL_ID).some(e => touchesAcc(e, ex.id));
   const draw = () => {
-    root.innerHTML = `<div class="sh-head"><h2>${ex ? eT('Edit account') : eT('Add account')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">✕</button></div>
+    root.innerHTML = `<div class="sh-head"><h2>${ex ? eT('Edit account') : eT('Add account')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
       <label class="field"><span>${eT('Account name')}</span><input id="an" value="${esc(A.name)}" maxlength="40" autocomplete="off" placeholder="${esc(accountName({ ...A, name: '' }))}"></label>
-      <div class="field"><span>${eT('Type')}</span><div class="pcs">${ACC_TYPES.map(([k, ico]) => `<button class="pc ${A.type === k ? 'on' : ''}" data-x="atype" data-v="${k}">${ico} ${esc(typeLabel(k))}</button>`).join('')}</div></div>
-      <div class="field"><span>${eT('Currency')}</span><button class="curbtn" data-x="acur"><b>${esc(symbol(A.currency) === A.currency ? A.currency : symbol(A.currency) + ' ' + A.currency)}</b><small>${esc(curName(A.currency))}</small><i>›</i></button></div>
+      <div class="field"><span>${eT('Type')}</span><div class="pcs">${ACC_TYPES.map(([k, ico]) => `<button class="pc ${A.type === k ? 'on' : ''}" data-x="atype" data-v="${k}">${icon(ico)} ${esc(typeLabel(k))}</button>`).join('')}</div></div>
+      <div class="field"><span>${eT('Currency')}</span><button class="curbtn" data-x="acur"><b>${esc(symbol(A.currency) === A.currency ? A.currency : symbol(A.currency) + ' ' + A.currency)}</b><small>${esc(curName(A.currency))}</small>${icon('next')}</button></div>
       <div class="row2"><label class="field"><span>${A.type === 'card' ? eT('Owed at the start') : eT('Opening balance')}</span><input id="ab" inputmode="decimal" value="${esc(F.opening)}" placeholder="0"></label>
         <label class="field"><span>${eT('Opening date')}</span><input id="ad" type="date" value="${esc(A.openingDate || '')}"></label></div>
       ${A.type === 'deposit' ? `<div class="row2"><label class="field"><span>${eT('Interest % / yr')}</span><input id="ar" inputmode="decimal" value="${esc(F.rate)}" placeholder="0"></label><label class="field"><span>${eT('Matures on')}</span><input id="am" type="date" value="${esc(A.maturity || '')}"></label></div>` : ''}
-      <div class="btns"><button class="cta" data-x="asave">${eT('Save')}</button>${ex ? `<button class="btn danger" data-x="adel" aria-label="${eT('Delete')}">🗑</button>` : ''}</div>
-      ${ex ? `<button class="btn more" data-x="ashow">${eT('Show entries')}</button>` : ''}`;
+      <div class="btns"><button class="cta" data-x="asave">${eT('Save')}</button>${ex ? `<button class="btn danger" data-x="adel" aria-label="${eT('Delete')}">${icon('trash')}</button>` : ''}</div>`;
   };
   draw();
   root.addEventListener('click', async e => {
@@ -228,7 +227,6 @@ function accountSheet(id) {
     if (x === 'close') closeSheet();
     else if (x === 'atype') { A.type = t.dataset.v; draw(); }
     else if (x === 'acur') { const c = await pickCurrency(A.currency); if (c) { A.currency = c; draw(); } }
-    else if (x === 'ashow') { closeSheet(); setViewCurrency(ex.currency); S.ui.acc = ex.id; S.ui.tab = 'entries'; render(); }
     else if (x === 'adel') {
       if (used()) return toast(T('This account has entries. Move or delete them first.'));
       if (accountList().length < 2) return toast(T('Keep at least one account.'));
@@ -252,8 +250,7 @@ function transferSheet() {
   const o = openSheet('<div id="tform"></div>'), root = $('#tform', o);
   const draw = () => {
     const all = transferSuggestions(), list = all.slice(0, 30);
-    root.innerHTML = `<div class="sh-head"><h2>${eT('Possible transfers')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">✕</button></div>
-      <p class="note">${eT('Confirm the ones that are right. They leave your income and spending totals. Withdrawn cash is added to your Cash account.')}</p>
+    root.innerHTML = `<div class="sh-head"><h2>${eT('Possible transfers')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
       ${list.map((s, n) => { const from = accountOf(s.out), to = s.cash ? null : accountOf(s.in);
         return `<div class="card pad move"><div class="bal-top"><b>${esc(accountName(from))} → ${esc(s.cash ? typeLabel('cash') : accountName(to))}</b><span>${fmt(s.out.amount, from.currency)}${to && to.currency !== from.currency ? ' → ' + fmt(s.in.amount, to.currency) : ''}</span></div>
           <small class="muted">${esc(fullDate(s.out.date))} · ${esc(s.out.desc)}${s.in ? ' ↔ ' + esc(s.in.desc) : ''}</small>

@@ -15,7 +15,7 @@ let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', 
   const srv = await start(0, dir), URL = 'http://localhost:' + srv.address().port + '/index.html', b = await chromium.launch();
   
   const { ctx, p } = await newDevice(b, URL, makeDrive(), { ctx: { serviceWorkers: 'allow' }, init: () => {} });
-  await p.waitForSelector('.slides');
+  await p.waitForSelector('.nav');
   await p.waitForFunction(() => navigator.serviceWorker.controller && typeof swReg !== 'undefined' && swReg && swReg.active);
   console.log('Main screen');
   ok(!(await p.$('.micfab')), 'no mic button beside the Add button');
@@ -30,20 +30,20 @@ let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', 
   await p.evaluate(() => { showUpdate(swReg.waiting); });
   await p.evaluate(() => { window.__mark = 1; });
   await Promise.all([p.waitForEvent('load'), p.click('#upd [data-x=go]')]);
-  await p.waitForSelector('.slides'); ok(await p.evaluate(() => window.__mark === undefined), 'Update reloads the app');
+  await p.waitForSelector('.nav'); ok(await p.evaluate(() => window.__mark === undefined), 'Update reloads the app');
   ok(await p.evaluate(async () => (await caches.keys()).includes('splitbook-v2')), 'the new version is now the active cache');
   ok(!(await p.$('#upd')), 'and the popup is gone');
   ok(await p.evaluate(() => checkForUpdate()) === 'latest', 'checking again says up to date');
 
   console.log('Reset app cache');
   await p.evaluate(() => { put('entries', { id: 'keep', bookId: 'my-money', type: 'expense', desc: 'Keep me', amount: 100, paidBy: me().id, split: {}, method: 'equal', date: isoDay(Date.now()), cat: '🧾', note: '', createdAt: now() }); });
-  await p.waitForSelector('.slides');
+  await p.waitForSelector('.nav');
   await p.click('.top .iconbtn[data-act=settings]'); await p.click('[data-x=upd-check]'); await p.waitForTimeout(300);
   ok(/latest/i.test(await p.innerText('#toast')), 'Check for updates reports the latest version');
   await p.evaluate(() => { window.__mark = 1; });
   await p.click('[data-x=upd-reset]'); await p.waitForSelector('.dlg');
   await Promise.all([p.waitForEvent('load'), p.click('.dlg [data-x=ok]')]);
-  await p.waitForSelector('.slides');
+  await p.waitForSelector('.nav');
   ok(await p.evaluate(() => window.__mark === undefined), 'Reset reloads the app');
   ok(await p.evaluate(() => !!S.doc.entries.keep), 'entries are untouched');
   await p.waitForFunction(() => navigator.serviceWorker.controller || true);

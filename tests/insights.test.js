@@ -95,9 +95,9 @@ const near = (a, b, m, tol = 1) => ok(Math.abs(a - b) <= tol, `${m} → ${a} (ex
   ok(/Other currencies/.test(page), 'other-currency balances called out separately');
   await p.click('[data-act=open-loans]'); await p.waitForSelector('.hero.compact');
   ok((await p.evaluate(() => S.ui.tab)) === 'balances' && /Loan to Ravi/.test(await p.innerText('#app')), 'finding action "Open loans" jumps to the loan');
-  await p.click('[data-act=back]'); await p.waitForSelector('.sl-tabs');
-  await p.evaluate(() => { location.hash = 'insights'; }); await p.waitForSelector('#nw'); await p.click('[data-act=back]'); await p.waitForSelector('.sl-tabs');
-  ok(await p.isVisible('.sl-tabs'), 'Back returns to the dashboard');
+  await p.click('[data-act=back]'); await p.waitForSelector('.nav [data-v=home].on');
+  await p.evaluate(() => { location.hash = 'insights'; }); await p.waitForSelector('#nw'); await p.click('.nav [data-v=home]'); await p.waitForSelector('.nav [data-v=home].on');
+  ok(await p.isVisible('.nav [data-v=home].on'), 'the bottom bar returns to Home');
   ok(errors.length === 0, 'no JS errors: ' + errors.join(';'));
 
   console.log(`\nINSIGHTS PASS (${pass} checks)`);

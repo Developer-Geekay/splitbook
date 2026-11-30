@@ -11,18 +11,19 @@ equally / by exact amount / by % / by shares, see balances and suggested settle-
   Devices are merged per record with last-writer-wins; deletions are tombstones. Devices that were used before
   signing in are folded into a single "You".
 * **First-run setup** – brand-new users get a one-screen setup (language, name, currency) before anything else; existing users never see it.
-* **Dashboard at a glance** – Today, This week, Next bill and Net worth tiles, plus Recent activity, with clean vector placeholders until there is data.
+* **Navigation** – a floating bar with Home, Transactions, Accounts and Insights, and Add beside it. Shared books open from Home and have a back button.
+* **Home** – balance, this month’s income and spending, the next repeating bill, the five latest transactions with **See all**, and shared books.
+* **Transactions** – every entry in the chosen currency, grouped by day, with one-tap account filters. Tapping an account on **Accounts** lists its transactions.
 * **Notifications** – opt in under Settings → Notifications: alerts for recurring bills due today/tomorrow, loans due soon or overdue, and when shared-book expenses or payments paid by someone else sync from another of your devices. They are local browser/PWA notifications (no server), so they appear while the app is open or was used recently; each alert fires once. Real background push/email would need a server.
 * **Updates** – when a new version is deployed, installed apps show an "A new version is ready" popup (Update / Later). Settings → App updates has **Check for updates** and **Reset app cache** (clears saved app files and reloads; your data is kept).
 * **Voice entry** (currently hidden from the main screen; the code is in place for a later release) – tap 🎤 beside **Add** and say “Lunch 250 yesterday”, “Got salary 50000”, “Dinner 1200 with Ravi”, “Ravi paid 800 for cab”, “lent 500 to Ravi” or “Netflix 649 every month” — in any of the six languages (English, Hindi/Hinglish, Bengali, Marathi, Telugu, Tamil; number words like *ढाई सौ*, *two thousand five hundred*, *2.5 lakh* work). You get a preview to **Save** in one tap or **Edit**. Uses the browser's speech recognition (Chrome, Edge, Safari; needs internet); every browser can type the same sentence instead. Voice listens in your app language (browsers cannot truly auto-detect the spoken language); the Settings toggle "Auto-detect spoken language" is a disabled placeholder for a future release.
 * **Six languages** – English, हिन्दी, বাংলা, मराठी, తెలుగు, தமிழ். Auto-detected from your phone, chosen on the first-run setup page, switchable in Settings. Amounts keep Latin digits with Indian (lakh) grouping. Translations live in `i18n.js`; a test checks that every string exists in every language and that no screen leaks English.
-* **Dashboard slider** – swipe between **Overall** (shared balances) and **My money** (this month). One floating **Add** button for everything.
-* **Net worth & insights** (📊) – net worth now and over 12 months, a *money check-up* score with findings (savings rate, spending pace, category spikes, fixed-bill load, cash runway, overdue loans, unusual spends, possible duplicates, missing receipts), cash-flow charts, subscriptions & bills, shared-book exposure.
+* **Insights** – net worth now and over 12 months, a *money check-up* score with findings (savings rate, spending pace, category spikes, fixed-bill load, cash runway, overdue loans, unusual spends, possible duplicates, missing receipts), cash-flow charts, subscriptions & bills, shared-book exposure.
 * **Receipts** – attach photos (auto-shrunk) or PDFs to any entry; stored on the device, synced to your Drive as separate files, downloaded on demand on other devices.
 * **Install prompt** – offered once on first visit (Android/desktop; Share → Add to Home Screen steps on iPhone) and always available in Settings until installed.
-* **My money** – built-in personal space for **income and expenses**, no book needed: monthly totals, recurring salary/rent/bills, a 6-month summary and spending by category.
+* **My money** – the built-in personal space for **income and expenses**, no book needed: recurring salary/rent/bills, and spending by category under Insights.
 * **Accounts** – *My money* is split into accounts (bank, cash, credit card, wallet, deposit), each with its own currency and balance.
-  A switch on Home, My money and Insights picks the currency shown; totals are never converted or added across currencies.
+  A switch on Home, Transactions and Insights picks the currency shown; totals are never converted or added across currencies.
   Older data moves into one *Main account* in its currency. Update every device before using accounts: older versions do not know them.
 * **Transfers** – money moved between your accounts (cash withdrawal, card payment, remittance) is neither income nor spending.
   Across currencies you enter both amounts. The app suggests likely transfers for you to confirm; across currencies it only does
@@ -50,6 +51,7 @@ Plain scripts that share one global scope, loaded in the order listed in `index.
 | File | Contents |
 |---|---|
 | `src/core.js` | helpers, languages, money formatting and parsing |
+| `src/icons.js` | the line icons used across the interface |
 | `src/data.js` | state, persistence, merging, record validation, identity, split and balance maths |
 | `src/accounts.js` | accounts, balances, transfers and suggestions, account screens |
 | `src/sync.js` | Google sign-in, Drive, sync engine |
@@ -80,7 +82,7 @@ Put statements in a folder per bank:
 
 | Folder | Files | Currency | Checked against |
 |---|---|---|---|
-| `sample_data/HDFC/` | `<ACCOUNT>_<period>.xls`, optionally `FD.xls` | INR | running balance and summary |
+| `sample_data/HDFC/` | `<ACCOUNT>_<period>.xls`, optionally `FD.xls` | INR | running balance, and the summary where the sheet has one |
 | `sample_data/D360/` | account statement `.pdf` | SAR | running balance and account summary |
 | `sample_data/SAB/` | credit card statements `.pdf` | SAR | summary box; each month follows the last |
 | `sample_data/SNB/` | account statements `.xls` | SAR | running balance only (no summary) |

@@ -29,7 +29,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   const yyyymm = () => p.evaluate(() => isoDay(Date.now()).slice(0, 7));
 
   console.log('Income & expenses without any book');
-  ok(await p.isVisible('.hero.alt') && (await p.innerText('.hero.alt')).includes('My money'), 'fresh app has a My money slide on the dashboard — no book needed');
+  ok(await p.isVisible('main .hero') && await p.isVisible('.nav [data-v=transactions]'), 'a fresh app has Home and Transactions — no book needed');
   eq(await p.evaluate(() => live('books').filter(x => !x.personal).length), 0, 'no shared books exist');
   await p.click('.fab'); await p.click('[data-x=type][data-v=income]');
   ok(await p.isVisible('.seg2 button.on:has-text("Income")'), 'Add → Income tab (no separate dashboard buttons needed)');
@@ -40,33 +40,33 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await p.click('.fab'); await p.fill('#ea', '1200'); await p.click('[data-x=cat][data-l="Food"]'); await p.click('[data-x=save]');
   const st = await p.evaluate(() => monthStats(PERSONAL_ID, isoDay(Date.now()).slice(0, 7)));
   eq(st, { inc: 5000000, exp: 120000, net: 4880000 }, 'month totals: income 50,000 · spent 1,200 · net 48,800');
-  eq(await p.innerText('.hero.alt .hero-n'), await p.evaluate(() => money(4880000, personalBook().currency, true)), 'My money slide shows the net for the month');
+  eq(await p.innerText('main .hero-n'), await p.evaluate(() => money(4880000, personalBook().currency)), 'Home shows the balance');
   ok(!/Owed to you/.test(await p.innerText('#app')), 'no "owe / owed" card for someone with only personal money');
   eq(await p.evaluate(() => Object.values(netBalances(PERSONAL_ID)).every(v => v === 0)), true, 'personal entries never create debts');
   const ex = await p.evaluate(() => live('entries').find(e => e.type === 'expense'));
   eq([ex.desc, ex.cat, Object.keys(ex.split).length], ['Food', '🍽️', 1], 'expense saved with category-as-description and a single (own) split');
 
-  console.log('Personal book screen');
-  await p.click('[data-act=open-personal]'); await p.waitForSelector('.hero.compact');
+  console.log('Transactions screen');
+  await p.click('.sec-row [data-v=transactions]'); await p.waitForSelector('main .tx');
   let txt = await p.innerText('#app');
-  ok(/Salary/.test(txt) && /\+/.test(txt) && /Food/.test(txt), 'Activity lists income (+) and expenses (−)');
-  ok(!(await p.$('[data-tab=balances]')) && !(await p.$('[data-tab=members]')), 'no Balances / People tabs on My money');
-  await p.click('[data-act=new-entry]');
+  ok(/Salary/.test(txt) && /\+/.test(txt) && /Food/.test(txt), '“See all” lists income (+) and expenses (−)');
+  ok(!(await p.$('.tabs')), 'no tabs on the Transactions screen');
+  await p.click('.nav .fab');
   await p.fill('#ea', '40000'); await p.click('[data-x=type][data-v=income]'); await p.fill('#ed', 'Salary (recurring)');
   const d65 = await p.evaluate(() => isoDay(Date.now() - 65 * 864e5)); await p.fill('#edt', d65); await p.click('[data-x=rep][data-v=monthly]'); await p.click('[data-x=save]');
   const gen = await p.evaluate(() => live('entries').filter(e => e.desc === 'Salary (recurring)').map(e => [e.type, e.amount]));
   ok(gen.length >= 3 && gen.every(g => g[0] === 'income' && g[1] === 4000000), `recurring salary backfilled ${gen.length} monthly income entries`);
   txt = await p.innerText('#app'); ok(/recurring · \+/i.test(txt), 'Recurring card shows monthly income');
-  await p.click('[data-tab=summary]');
+
   const raw = await p.evaluate(() => { const o = {}; for (const e of Object.values(S.doc.entries)) { if (e.deleted || e.bookId !== PERSONAL_ID) continue; const k = e.date.slice(0, 7); o[k] = o[k] || { inc: 0, exp: 0 }; e.type === 'income' ? o[k].inc += e.amount : o[k].exp += e.amount; } return o; });
   const sm = await p.evaluate(() => { const d = new Date(); return Array.from({ length: 6 }, (_, i) => { const x = new Date(d.getFullYear(), d.getMonth() - (5 - i), 1); return ymd(x).slice(0, 7); }).map(k => monthStats(PERSONAL_ID, k)); });
   const keys = await p.evaluate(() => { const d = new Date(); return Array.from({ length: 6 }, (_, i) => ymd(new Date(d.getFullYear(), d.getMonth() - (5 - i), 1)).slice(0, 7)); });
-  ok(keys.every((k, i) => sm[i].inc === (raw[k] ? raw[k].inc : 0) && sm[i].exp === (raw[k] ? raw[k].exp : 0)), 'Summary month figures equal an independent sum of the raw entries');
-  ok((await p.innerText('#app')).includes('WHERE IT WENT') || /where it went/i.test(await p.innerText('#app')), 'Summary shows the spending-by-category breakdown');
-  ok(/Food/.test(await p.innerText('#app')) && /100%/.test(await p.innerText('#app')), 'only category this month (Food) = 100%');
+  ok(keys.every((k, i) => sm[i].inc === (raw[k] ? raw[k].inc : 0) && sm[i].exp === (raw[k] ? raw[k].exp : 0)), 'month figures equal an independent sum of the raw entries');
+  await p.click('.nav [data-v=insights]'); await p.waitForSelector('#nw');
+  ok(/where it goes/i.test(await p.innerText('#app')) && /Food/.test(await p.innerText('#app')), 'Insights shows the spending-by-category breakdown');
 
   console.log('Edit / delete a personal entry updates immediately');
-  await p.click('[data-tab=entries]');
+  await p.click('.nav [data-v=transactions]'); await p.waitForSelector('main .tx');
   const before = await p.evaluate(() => live('entries').length);
   await p.click('.tx:has-text("Food")'); await p.click('[data-x=del]');
   eq(await p.evaluate(() => live('entries').length), before - 1, 'deleted entry is gone at once');
@@ -75,9 +75,9 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   eq(await p.evaluate(() => live('entries').length), before, 'Undo brings it back');
 
   console.log('Quick-add from home reaches both personal and shared books');
-  await p.click('[data-act=back]'); await p.waitForSelector('.sl-tabs');
+  await p.click('.nav [data-v=home]'); await p.waitForSelector('.nav [data-v=home].on');
   await p.click('.bk.new'); await p.fill('#bn', 'Trip'); await p.fill('#np', 'Ravi'); await p.click('[data-x=addp]'); await p.click('[data-x=save]');
-  await p.click('[data-act=back]'); await p.waitForSelector('.sl-tabs'); await p.click('.fab');
+  await p.click('[data-act=back]'); await p.waitForSelector('.nav [data-v=home].on'); await p.click('.fab');
   const chips = await p.$$eval('.sheet [data-x=book]', els => els.map(e => e.textContent.trim()));
   ok(chips.length === 2 && /My money/.test(chips[0]) && /Trip/.test(chips[1]), 'quick-add offers My money (first) and each shared book: ' + chips.join(' | '));
   await p.click('.sheet [data-x=book]:has-text("Trip")'); await p.waitForTimeout(50);
@@ -88,7 +88,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await p.click('.bk:has-text("Trip")'); await p.waitForSelector('.hero.compact');
   await p.click('[data-tab=members]'); await p.click('[data-act=edit-book]'); await p.fill('#bn', 'Trip to Goa'); await p.click('[data-x=save]');
   eq(await p.innerText('.top h1'), '📒 Trip to Goa', 'title updated the moment you save');
-  await p.click('[data-act=back]'); await p.waitForSelector('.sl-tabs');
+  await p.click('[data-act=back]'); await p.waitForSelector('.nav [data-v=home].on');
   ok((await p.innerText('.list')).includes('Trip to Goa'), 'home card shows the new name straight away');
 
   console.log('Deleting a book from every tab');
@@ -96,7 +96,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
     await p.evaluate(n => { const id = uid(), me0 = me().id; S.doc.books[id] = { id, name: n, emoji: '📒', currency: 'INR', memberIds: [me0], createdAt: 1, updatedAt: now() }; for (let i = 0; i < 3; i++) { const e = uid(); S.doc.entries[e] = { id: e, bookId: id, type: 'expense', desc: 'x' + i, amount: 100, paidBy: me0, split: { [me0]: 100 }, method: 'equal', date: isoDay(Date.now()), cat: '🧾', createdAt: now() + i, updatedAt: now() }; } touched(); }, 'Doomed ' + tab);
     await p.click('.bk:has-text("Doomed ' + tab + '")'); await p.waitForSelector('.hero.compact'); await p.click('[data-tab=members]'); await p.click('[data-act=del-book]'); await p.click('.dlg [data-x=ok]');
     // while sitting on the People tab the delete button is there; for other tabs navigate via tab → then delete (button lives on People)
-    const st2 = await p.evaluate(() => ({ hash: location.hash, view: S.ui.view, home: !!document.querySelector('.slides') }));
+    const st2 = await p.evaluate(() => ({ hash: location.hash, view: S.ui.view, home: !!document.querySelector('.nav [data-v=home].on') }));
     ok(st2.hash === '' && st2.view === 'home' && st2.home, `delete (from ${tab} flow) returns to home immediately`);
     ok(!(await p.innerText('.list')).includes('Doomed ' + tab), 'deleted book card is gone');
     await p.click('#toast button');
@@ -123,7 +123,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   eq(await B.p.innerText('.top h1'), '📒 Renamed on A', "rename on one device appears on the other's open screen");
   await p.evaluate(id => { const t = now(); live('entries').filter(e => e.bookId === id).forEach(e => { S.doc.entries[e.id] = { id: e.id, deleted: true, updatedAt: t, bookId: id }; }); S.doc.books[id] = { id, deleted: true, updatedAt: t }; touched(); }, tripId);
   await p.waitForTimeout(900); await B.p.evaluate(() => sync(true));
-  const bs = await B.p.evaluate(() => ({ view: S.ui.view, hash: location.hash, home: !!document.querySelector('.slides'), books: live('books').filter(x => !x.personal).length }));
+  const bs = await B.p.evaluate(() => ({ view: S.ui.view, hash: location.hash, home: !!document.querySelector('.nav [data-v=home].on'), books: live('books').filter(x => !x.personal).length }));
   ok(bs.view === 'home' && bs.hash === '' && bs.home && bs.books === 0, 'a book deleted on A while open on B sends B home, no crash');
 
   console.log('Sample data and currency');
@@ -133,7 +133,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await p.evaluate(() => clearSampleData());
   eq(await p.evaluate(() => [!!personalBook(), live('entries').filter(e => isSample(e.id)).length]), [true, 0], 'removing samples keeps My money and your own entries');
   await p.click('.iconbtn[data-act=settings]'); await p.click('[data-x=pcur]'); await p.fill('#cq', 'EUR'); await p.click('.cur-row[data-v=EUR]');
-  ok(/€/.test(await p.innerText('.hero.alt .hero-n')) || /€/.test(await p.innerText('#app')), 'My money currency can be changed in Settings');
+  ok(/€/.test(await p.innerText('#app')), 'My money currency can be changed in Settings');
   ok(all.every(d => d.errors.length === 0), 'no JS errors on any device');
   ok(all.every(d => d.dialogs.length === 0), 'no native alert/confirm/prompt dialogs were ever shown');
 

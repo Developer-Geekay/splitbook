@@ -189,12 +189,12 @@ const addBook = p => p.evaluate(() => {
   p = R.p; await p.waitForFunction(() => navigator.serviceWorker.controller);
   const style = () => p.evaluate(async () => (await (await fetch('styles.css')).text()).includes('/*new release*/'));
   edit('styles.css', s => s + '/*new release*/');
-  await style(); await p.reload(); await p.waitForSelector('.slides');
+  await style(); await p.reload(); await p.waitForSelector('.nav');
   eq(await style(), false, 'an installed release keeps serving its own files');
   edit('sw.js', s => s.replace('splitbook-r1', 'splitbook-r2'));
   await p.evaluate(() => checkForUpdate()); await p.waitForSelector('#upd');
   eq(await style(), false, 'even while the update is waiting');
-  await Promise.all([p.waitForEvent('load'), p.click('#upd [data-x=go]')]); await p.waitForSelector('.slides');
+  await Promise.all([p.waitForEvent('load'), p.click('#upd [data-x=go]')]); await p.waitForSelector('.nav');
   eq(await style(), true, 'and switches over after Update');
   srv2.close(); fs.rmSync(dir, { recursive: true, force: true });
 

@@ -1,4 +1,4 @@
-// Dashboard: empty placeholders, quick tiles, recent activity.
+// Home: empty state, this month, next bill, recent transactions; list performance and the entry form.
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
@@ -9,13 +9,11 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
 (async () => {
   const srv = await start(), URL = 'http://localhost:' + srv.address().port + '/index.html', b = await chromium.launch();
   const { p } = await newDevice(b, URL, makeDrive());
-  await p.waitForSelector('.slides');
+  await p.waitForSelector('.nav');
 
   console.log('Empty state');
-  eq(await p.$$eval('.qt.ph', e => e.length), 4, 'four placeholder tiles');
-  eq(await p.$$eval('.qt b', e => e.map(x => x.textContent)), ['—', '—', '—', '—'], 'each shows a dash');
-  ok(await p.isVisible('.empty-art svg'), 'recent activity shows an illustration');
-  ok(await p.isVisible('.hero-ph svg'), 'My money slide shows a placeholder');
+  eq(await p.locator('main .hero-n').count(), 1, 'one balance card');
+  ok(/No transactions yet/.test(await p.innerText('#app')) && !(await p.$('main .tx')), 'says there are no transactions');
   ok(!/NaN|undefined/.test(await p.innerText('#app')), 'no NaN / undefined');
 
   console.log('With data');
@@ -23,22 +21,22 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
     const M = me().id, D = o => isoDay(Date.now() + o * 864e5); let n = 0;
     const add = o => put('entries', { id: 'd' + (n++), bookId: 'my-money', type: 'expense', desc: 'x', amount: 0, paidBy: M, split: {}, method: 'equal', date: D(0), cat: '🍽️', note: '', createdAt: now() + n, ...o });
     add({ desc: 'Tea', amount: 5000 }); add({ desc: 'Lunch', amount: 25000 });
-    add({ desc: 'Taxi', amount: 30000, date: D(-3) }); add({ desc: 'Old', amount: 99900, date: D(-20) });
+    add({ desc: 'Taxi', amount: 30000, date: D(-3) }); add({ desc: 'Old', amount: 99900, date: D(-400) });
     add({ desc: 'Salary', type: 'income', amount: 5000000, date: D(-2), cat: '💼' });
     add({ desc: 'Netflix', amount: 64900, date: D(-10), repeat: 'monthly' });
     render();
   });
-  const D = await p.evaluate(() => { const d = dashData(); return [d.t, d.w, !!d.next, d.next && d.next.e.desc]; });
-  eq(D.slice(0, 2), [30000, 60000], 'Today and This week sums (income, old and recurring-template origin excluded)');
-  ok(await p.evaluate(() => live('entries').filter(e => e.fromRule).length >= 0), 'recurring materialised');
-  eq(await p.$$eval('.qt.ph', e => e.length), D[2] ? 0 : 1, 'only Next bill may remain a placeholder');
-  ok((await p.innerText('.qgrid')).includes(await p.evaluate(() => money(insightsData().netWorth, primaryCurrency()))), 'Net worth tile matches the insights page figure');
-  const rows = await p.$$eval('.recent .mrow', e => e.map(x => x.innerText));
-  ok(rows.length === 5, 'recent activity shows 5 rows');
-  ok(!(await p.$('.empty-art')) && !(await p.$('.hero-ph')), 'placeholders are gone');
+  eq(await p.innerText('main .hero-n'), await p.evaluate(() => money(balanceOf('INR'), 'INR')), 'the headline is the balance');
+  eq(await p.evaluate(() => { const n = nextBill(); return [n.e.desc, n.mine]; }), ['Netflix', 64900], 'the next repeating bill is picked');
+  ok(/Netflix[\s\S]*Next bill/.test(await p.innerText('.banner.bill')), 'and shown');
+  const rows = await p.$$eval('main .tx', e => e.map(x => x.innerText));
+  ok(rows.length === 5, 'five recent transactions');
   ok(/Salary/.test(rows.join()) && /\+/.test(rows.find(r => /Salary/.test(r)) || ''), 'income is shown with a plus sign');
-  await p.click('.qt[data-act=open-insights]'); await p.waitForFunction(() => S.ui.view === 'insights'); ok(true, 'Net worth tile opens insights');
-  await p.evaluate(() => { S.ui.view = 'home'; render(); });
+  await p.click('.sec-row [data-v=transactions]'); await p.waitForSelector('.nav [data-v=transactions].on');
+  const lastYear = await p.evaluate(() => String(new Date(Date.now() - 400 * 864e5).getFullYear()));
+  const days = await p.$$eval('main .day', e => e.map(x => x.textContent));
+  ok(days[days.length - 1].includes(lastYear) && !days.slice(0, -1).some(d => /\d{4}/.test(d)), 'a date from another year shows its year');
+  await p.click('.nav [data-v=home]'); await p.waitForSelector('.nav [data-v=home].on');
   eq(p.errors, [], 'no page errors');
 
   console.log('Performance and widths');

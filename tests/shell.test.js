@@ -1,4 +1,4 @@
-// App shell: dashboard slider (Overall · My money), no duplicate add buttons, PWA install prompt, and a layout sweep for overlaps.
+// App shell: bottom navigation, one Add button, PWA install prompt, and a layout sweep for overlaps.
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
@@ -11,48 +11,40 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   const b = await chromium.launch(), devs = [];
   const dev = async (o = {}) => { const d = await newDevice(b, URL, makeDrive(), o); devs.push(d); return d; };
 
-  console.log('Dashboard slider');
+  console.log('Navigation');
   const A = await dev(), p = A.p;
-  eq(await p.$$eval('.sl-tabs button', e => e.map(x => x.textContent)), ['Overall', 'My money'], 'two tabs: Overall · My money');
-  eq((await p.$$('.slide')).length, 2, 'two slides');
-  ok((await p.$$('[data-act=add-income],[data-act=add-expense]')).length === 0 && (await p.$$('.hero.alt .btn')).length === 0, 'no "+ Income / − Expense" buttons on the dashboard any more');
-  eq((await p.$$('.fab')).length, 1, 'one floating Add button is the single way to add');
-  eq(await p.evaluate(() => $('#slides').scrollLeft), 0, 'brand-new user lands on slide 1 (welcome / overall)');
-  ok(/Your money/.test(await p.innerText('.slide:first-child')) && !(await p.$('#wn')), 'a welcome card with the three steps is on slide 1 (name/language/currency now live on the setup page)');
-  await p.click('.sl-tabs button:nth-child(2)'); await p.waitForFunction(() => $('#slides').scrollLeft > 100);
-  await p.waitForFunction(() => document.querySelectorAll('.sl-tabs button')[1].classList.contains('on') && Math.abs($('#slides').scrollLeft - slideStep($('#slides'))) < 3); ok(true, 'tapping "My money" slides over and highlights the tab');
-  eq(await p.evaluate(() => localStorage.getItem('sb.slide')), '1', 'last slide is remembered');
-  await p.reload(); await p.waitForSelector('.slides');
-  ok(await p.evaluate(() => $('#slides').scrollLeft > 100 && document.querySelectorAll('.sl-tabs button')[1].classList.contains('on')), 'after reload it opens on My money again');
-  await p.click('.sl-tabs button:nth-child(1)'); await p.waitForFunction(() => $('#slides').scrollLeft < 5);
-  await p.evaluate(() => { const el = $('#slides'); el.scrollTo({ left: slideStep(el), behavior: 'instant' }); });
-  await p.waitForFunction(() => document.querySelectorAll('.sl-tabs button')[1].classList.contains('on')); ok(true, 'swiping updates the tab highlight');
-  const kept = await p.evaluate(() => { const l = $('#slides').scrollLeft; render(); return [l, $('#slides').scrollLeft]; });
-  ok(kept[0] > 100 && Math.abs(kept[0] - kept[1]) < 3, 'a re-render (e.g. after sync) does not throw you back to the first slide');
-  const my = await p.innerText('.hero.alt'); ok(/My money/.test(my) && /left this month/.test(my) && /Income/.test(my) && /Spent/.test(my) && /Net worth/.test(my), 'My money slide: month balance, income, spent, link to net worth');
-  await p.click('.hero.alt [data-act=open-insights]'); await p.waitForSelector('.top h1:has-text("Net worth")'); ok((await p.evaluate(() => location.hash)) === '#insights' && /Nothing to analyse yet/.test(await p.innerText('#app')), 'slide link opens the Net worth & insights page (friendly empty state before any data)');
-  await p.click('[data-act=back]'); await p.waitForSelector('.slides');
-  await p.click('.top [data-act=open-insights]'); await p.waitForSelector('.top h1:has-text("Net worth")'); ok(true, '📊 button in the header opens it too');
-  await p.click('[data-act=back]'); await p.waitForSelector('.slides');
-  await p.click('.fab'); await p.fill('#ea', '250'); await p.fill('#ed', 'Coffee'); await p.click('[data-x=save]');
-  await p.reload(); await p.waitForSelector('.slides');
-  ok(await p.evaluate(() => /Shared balances/.test($('.slide:first-child').innerText)), 'no shared books yet: slide 1 invites you to create one (does not feel empty)');
-  await p.evaluate(() => { const M = me().id; S.doc.books.sb = { id: 'sb', name: 'Flat', emoji: '🏠', currency: 'INR', memberIds: [M], createdAt: 1, updatedAt: now() }; touched(); });
-  ok(await p.evaluate(() => /Overall balance/.test($('.slide:first-child').innerText)), 'with a shared book, slide 1 is the Overall balance');
-  const d2 = await dev(), q = d2.p;
-  await q.evaluate(() => { localStorage.removeItem('sb.slide'); });
-  await q.click('.fab'); await q.fill('#ea', '40'); await q.click('[data-x=save]'); await q.reload(); await q.waitForSelector('.slides');
-  ok(await q.evaluate(() => $('#slides').scrollLeft > 100), 'a user with only My money entries opens on the My money slide');
+  eq(await p.$$eval('.nav-i span', e => e.map(x => x.textContent)), ['Home', 'Transactions', 'Accounts', 'Insights'], 'four screens in the bottom bar');
+  eq((await p.$$('.fab')).length, 1, 'one Add button');
+  for (const [view, title] of [['transactions', 'Transactions'], ['accounts', 'Accounts'], ['insights', 'Insights'], ['home', 'SplitBook']]) {
+    await p.click(`.nav [data-v=${view}]`); await p.waitForSelector(`.nav [data-v=${view}].on`);
+    eq(await p.evaluate(() => [S.ui.view, document.querySelector('.top h1').textContent, document.querySelectorAll('[aria-current=page]').length]), [view, title, 1], `${title}: its title, and its tab highlighted`);
+    ok(await p.isVisible('.top [data-act=settings]') && !(await p.$('[data-act=back]')), `${title}: Settings at the top, no back button`);
+  }
+  ok(!(await p.$('.sec-row [data-v=transactions]')), 'with nothing recorded there is no “See all”');
+  await p.evaluate(() => { const M = me().id; for (let i = 0; i < 7; i++) put('entries', { id: 'n' + i, bookId: 'my-money', type: 'expense', desc: 'Row ' + i, amount: 100 + i, paidBy: M, split: {}, method: 'equal', date: isoDay(Date.now() - i * 864e5), cat: '🧾', note: '', createdAt: now() + i }); });
+  await p.waitForTimeout(100); await p.evaluate(() => render());
+  eq(await p.locator('main .tx').count(), 5, 'Home shows the five latest');
+  await p.click('.sec-row [data-v=transactions]'); await p.waitForSelector('.nav [data-v=transactions].on');
+  eq(await p.locator('main .tx').count(), 7, '“See all” opens the full list');
+  await p.goBack(); await p.waitForSelector('.nav [data-v=home].on'); ok(true, 'the phone’s back button returns to Home');
+  await p.evaluate(() => { S.doc.books.sb = { id: 'sb', name: 'Flat', emoji: '🏠', currency: 'INR', memberIds: [me().id], createdAt: 1, updatedAt: now() }; touched(); });
+  await p.click('.nav [data-v=accounts]'); await p.waitForSelector('.nav [data-v=accounts].on'); await p.click('.nav .fab');
+  ok(await p.isVisible('.seg2 button:has-text("Income")'), 'Add on the Accounts screen records in My money'); await p.click('[data-x=close]');
+  await p.reload(); await p.waitForSelector('.nav [data-v=accounts].on'); ok(true, 'a reload stays on the same screen');
+  await p.evaluate(() => { location.hash = 'book/my-money'; }); await p.waitForSelector('.nav [data-v=transactions].on');
+  eq(await p.evaluate(() => location.hash), '#transactions', 'an old My money link opens Transactions');
+  await p.click('.nav [data-v=home]'); await p.waitForSelector('.bk'); await p.click('.bk:has-text("Flat")'); await p.waitForSelector('.hero.compact');
+  ok(!(await p.$('.nav')) && await p.isVisible('[data-act=back]'), 'a shared book has a back button and its own Add button');
 
   console.log('Install prompt');
   const fire = pg => pg.evaluate(() => { window.__installCalls = 0; const ev = new Event('beforeinstallprompt', { cancelable: true }); ev.prompt = async () => { window.__installCalls++; }; ev.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(ev); });
   const I = await dev(); await fire(I.p);
   await I.p.waitForSelector('.layer.install', { timeout: 6000 }); ok(true, 'first visit: the install sheet appears by itself');
-  const t = await I.p.innerText('.layer.install'); ok(/Install SplitBook/.test(t) && /offline/i.test(t) && /Not now/.test(t), 'explains the benefits, with Install / Not now');
+  const t = await I.p.innerText('.layer.install'); ok(/Install SplitBook/.test(t) && /Not now/.test(t), 'offers Install / Not now');
   await I.p.click('.layer.install [data-x=later]'); ok(!(await I.p.$('.layer.install')), '"Not now" dismisses it');
   eq(await I.p.evaluate(() => !!S.meta.installAsked), true, 'we remember we asked');
   await I.p.reload(); await fire(I.p); await I.p.waitForTimeout(3300); ok(!(await I.p.$('.layer.install')), 'not shown again on the next visit (asked once)');
-  await I.p.click('.top .iconbtn[data-act=settings]'); ok(/Install SplitBook/.test(await I.p.innerText('.sheet')) && !!(await I.p.$('[data-x=install]')), 'Settings still offers "Install app" while it is not installed');
+  await I.p.click('.top .iconbtn[data-act=settings]'); ok(/Install app/.test(await I.p.innerText('.sheet')) && !!(await I.p.$('[data-x=install]')), 'Settings still offers "Install app" while it is not installed');
   await I.p.click('[data-x=install]'); await I.p.waitForSelector('.layer.install'); await I.p.click('.layer.install [data-x=go]');
   await I.p.waitForFunction(() => window.__installCalls === 1); ok(true, 'Install triggers the browser\'s install prompt');
   await I.p.waitForFunction(() => S.meta.installed === true); await I.p.click('.top .iconbtn[data-act=settings]');

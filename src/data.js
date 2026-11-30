@@ -6,7 +6,7 @@ const emptyDoc = () => ({ v: 1, people: {}, books: {}, accounts: {}, entries: {}
 const S = {
   doc: jget('sb.doc', null) || emptyDoc(),
   meta: Object.assign({ fileId: null, lastSync: 0, dirty: false, user: null, clientId: '', token: null, tokenExp: 0, wasSignedIn: false, lang: null }, jget('sb.meta', {})),
-  ui: { view: 'home', bookId: null, tab: 'entries', limit: 40, slide: jget('sb.slide', null) },
+  ui: { view: 'home', bookId: null, tab: 'entries', limit: 40 },
   sync: { state: 'idle', error: '' }, // idle | busy | err
 };
 LANG = S.meta.lang || detectLang(); try { document.documentElement.lang = LANG; } catch {}
@@ -20,7 +20,7 @@ function paintStorageWarning() {
   let el = $('#storewarn');
   if (storageOk) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement('div'); el.id = 'storewarn'; el.setAttribute('role', 'alert'); document.body.appendChild(el); }
-  el.innerHTML = `<span>⚠️</span><div class="grow"><b>${eT('Couldn’t save on this device')}</b><small>${eT('Storage is full or blocked. Export a backup now, or changes may be lost when you close the app.')}</small></div><button class="btn primary">${eT('Export')}</button>`;
+  el.innerHTML = `<span>${icon('alert')}</span><div class="grow"><b>${eT('Couldn’t save on this device')}</b><small>${eT('Storage is full or blocked. Export a backup now, or changes may be lost when you close the app.')}</small></div><button class="btn primary">${eT('Export')}</button>`;
   el.querySelector('button').onclick = exportBackup;
 }
 function exportBackup() {

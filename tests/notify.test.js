@@ -12,7 +12,7 @@ const notes = p => p.evaluate(() => window.__notes.map(n => n.title));
 
 (async () => {
   const srv = await start(), URL = 'http://localhost:' + srv.address().port + '/index.html', b = await chromium.launch();
-  const mk = async (perm, o = {}) => { const d = await newDevice(b, URL, makeDrive(), { init: stub(perm), ...o }); await d.p.waitForSelector('.slides'); return d; };
+  const mk = async (perm, o = {}) => { const d = await newDevice(b, URL, makeDrive(), { init: stub(perm), ...o }); await d.p.waitForSelector('.nav'); return d; };
 
   console.log('Settings and permission');
   let { p } = await mk('default');
@@ -54,7 +54,7 @@ const notes = p => p.evaluate(() => window.__notes.map(n => n.title));
   ok(!n.some(t => /Gym|Old income/.test(t)), 'far-off bills and income do not');
   ok(n.some(t => /overdue/i.test(t)), 'an overdue loan triggers an alert');
   const c = n.length; await p.evaluate(() => { lastAlertCheck = 0; checkAlerts(true); }); eq((await notes(p)).length, c, 'the same alert is not repeated');
-  await p.reload(); await p.waitForSelector('.slides'); await p.evaluate(() => checkAlerts(true)); eq((await notes(p)).length, 0, 'nor after a reload (remembered)');
+  await p.reload(); await p.waitForSelector('.nav'); await p.evaluate(() => checkAlerts(true)); eq((await notes(p)).length, 0, 'nor after a reload (remembered)');
   await p.evaluate(() => { S.meta.notif.bills = false; S.meta.notified = {}; checkAlerts(true); }); ok(!(await notes(p)).some(t => /Rent/.test(t)), 'switching Bills off silences bill alerts');
   await p.evaluate(() => { window.__notes.length = 0; S.meta.notif.on = false; S.meta.notified = {}; checkAlerts(true); }); eq(await notes(p), [], 'master off silences everything');
 

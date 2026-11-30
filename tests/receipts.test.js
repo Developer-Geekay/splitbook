@@ -58,8 +58,8 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   eq((await idbRecs(p)).length, 1, 'closing the form without saving discards the unsaved receipts (only the saved photo remains)');
 
   console.log('Viewer');
-  await p.evaluate(() => { location.hash = 'book/my-money'; }); await p.waitForSelector('.hero.compact');
-  ok(/📎1/.test(await p.innerText('#app')), 'the entry row shows a 📎1 marker');
+  await p.evaluate(() => { location.hash = 'transactions'; }); await p.waitForSelector('main .tx');
+  ok(await p.evaluate(() => [...document.querySelectorAll('.tx small')].some(e => e.querySelector('.ic') && /· 1$/.test(e.textContent.trim()))), 'the entry row marks its one receipt');
   await p.click('.tx:has-text("Dinner at Taj")'); await p.waitForSelector('.rc-th.img');
   await p.click('.rc-th.img'); await p.waitForSelector('.layer.rv img');
   ok(await p.isVisible('.layer.rv img') && /IMG_2041/.test(await p.innerText('.rv-top')), 'tapping a receipt opens a full-screen viewer');
@@ -87,8 +87,8 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   console.log('Second device downloads on demand');
   const B = await newDevice(b, URL, drive); await signIn(B.p);
   eq((await idbRecs(B.p)).length, 0, 'device B starts with no receipt files');
-  await B.p.evaluate(() => { location.hash = 'book/my-money'; }); await B.p.waitForSelector('.hero.compact');
-  ok(/📎1/.test(await B.p.innerText('#app')), 'B sees the 📎 marker on the entry');
+  await B.p.evaluate(() => { location.hash = 'transactions'; }); await B.p.waitForSelector('main .tx');
+  ok(await B.p.evaluate(() => [...document.querySelectorAll('.tx small')].some(e => e.querySelector('.ic') && /· 1$/.test(e.textContent.trim()))), 'B sees the receipt marker on the entry');
   await B.p.click('.tx:has-text("Dinner at Taj")'); await B.p.waitForSelector('.rc-th.img', { timeout: 8000 });
   ok(true, 'opening the entry on B downloads the thumbnail from Drive');
   const brec = (await idbRecs(B.p)).find(r => r.id === photoRec.id);

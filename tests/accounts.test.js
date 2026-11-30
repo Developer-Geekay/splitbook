@@ -39,7 +39,7 @@ const totals = () => ({ sarIn: 0, ...Object.fromEntries(['SAR', 'INR'].flatMap(c
   eq([before.SARbal, before.INRbal], [1000 + 10000 - 300 + 300 - 300 - 500 - 1000 + 20 - 20, 27500], 'each currency has its own balance');
   eq(await p.evaluate(() => [currencies().sort(), viewCurrency()]), [['INR', 'SAR'], 'INR'], 'both are offered; the default currency leads');
   await p.click('.curswitch [data-v=SAR]');
-  ok(/SAR/.test(await p.innerText('.slide .hero.alt')) && !/₹/.test(await p.innerText('.qgrid')), 'switching shows riyals on Home');
+  ok(/SAR/.test(await p.innerText('main .hero')) && !/₹/.test(await p.innerText('main .hero')), 'switching shows riyals on Home');
   await p.evaluate(() => { location.hash = 'insights'; }); await p.waitForSelector('#nw');
   ok(/SAR/.test(await p.innerText('#nw')) && /₹/.test(await p.innerText('.hero-oth')), 'Insights follows, listing the other currency apart');
   await p.click('.curswitch [data-v=INR]'); ok(/₹/.test(await p.innerText('#nw')), 'and switches back');
@@ -51,7 +51,7 @@ const totals = () => ({ sarIn: 0, ...Object.fromEntries(['SAR', 'INR'].flatMap(c
     ['Cash withdrawal at City ATM', ''], ['Cash Withdrawal USD - Example Bank ATM', ''], ['Emergency Withdrawal - Example Bank ATM', ''],['ATW-416021XXXXXX1234-S1AB-CITY', ''], ['NWD-416021XXXXXX1234-CITY', ''], ['ATM withdrawal', ''],
     ['Corner Shop', 'POS purchase - Apple Pay · Corner Shop CARD:4160 mada ATM'], ['Online store', 'Internet Purchase Intl · ATM card'], ['.ATM FEES 2/2 TXN', ''], ['.DC INTL ATM TXN CHG+GST', ''], ['Cash withdrawal fee', ''], ['Lunch at ATM Diner', '']]);
   eq(cash, [true, true, true, true, true, true, false, false, false, false, false, false], 'only real withdrawals count as cash, not purchases or fees that mention an ATM');
-  await p.evaluate(() => { S.ui.tab = 'accounts'; location.hash = 'book/my-money'; }); await p.waitForSelector('.banner[data-act=review-transfers]');
+  await p.click('.nav [data-v=transactions]'); await p.waitForSelector('.banner[data-act=review-transfers]');
   await p.click('[data-act=review-transfers]'); eq(await p.locator('.move').count(), 2, 'the review sheet lists them');
   await p.click('.move:has-text("ATM") [data-x=yes]'); await p.click('.move:has-text("Card payment") [data-x=yes]'); await p.click('.overlay [data-x=close]');
   const after = await p.evaluate(totals);
@@ -87,10 +87,12 @@ const totals = () => ({ sarIn: 0, ...Object.fromEntries(['SAR', 'INR'].flatMap(c
   console.log('Entries and accounts');
   await p.click('.fab'); await p.click('#accs [data-v=card]'); await p.fill('#ea', '75'); await p.fill('#ed', 'On the card'); await p.click('#savebtn');
   eq(await p.evaluate(() => live('entries').find(e => e.desc === 'On the card').accountId), 'card', 'an expense is recorded on the chosen account');
-  await p.click('[data-act=tab][data-tab=accounts]'); await p.click('[data-act=add-account]'); await p.fill('#an', 'Fixed deposit'); await p.click('[data-x=atype][data-v=deposit]'); await p.fill('#ab', '2,000'); await p.fill('#ar', '5'); await p.click('[data-x=asave]');
+  await p.click('.nav [data-v=accounts]'); await p.click('[data-act=add-account]'); await p.fill('#an', 'Fixed deposit'); await p.click('[data-x=atype][data-v=deposit]'); await p.fill('#ab', '2,000'); await p.fill('#ar', '5'); await p.click('[data-x=asave]');
   ok(/Fixed deposit[\s\S]*5% a year/.test(await p.innerText('main')), 'a deposit account shows its balance and rate');
-  await p.click('.acc:has-text("SNB")'); await p.click('[data-x=adel]'); ok(/has entries/i.test(await p.innerText('#toast')), 'an account with entries cannot be deleted');
-  await p.click('[data-x=ashow]'); eq(await p.evaluate(() => [S.ui.acc, document.querySelectorAll('.tx').length > 0]), ['snb', true], 'its entries can be listed on their own');
+  await p.click('.acc:has-text("SNB")'); await p.waitForSelector('main .tx');
+  eq(await p.evaluate(() => [location.hash, S.ui.acc, document.querySelectorAll('.tx').length > 0]), ['#transactions', 'snb', true], 'tapping an account lists its transactions');
+  await p.click('[data-act=edit-account]'); await p.click('[data-x=adel]'); ok(/has entries/i.test(await p.innerText('#toast')), 'an account with entries cannot be deleted');
+  await p.click('.overlay [data-x=close]'); await p.click('#accfilter [data-v=""]'); eq(await p.evaluate(() => S.ui.acc), null, '“All” clears the account filter');
   await p.evaluate(() => settingsSheet()); eq(await p.locator('[data-x=pcur]').count(), 0, 'with several currencies there is no switch-everything setting');
   await p.click('.overlay [data-x=close]'); eq(await p.evaluate(() => { changeCurrency('my-money', 'USD'); return currencies().sort(); }), ['INR', 'SAR'], 'and nothing can relabel every account');
 
@@ -123,8 +125,8 @@ const totals = () => ({ sarIn: 0, ...Object.fromEntries(['SAR', 'INR'].flatMap(c
       const r = await p.evaluate(layoutDetect); if (r.length) bad.push(`${lang} ${name}: ${r.slice(0, 2).join(', ')}`);
       await p.evaluate(() => closeSheet());
     }
-    for (const tab of ['entries', 'accounts', 'summary']) {
-      await p.evaluate(t => { S.ui.tab = t; location.hash = 'book/my-money'; route(); }, tab); await p.waitForTimeout(60);
+    for (const tab of ['', 'transactions', 'accounts']) {
+      await p.evaluate(t => { location.hash = t; route(); }, tab); await p.waitForTimeout(60);
       if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1 || /NaN|undefined|\[object/.test(document.querySelector('#app').innerText))) bad.push(`${lang} ${tab}`);
     }
   }

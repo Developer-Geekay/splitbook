@@ -120,7 +120,7 @@ const I18N = new Function('window', fs.readFileSync(__dirname + '/../i18n.js', '
   await p.click('.micfab'); await say({ final: 'taxi 180' });
   ok(/Goa trip/.test(await p.innerText('.vprev')) && /Split between You, Ravi, Meera/.test(await p.innerText('.vprev')), 'spoken inside a shared book → that book, everyone');
   await p.click('[data-x=vsave]'); eq(await p.evaluate(() => Object.keys(live('entries').find(e => e.desc === 'Taxi' && e.bookId === 'g').split).length), 3, 'split three ways');
-  await p.evaluate(() => { location.hash = ''; }); await p.waitForSelector('.slides');
+  await p.evaluate(() => { location.hash = ''; }); await p.waitForSelector('.nav');
   await p.click('.micfab'); await say({ final: 'Netflix 649 every month' });
   ok(/Repeats every month/.test(await p.innerText('.vprev')), 'repeat phrase recognised'); await p.click('[data-x=vsave]');
   eq(await p.evaluate(() => live('entries').find(e => e.desc === 'Netflix').repeat), 'monthly', 'saved as a monthly subscription');

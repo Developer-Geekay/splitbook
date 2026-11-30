@@ -19,5 +19,6 @@ const fullDate = d => new Date(d + 'T00:00').toLocaleDateString(LOC(), { day: 'n
 const dayLabel = d => {
   if (d === isoDay(Date.now())) return T('Today');
   if (d === isoDay(Date.now() - 864e5)) return T('Yesterday');
-  return new Date(d + 'T00:00').toLocaleDateString(LOC(), { weekday: 'short', day: 'numeric', month: 'short' });
+  const dt = new Date(d + 'T00:00'), other = dt.getFullYear() !== new Date().getFullYear();   // the year only when it is not this one
+  return dt.toLocaleDateString(LOC(), { weekday: 'short', day: 'numeric', month: 'short', ...(other ? { year: 'numeric' } : {}) });
 };

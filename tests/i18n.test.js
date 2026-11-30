@@ -50,7 +50,7 @@ const collect = () => { const at = [...document.querySelectorAll('[placeholder],
   const D1 = await dev({ locale: 'en-IN', firstRun: true }), p = D1.p;
   ok((await p.$$('.setup .lg')).length === 6, 'the first-run setup page offers all six languages as one-tap tiles');
   await p.click('.setup .lg[data-v=hi]'); await p.waitForFunction(() => LANG === 'hi'); ok(/स्वागत|आपका पैसा/.test(await p.innerText('#app')), 'tapping हिन्दी switches the whole screen at once');
-  await p.click('[data-act=setup-done]'); await p.waitForSelector('.slides'); await p.reload(); await p.waitForSelector('.slides'); eq(await p.evaluate(() => LANG), 'hi', 'the choice survives a reload');
+  await p.click('[data-act=setup-done]'); await p.waitForSelector('.nav'); await p.reload(); await p.waitForSelector('.nav'); eq(await p.evaluate(() => LANG), 'hi', 'the choice survives a reload');
   await p.click('.top .iconbtn[data-act=settings]'); ok(/भाषा/.test(await p.innerText('.sheet')), 'Settings has a Language row');
   await p.click('[data-x=lang]'); const rows = await p.$$eval('.layer .cur-row b', e => e.map(x => x.textContent)); eq(rows, ['English', 'हिन्दी', 'বাংলা', 'मराठी', 'తెలుగు', 'தமிழ்'], 'the picker lists each language in its own script');
   await p.click('.layer .cur-row[data-v=te]'); await p.waitForFunction(() => LANG === 'te'); ok(/[ఀ-౿]/.test(await p.innerText('.sheet')), 'picking తెలుగు updates the open Settings sheet');
@@ -84,10 +84,9 @@ const collect = () => { const at = [...document.querySelectorAll('[placeholder],
     const g = async name => grabs.push({ lang, name, text: await pg.evaluate(collect) });
     const nav = async h => { await pg.evaluate(h => { if (h === 'home') location.hash = ''; else location.hash = h; }, h); await pg.waitForTimeout(80); };
     const closeAll = async () => { for (let i = 0; i < 3; i++) await pg.keyboard.press('Escape'); await pg.evaluate(() => { document.querySelectorAll('.layer').forEach(x => x.remove()); closeSheet(); }); };
-    await nav('home'); await g('home slide 1'); await pg.click('[data-act=slide][data-i="1"]'); await pg.waitForTimeout(300); await g('home slide 2');
+    await nav('home'); await g('home');
     await nav('insights'); await pg.waitForSelector('#nw'); await g('insights');
-    await nav('book/my-money'); await pg.waitForSelector('.hero.compact'); await pg.evaluate(() => { S.ui.tab = 'entries'; render(); }); await g('my money activity'); await pg.click('[data-act=tab][data-tab=summary]'); await g('my money summary');
-    await pg.click('[data-act=tab][data-tab=entries]');
+    await nav('accounts'); await g('accounts'); await nav('transactions'); await g('transactions');
     await pg.click('.fab'); await pg.waitForSelector('.sheet'); await pg.fill('#ea', '250'); await g('add expense (personal)'); await pg.click('[data-x=type][data-v=income]'); await g('add income'); await pg.click('[data-x=rep][data-v=monthly]'); await g('income + repeat');
     await pg.setInputFiles('#rfile', { name: 'r.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') }); await pg.waitForSelector('.rc-th'); await g('with receipt'); await pg.click('.rc-th'); await pg.waitForSelector('.layer.rv'); await g('receipt viewer'); await pg.keyboard.press('Escape'); await closeAll();
     await nav('book/g'); await pg.waitForSelector('.hero.compact'); await pg.evaluate(() => { S.ui.tab = 'entries'; render(); }); await g('book activity');
@@ -133,7 +132,7 @@ const collect = () => { const at = [...document.querySelectorAll('[placeholder],
     await pg.click('.top .iconbtn[data-act=settings]'); await chk('settings'); await pg.click('[data-x=lang]'); await chk('language picker'); await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape');
     await pg.evaluate(() => installSheet(true)); await chk('install'); await pg.keyboard.press('Escape');
     // pages (not sheets): nothing may scroll sideways
-    const wide = []; for (const h of ['', 'book/g', 'book/my-money', 'insights']) { await pg.evaluate(h => { location.hash = h; }, h); await pg.waitForTimeout(80); if (await pg.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) wide.push(h || 'home'); }
+    const wide = []; for (const h of ['', 'book/g', 'transactions', 'accounts', 'insights']) { await pg.evaluate(h => { location.hash = h; }, h); await pg.waitForTimeout(80); if (await pg.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) wide.push(h || 'home'); }
     if (wide.length) bad.pages = wide;
     eq(bad, {}, `${NAMES[l]}: forms, pickers, dialogs and pages are clean`);
   }
