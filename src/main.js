@@ -47,6 +47,8 @@ document.addEventListener('click', e => {
   else if (a === 'add-account') accountSheet();
   else if (a === 'cash-count') cashSheet(d.id);
   else if (a === 'month') { S.ui.month = addMonths(d.m, +d.v); render(); }
+  else if (a === 'add-asset') assetForm();
+  else if (a === 'open-asset') assetSheet(d.id);
   else if (a === 'add-sub') subForm();
   else if (a === 'open-sub') subSheet(d.id);
   else if (a === 'add-owing') owingForm(null, d.v);
@@ -89,7 +91,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'addm') { e.preventDefault(); $('[data-act=add-member]').click(); } });
 window.addEventListener('hashchange', route);
-window.addEventListener('online', () => { render(); sync(false); });
+window.addEventListener('online', () => { render(); sync(false); priceTried = {}; refreshPrices(); });
 window.addEventListener('offline', () => { render(); toast(T('Offline — everything is saved on this device')); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { materializeRecurring(); checkAlerts(); sync(false); } });
 setInterval(() => { if (!document.hidden) { if (renderedDay && renderedDay !== isoDay(Date.now())) render(); materializeRecurring(); checkAlerts(); sync(false); } }, 15000);

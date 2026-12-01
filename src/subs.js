@@ -41,7 +41,7 @@ function subReport(asOf = isoDay(Date.now())) {
 function subMatches(s) {
   const text = (s.match || '').trim().toLowerCase(), name = s.name.trim().toLowerCase();
   return bookEntries(PERSONAL_ID).filter(e => {
-    if (e.type !== 'expense' || e.owe || e.repeat || subOf(e)) return false;
+    if (e.type !== 'expense' || e.owe || e.asset || e.repeat || subOf(e)) return false;
     const words = entryText(e).toLowerCase(), same = entryCur(e) === s.currency, near = !s.amount || !same || Math.abs(e.amount - s.amount) <= s.amount * 0.25;
     if (text) return near && words.includes(text);
     return same && ((s.amount > 0 && e.amount === s.amount) || (near && name.length > 2 && words.includes(name)));
@@ -166,7 +166,7 @@ function subTurn(id, closing) {
 function subPay(id) {
   const s = subById(id); if (!s) return;
   const matches = subMatches(s), today = isoDay(Date.now()), since = plusDays(today, -45), seen = new Set(matches.map(e => e.id));
-  const near = bookEntries(PERSONAL_ID).filter(e => e.type === 'expense' && !e.owe && !e.repeat && !subOf(e) && !seen.has(e.id) && e.date >= since && entryCur(e) === s.currency && s.amount && Math.abs(e.amount - s.amount) <= s.amount * 0.2);
+  const near = bookEntries(PERSONAL_ID).filter(e => e.type === 'expense' && !e.owe && !e.asset && !e.repeat && !subOf(e) && !seen.has(e.id) && e.date >= since && entryCur(e) === s.currency && s.amount && Math.abs(e.amount - s.amount) <= s.amount * 0.2);
   const choices = [...matches, ...near].slice(0, 8);
   const accounts = accountList().slice().sort((a, b) => (b.currency === s.currency) - (a.currency === s.currency));
   /* Suggested: its usual account, else the one that paid it last, else the one last used for an entry in this currency. */

@@ -2,7 +2,7 @@
 'use strict';
 
 /* ───────────────────────── state & persistence ───────────────────────── */
-const emptyDoc = () => ({ v: 1, people: {}, books: {}, accounts: {}, entries: {}, subs: {} });
+const emptyDoc = () => ({ v: 1, people: {}, books: {}, accounts: {}, entries: {}, subs: {}, assets: {} });
 const S = {
   doc: jget('sb.doc', null) || emptyDoc(),
   meta: Object.assign({ fileId: null, lastSync: 0, dirty: false, user: null, clientId: '', token: null, tokenExp: 0, wasSignedIn: false, lang: null }, jget('sb.meta', {})),
@@ -129,15 +129,28 @@ function cleanRecord(coll, id, r) {
     o.history = (Array.isArray(o.history) ? o.history : []).filter(h => isObj(h) && isDay(h.on)).slice(-100).map(h => ({ type: h.type === 'closed' ? 'closed' : 'reopened', on: h.on, note: cleanStr(h.note, 200) }));
     return o;
   }
+  if (coll === 'assets') {
+    const num = v => Math.max(0, cleanNum(v)), whole = v => Math.round(num(v));
+    o.name = cleanStr(o.name, 80, '?'); if (!/^[A-Z]{3}$/.test(o.currency)) o.currency = 'INR';
+    if (!['gold', 'stocks', 'mf', 'bonds', 'pf', 'land', 'house', 'vehicle', 'others'].includes(o.group)) o.group = 'others';
+    o.qty = Math.round(num(o.qty) * 10000) / 10000; o.karat = [24, 22, 18, 14].includes(o.karat) ? o.karat : 24; o.code = /^\d{1,12}$/.test(o.code) ? String(o.code) : '';
+    o.cost = whole(o.cost); o.value = whole(o.value); o.price = num(o.price); o.priceAt = whole(o.priceAt); o.valueAt = whole(o.valueAt); o.live = o.live === true;
+    o.boughtOn = isDay(o.boughtOn) ? o.boughtOn : ''; o.soldOn = isDay(o.soldOn) ? o.soldOn : ''; o.note = cleanStr(o.note, 300);
+    return o;
+  }
   if (!safeId(o.bookId)) return null;
   if (!ENTRY_TYPES.includes(o.type)) o.type = 'expense';
   o.amount = Math.round(cleanNum(o.amount));
   for (const k of ['accountId', 'toAccountId']) if (o[k] !== undefined && !safeId(o[k])) delete o[k];
   if (o.type === 'transfer') o.toAmount = Math.round(cleanNum(o.toAmount, o.amount)); else { delete o.toAccountId; delete o.toAmount; }
   if (o.sub !== undefined && !(safeId(o.sub) && o.type === 'expense')) delete o.sub;      // the subscription an expense paid
+  if (o.asset !== undefined) {                     // the asset an expense paid into, or an income came from
+    const w = o.asset, whole = v => Math.max(0, Math.round(cleanNum(v))), value = isObj(w) ? whole(w.value) : 0, qty = isObj(w) ? Math.max(0, cleanNum(w.qty)) : 0;
+    if (isObj(w) && safeId(w.id) && (o.type === 'expense' || o.type === 'income')) o.asset = { id: w.id, ...(qty ? { qty } : {}), ...(value ? { value } : {}) }; else delete o.asset;
+  }
   if (o.owe !== undefined) {                       // the person or loan an income or expense belongs to
     const w = o.owe, value = isObj(w) ? Math.max(0, Math.round(cleanNum(w.value))) : 0;
-    if (isObj(w) && safeId(w.id) && (o.type === 'expense' || o.type === 'income')) o.owe = { id: w.id, ...(value ? { value } : {}) }; else delete o.owe;
+    if (isObj(w) && safeId(w.id) && (o.type === 'expense' || o.type === 'income')) o.owe = { id: w.id, ...(value ? { value } : {}), ...(w.linked === true ? { linked: true } : {}) }; else delete o.owe;
   }
   if (o.skip !== undefined) o.skip = (Array.isArray(o.skip) ? o.skip : []).filter(safeId);
   o.split = cleanMap(o.split, v => Math.round(cleanNum(v)));

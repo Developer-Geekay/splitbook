@@ -83,6 +83,7 @@ function whyKeepMember(bookId, id) {                // a reason this person cann
 function entrySheet(entryId, preset, bookId) {
   const ex = entryId && S.doc.entries[entryId];
   const linked = owingOf(ex); if (linked) return owingMove(linked.id, null, ex.id);      // money to or from a person has its own form
+  const held = assetOf(ex); if (held) return assetMove(held.id, null, ex.id);             // so does money to or from an asset
   let bid = ex ? ex.bookId : (bookId || S.ui.bookId || (live('books')[0] || {}).id);
   const found = bid && S.doc.books[bid];
   if (!found || found.deleted || (ex && ex.deleted)) return toast(T('Create a book first'));
@@ -117,7 +118,7 @@ function entrySheet(entryId, preset, bookId) {
   const received = () => { const to = toAcc(); return !to ? 0 : to.currency === cur ? amt() : parseMoney(E.toAmount, to.currency); };
   /* Entries that look like the other half of this one: money moving the opposite way, in another account, within a few days. */
   const matches = () => !ex || wasTransfer || ex.bookId !== PERSONAL_ID ? [] : bookEntries(PERSONAL_ID)
-    .filter(o => !o.owe && o.type === (ex.type === 'income' ? 'expense' : 'income') && accountOf(o).id !== accountOf(ex).id && Math.abs(daysBetween(o.date, ex.date)) <= 5)
+    .filter(o => !o.owe && !o.asset && o.type === (ex.type === 'income' ? 'expense' : 'income') && accountOf(o).id !== accountOf(ex).id && Math.abs(daysBetween(o.date, ex.date)) <= 5)
     .sort((x, y) => Math.abs(daysBetween(x.date, ex.date)) - Math.abs(daysBetween(y.date, ex.date)) || Math.abs(x.amount - ex.amount) - Math.abs(y.amount - ex.amount)).slice(0, 6);
   let saved = false;
   E.repeat = ex ? (ex.repeat || '') : ''; E.rate = ex && ex.loan && ex.loan.rate ? String(ex.loan.rate) : ''; E.due = ex && ex.loan ? (ex.loan.due || '') : '';

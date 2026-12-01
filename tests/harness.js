@@ -37,6 +37,15 @@ async function newDevice(browser, appUrl, drive, opts = {}) {
     if (m === 'PATCH' && u.pathname.startsWith('/upload/drive/v3/files/')) { const f = drive.files.get(u.pathname.split('/').pop()); if (f) { drive.uploads++; f.body = req.postDataBuffer(); f.version++; } return r.fulfill({ json: { id: f && f.id, version: f && String(f.version) } }); }
     return r.fulfill({ status: 404, body: '' });
   });
+  /* the price services are faked: `drive.prices` holds what they answer; without it they are unreachable */
+  await ctx.route(/https:\/\/api\.(gold-api\.com|mfapi\.in)\//, r => {
+    const u = new URL(r.request().url()), P = drive.prices; drive.asked = [...(drive.asked || []), u.pathname + u.search];
+    if (!P) return r.abort();
+    const json = body => r.fulfill({ json: body, headers: { 'Access-Control-Allow-Origin': '*' } });
+    if (u.hostname === 'api.gold-api.com') { const cur = u.pathname.split('/')[3] || 'USD'; return P.gold[cur] ? json({ price: P.gold[cur], currency: cur }) : r.fulfill({ status: 404, body: '' }); }
+    if (u.pathname === '/mf/search') return json(P.search || []);
+    const code = u.pathname.split('/')[2]; return P.nav[code] ? json({ data: [{ date: '27-11-2026', nav: String(P.nav[code]) }] }) : r.fulfill({ status: 404, body: '' });
+  });
   const p = await ctx.newPage(); p.errors = []; p.dialogs = [];
   p.on('pageerror', e => p.errors.push(e.message)); p.on('dialog', d => { p.dialogs.push(d.message()); d.dismiss(); });
   if (opts.init) await ctx.addInitScript(opts.init);

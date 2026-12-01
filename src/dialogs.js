@@ -66,6 +66,10 @@ function changeCurrency(bookId, cur) {
     if (currencies().length > 1) return;
     batchPuts(() => {
       if (adoptAccounts(S.doc)) touched();
+      for (const x of assetList()) if (x.currency !== cur) {                    // numbers are kept, only written with the new currency's decimals
+        const k = digits(cur) - digits(x.currency), conv = v => k >= 0 ? v * 10 ** k : Math.round(v / 10 ** -k);
+        put('assets', { ...x, currency: cur, cost: conv(x.cost), value: conv(x.value) });
+      }
       for (const a of everyAccount()) changeAccountCurrency(storeAccount(a).id, cur);
       if (b.currency !== cur) put('books', { ...S.doc.books[bookId], currency: cur });
     });

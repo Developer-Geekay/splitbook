@@ -38,7 +38,7 @@ async function refreshApp() {
   let update = null;
   try {
     materializeRecurring(); checkAlerts();
-    const work = Promise.all([checkForUpdate().then(r => { update = r; }), navigator.onLine ? syncNow() : null]);
+    const work = Promise.all([checkForUpdate().then(r => { update = r; }), navigator.onLine ? syncNow() : null, refreshPrices(true)]);
     await Promise.all([Promise.race([work, pause(PULL_PATIENCE)]), pause(PULL_SHOWN)]);
     render();
     const said = refreshResult(update); if (said) toast(said);

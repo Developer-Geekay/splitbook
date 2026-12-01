@@ -34,7 +34,7 @@ function accountList() {
   return list.sort((a, b) => (b.currency === base) - (a.currency === base) || a.currency.localeCompare(b.currency) || order.indexOf(a.type) - order.indexOf(b.type) || accountName(a).localeCompare(accountName(b)) || a.id.localeCompare(b.id));
 }
 const everyAccount = () => [...accountList(), ...owingList()];                   // accounts, then people and loans
-const currencies = () => [...new Set(everyAccount().map(a => a.currency))];
+const currencies = () => [...new Set([...everyAccount(), ...assetList()].map(a => a.currency))];
 /* The currency the totals are shown in; chosen with the switch on Home, My money and Insights. */
 function viewCurrency() {
   const all = currencies(), want = S.ui.cur || localStorage.getItem('sb.viewcur');
@@ -106,7 +106,8 @@ function changeAccountCurrency(id, cur) {
     const w = a.owing, owing = w && { ...w, amount: conv(w.amount), before: conv(w.before), ...(w.emi ? { emi: { ...w.emi, amount: conv(w.emi.amount) } } : {}) };
     if (w) for (const e of bookEntries(PERSONAL_ID)) if (e.owe && e.owe.id === id) {      // what each entry counts for, in the new currency
       const cur0 = accountOf(e).currency, value = conv(e.owe.value || e.amount);
-      put('entries', { ...S.doc.entries[e.id], owe: { id, ...(cur0 !== cur ? { value } : {}) } });
+      const { value: _, ...link } = e.owe;
+      put('entries', { ...S.doc.entries[e.id], owe: { ...link, ...(cur0 !== cur ? { value } : {}) } });
     }
     put('accounts', { ...a, currency: cur, opening: conv(a.opening || 0), ...(w ? { owing } : {}) });
   });
@@ -141,7 +142,7 @@ function learnedRates() {
 }
 function transferSuggestions() {
   if (memo && memo.moves) return memo.moves;
-  const es = bookEntries(PERSONAL_ID).filter(e => !e.repeat && !e.fromRule && !e.owe).reverse(), rates = learnedRates(), byDay = new Map();
+  const es = bookEntries(PERSONAL_ID).filter(e => !e.repeat && !e.fromRule && !e.owe && !e.asset).reverse(), rates = learnedRates(), byDay = new Map();
   for (const i of es) if (i.type === 'income') { const d = dayNo(i.date); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(i); }
   const used = new Set(), found = [];
   for (const o of es) {

@@ -16,9 +16,11 @@ equally / by exact amount / by % / by shares, see balances and suggested settle-
 * **No zooming** – pinch and double-tap zoom are turned off, so the screen behaves like an app.
 * **Pull to refresh** – in the installed app, pull down from the top of a screen to sync, check for a new version and redraw (the page is not reloaded). A browser tab keeps the browser’s own gesture.
 * **Home** – balance, this month’s income and spending, the next repeating bill, the five latest transactions with **See all**, and shared books.
-* **Money** – net worth per currency (accounts, plus what you are owed, minus what you owe), your accounts, and what you have lent and borrowed.
-* **Lent and borrowed** – **Add** beside either list: friends, family, loan, EMI or others. Money that changes hands is also an entry in My money: lending and repaying are spending, borrowing and getting money back are income. Choose **Don’t add an entry** when it is already recorded, or happened before you started. Record repayments in any account (in another currency you enter both amounts). An EMI takes the monthly amount, number of months and first date; what is outstanding is everything still to be paid, charges included. Due and overdue payments show on Home, in Insights and as reminders. Loans inside shared books work as before.
+* **Money** – net worth per currency (accounts and assets, plus what you are owed, minus what you owe), your accounts, and what you have lent and borrowed.
+* **Lent and borrowed** – **Add** beside either list: friends, family, loan, EMI or others. Money that changes hands is also an entry in My money: lending and repaying are spending, borrowing and getting money back are income. Choose **Don’t add an entry** when it happened before you started. For entries already recorded (from a statement, say), use **Link recorded entries**: nothing is added or counted twice. **Unlink** undoes a wrong pick, and deleting a person removes only the entries the app added, never linked ones. Record repayments in any account (in another currency you enter both amounts). An EMI takes the monthly amount, number of months and first date; what is outstanding is everything still to be paid, charges included. Due and overdue payments show on Home, in Insights and as reminders. Loans inside shared books work as before.
 * **Subscriptions** – a register of regular payments, on **Money**. It never creates entries by itself, so nothing is counted twice: **Record payment** picks the expense already recorded (or adds one), and the text on your statement helps find payments to link. Each has a schedule (any number of weeks, months or years, or no fixed date), a next due date that follows the latest payment, a reminder, **Skip this one**, and **Close** / **Reopen** with a history. Due ones show on Home; notifications arrive once when due soon, on the day, then weekly while unpaid.
+* **Assets** – gold, stocks, mutual funds, bonds, PF, land, house, vehicle and others, on **Money** and in net worth. Paying for one is spending on that day; selling it, or money it pays, is income. Choose **Don’t add an entry** when it is already recorded, or use **Link recorded entries**. Gold (by grams and purity) and Indian mutual funds (by units) can follow a market price when online; shares are priced by hand; everything else has a value you type.
+* **Market prices** – fetched only for assets that ask for them, at most hourly (or on pull to refresh), and kept on the device for offline use. Gold comes from [gold-api.com](https://gold-api.com) (international market price, without local duty, tax or making charges; Gulf currencies pegged to the dollar are converted at the peg), fund prices from [mfapi.in](https://www.mfapi.in). Only the currency, fund number or search text is sent.
 * **Cash in hand** – under each cash account on **Money**: type what you really hold and the difference is recorded as spent (or received).
 * **Transactions** – every entry in the chosen currency, grouped by day; **Filter** picks the currency and account. Tapping an account on **Money** lists its transactions, the pencil beside it edits it, and **Add account** is at the top.
 * **Notifications** – opt in under Settings → Notifications: alerts for recurring bills due today/tomorrow, loans due soon or overdue, and when shared-book expenses or payments paid by someone else sync from another of your devices. They are local browser/PWA notifications (no server), so they appear while the app is open or was used recently; each alert fires once. Real background push/email would need a server.
@@ -72,6 +74,7 @@ Plain scripts that share one global scope, loaded in the order listed in `index.
 | `src/forms.js` | book and entry forms |
 | `src/owing.js` | money lent and borrowed, and instalment loans |
 | `src/subs.js` | subscriptions: schedule, payments and history |
+| `src/assets.js` | assets and their market prices |
 | `src/settings.js` | settings and backup import |
 | `src/voice-ui.js`, `voice.js` | voice entry screen; sentence parser |
 | `src/insights.js` | net worth and money check-up |
@@ -96,6 +99,7 @@ Put statements in a folder per bank:
 | `sample_data/HDFC/` | `<ACCOUNT>_<period>.xls`, optionally `FD.xls` | INR | running balance, and the summary where the sheet has one |
 | `sample_data/D360/` | account statement `.pdf` | SAR | running balance and account summary |
 | `sample_data/SAB/` | credit card statements `.pdf` | SAR | summary box; each month follows the last |
+| `sample_data/CANARA/` | account statements `.csv` | INR | running balance only (no summary) |
 | `sample_data/SNB/` | account statements `.xls` | SAR | running balance only (no summary) |
 
 ```bash
@@ -103,7 +107,7 @@ pip install xlrd==2.0.1 pdfplumber==0.11.7
 npm run test:data
 ```
 
-The converter stops unless every statement reconciles; a bank folder without a reader also stops it. It writes
+Statements may overlap (shared rows are taken once), and entry ids stay the same when a file is added later. The converter stops unless every statement reconciles; a bank folder without a reader also stops it. It writes
 `sample_data/generated/splitbook-all.json` (an account for each bank, card, deposit and cash, with the statement rows as
 their entries) and `expected-all.json`, which `tests/statements.test.js` compares the app against. The test skips when
 there is no data. A card is stored as money owed. Transfers are not guessed by the converter: the app suggests them.
@@ -111,7 +115,7 @@ there is no data. A card is stored as money owed. Transfers are not guessed by t
 To see the data in the app: `npm start`, open it, then **Settings → Backup → Import** and choose that file.
 
 Statements show cash being withdrawn but not what it was spent on. An optional `sample_data/cash-ledger.json` records
-that (withdrawals that went into cash, rent and other spending, cash received, and what is left in hand; the format is
+that (withdrawals that went into cash, receipts that were cash paid in, moves between your own accounts, relabelling, rent and other spending, cash received, and what is left in hand; the format is
 described in the converter). The converter then also writes `splitbook-with-cash.json`, and stops if cash would be
 overspent or does not end at the amount given. Import that file instead.
 

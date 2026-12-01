@@ -27,7 +27,7 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
 
   console.log('The Money screen');
   await p.click('.nav [data-v=accounts]'); await p.waitForSelector('#worth');
-  eq(await p.evaluate(() => [document.querySelector('.top h1').textContent, [...document.querySelectorAll('main .sec-row h2')].map(h => h.textContent.trim())]), ['Money', ['Accounts', 'Lent', 'Borrowed', 'Subscriptions']], 'accounts, lent, borrowed, then subscriptions');
+  eq(await p.evaluate(() => [document.querySelector('.top h1').textContent, [...document.querySelectorAll('main .sec-row h2')].map(h => h.textContent.trim())]), ['Money', ['Accounts', 'Lent', 'Borrowed', 'Assets', 'Subscriptions']], 'accounts, lent, borrowed, assets, then subscriptions');
   const start0 = await p.evaluate(books);
 
   console.log('Lending from an account');
@@ -139,6 +139,40 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
   await p.click('#month [data-act=month][data-v="-1"]'); ok(/Nothing recorded/.test(await p.innerText('#month')), 'an earlier, empty month says so');
   await p.click('#month [data-act=month][data-v="1"]'); ok(/Phone EMI/.test(await p.innerText('#month')), 'and forward returns');
 
+  console.log('Linking entries already recorded');
+  await p.evaluate(() => { const M = me().id, add = (id, accountId, type, desc, amount, days) => put('entries', { id, bookId: 'my-money', accountId, type, desc, amount, paidBy: M, split: type === 'income' ? {} : { [M]: amount }, method: 'equal', date: isoDay(Date.now() - days * 864e5), cat: '🧾', note: '', createdAt: now() });
+    add('s1', 'bank', 'expense', 'NEFT to MANOJ', 3000000, 40); add('s2', 'bank', 'income', 'NEFT from MANOJ', 1000000, 20); add('s3', 'wallet', 'income', 'Cash from Manoj', 500000, 5); add('other', 'bank', 'income', 'Refund', 100000, 1); add('sar', 'riyal', 'income', 'Manoj in riyals', 10000, 2);
+    location.hash = 'accounts'; });
+  const unlinked = await p.evaluate(books);
+  await p.click('[data-act=add-owing][data-v=lent]'); await p.fill('#o-name', 'Manoj'); await p.click('.overlay [data-x=acc][data-v=""]'); ok(/link recorded entries next/i.test(await p.innerText('.overlay')), 'a person can be added with no amount'); await save();
+  await p.waitForSelector('#olink'); ok(true, 'which goes straight to linking');
+  await p.click('#olink [data-x=close]'); await p.click('#oview [data-x=close]'); ok(await p.isVisible('[data-act=open-owing]:has-text("Manoj")') && !(await p.evaluate(item, 'Manoj')).settled, 'and is listed as open, not settled');
+  await p.click('[data-act=open-owing]:has-text("Manoj")'); ok(!(await p.$('#oview [data-x=back]')), 'with nothing to repay yet'); await p.click('#oview [data-x=link]');
+  eq(await p.$$eval('#ofound [data-x=pick]', e => e.slice(0, 4).map(x => x.dataset.v)).then(a => a.sort()), ['s1', 's2', 's3', 'sar'], 'entries carrying the name come first');
+  ok(/Counts as repaid/.test(await p.innerText('#ofound [data-v=s2]')) && /Adds to what you lent/.test(await p.innerText('#ofound [data-v=s1]')), 'each says what it would count as');
+  await p.click('#ofound [data-v=s2]'); ok(/more than what is outstanding/i.test(await toast()), 'a repayment cannot come before there is something to repay');
+  await p.click('#ofound [data-v=s1]'); await p.waitForSelector('#oview');
+  const mj = await p.evaluate(() => owingList().find(a => a.name === 'Manoj').id);
+  await p.click('#oview [data-x=back]'); await p.click('#omove [data-x=link]'); ok(!!(await p.$('#olink')), '“Record repayment” offers the recorded ones too');
+  await p.fill('#oq', 'neft from'); await p.click('#ofound [data-v=s2]'); await p.waitForSelector('#oview');
+  eq(await p.evaluate(item, 'Manoj').then(r => [r.given, r.back, r.left]), [3000000, 1000000, 2000000], 'lent and repaid come from the linked entries');
+  eq(await p.evaluate(books).then(b => [b.in, b.out, b.bank, b.have]), [unlinked.in, unlinked.out, unlinked.bank, unlinked.have], 'and nothing is added or counted twice');
+  await p.click('#oview [data-x=link]'); await p.click('#ofound [data-v=sar]'); await p.fill('#ov', ''); await p.click('#ofound [data-x=value]'); ok(/enter an amount/i.test(await toast()), 'another currency asks what it counts for');
+  await p.fill('#ov', '2250'); await p.press('#ov', 'Enter'); await p.waitForSelector('#oview');
+  eq(await p.evaluate(() => [S.doc.entries.sar.owe, owingReport().find(r => r.name === 'Manoj').outstanding, S.doc.entries.sar.amount]), [{ id: mj, linked: true, value: 225000 }, 1775000, 10000], 'and keeps the entry as it was');
+  await p.click('#toast button'); eq(await p.evaluate(() => S.doc.entries.sar.owe || null), null, 'undo removes the link');
+  await p.click('#oview .mv:has-text("NEFT from MANOJ")'); await p.fill('#m-amount', '9000'); await save(); await p.waitForSelector('#oview'); eq(await p.evaluate(() => [S.doc.entries.s2.owe.linked, S.doc.entries.s2.amount]), [true, 900000], 'editing a linked payment keeps it linked');
+  await p.click('#oview .mv:has-text("NEFT from MANOJ")'); await p.click('#omove [data-x=unlink]'); eq(await p.evaluate(() => [S.doc.entries.s2.owe || null, !S.doc.entries.s2.deleted, owingReport().find(r => r.name === 'Manoj').outstanding]), [null, true, 3000000], 'unlinking keeps the entry');
+  await p.click('#oview [data-x=back]'); await p.fill('#m-amount', '1000'); await save(); await p.waitForSelector('#oview');
+  const made = await p.evaluate(mj => live('entries').find(e => e.owe && e.owe.id === mj && !e.owe.linked).id, mj);
+  await p.click('#oview [data-x=del]'); ok(/removes its 1 entry/.test(await p.innerText('.dlg')) && /Linked entries stay/.test(await p.innerText('.dlg')), 'deleting says which go and which stay'); await p.click('.dlg [data-x=ok]');
+  eq(await p.evaluate(id => [!!S.doc.entries[id].deleted, !S.doc.entries.s1.deleted, S.doc.entries.s1.owe || null, S.doc.entries.s1.amount], made), [true, true, null, 3000000], 'the added one goes; the linked one stays as it was');
+  await p.click('#toast button'); eq(await p.evaluate(() => owingReport().find(r => r.name === 'Manoj').outstanding), 2900000, 'and undo brings all of it back');
+  await p.click('[data-act=open-owing]:has-text("Phone EMI")'); await p.evaluate(() => put('entries', { id: 'debit', bookId: 'my-money', accountId: 'bank', type: 'expense', desc: 'ACH DEBIT', amount: 900000, paidBy: me().id, split: { [me().id]: 900000 }, method: 'equal', date: isoDay(Date.now()), cat: '🧾', note: '', createdAt: now() }));
+  const paid = (await p.evaluate(item, 'Phone EMI')).paid;
+  await p.click('#oview [data-x=link]'); eq(await p.getAttribute('#ofound [data-x=pick]', 'data-v'), 'debit', 'for an instalment loan the matching amount comes first'); await p.click('#ofound [data-v=debit]'); await p.waitForSelector('#oview');
+  eq((await p.evaluate(item, 'Phone EMI')).paid, paid + 1, 'linking it pays the instalment'); await close();
+
   console.log('Reminders');
   eq(await p.evaluate(() => { Object.defineProperty(Notification, 'permission', { get: () => 'granted', configurable: true }); S.meta.notif = { on: true }; return alertCandidates().filter(x => x.key.startsWith('owe:')).map(x => x.title.replace(/\d+/, 'N')); }), ['Payment to Bike EMI overdue by N days'], 'overdue payments raise a notification');
 
@@ -167,11 +201,12 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
 
   console.log('Narrow phones, every language');
   const n = (await dev(makeDrive(), { width: 320 })).p; await addIndicFonts(n); await n.evaluate(seed);
+  await n.evaluate(() => put('entries', { id: 'abroad', bookId: 'my-money', accountId: 'riyal', type: 'expense', desc: 'A transfer with a very long statement description that goes on', amount: 123456789, paidBy: me().id, split: {}, method: 'equal', date: isoDay(Date.now()), cat: '🧾', note: '', createdAt: now() }));
   await n.evaluate(() => { const D = x => isoDay(Date.now() + x * 864e5), add = (id, name, owing, amount) => put('accounts', { id, name, type: 'bank', currency: 'INR', opening: 0, openingDate: D(-30), createdAt: now(), owing: { due: '', amount, before: 0, note: '', ...owing } });
     add('l', 'Priyadarshini Venkataraghavan', { side: 'lent', group: 'friends', due: D(-12) }, 12345678900);
     put('entries', { id: 'back', bookId: 'my-money', accountId: 'bank', type: 'income', desc: 'Returned by Priyadarshini Venkataraghavan', amount: 100000000, paidBy: me().id, split: {}, method: 'equal', date: D(0), cat: '💸', note: '', createdAt: now(), owe: { id: 'l' } });
     add('e', 'Loan for the new apartment', { side: 'borrowed', group: 'emi', emi: { amount: 123456700, months: 240, first: D(2) } }, 29629608000);
-    add('s', 'Settled one', { side: 'lent', group: 'others' }, 0); });
+    add('s', 'Settled one', { side: 'lent', group: 'others', before: 100 }, 100); });
   const bad = [];
   for (const lang of ['en', 'hi', 'bn', 'mr', 'te', 'ta']) {
     await n.evaluate(l => { setLang(l); location.hash = 'accounts'; route(); }, lang); await n.evaluate(() => document.fonts.ready);
@@ -183,6 +218,7 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
       await n.evaluate(id => owingSheet(id), id); await check('view ' + id);
       await n.click('#oview [data-x=back]'); await check('pay ' + id); await n.click('.overlay [data-x=close]');
       await n.click('#oview [data-x=edit]'); await check('edit ' + id); await n.evaluate(() => closeSheet());
+      await n.evaluate(id => owingLink(id), id); await check('link ' + id); if (await n.$('#ofound [data-x=pick]')) { await n.evaluate(() => { const b = [...document.querySelectorAll('#ofound [data-x=pick]')].find(x => /SAR/.test(x.innerText)); b && b.click(); }); await check('link other currency ' + id); } await n.evaluate(() => closeSheet());
     }
     for (const side of ['lent', 'borrowed']) {
       await n.evaluate(s => owingForm(null, s), side); await check('add ' + side);

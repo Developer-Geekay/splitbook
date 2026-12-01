@@ -6,6 +6,9 @@
 Reads
     <in>/HDFC/<ACCOUNT>_*.xls   account statements, INR (the account name is the part before the first "_")
     <in>/HDFC/FD.xls            fixed-deposit summary (optional)
+    <in>/CANARA/*.csv           account statements, INR
+    <in>/statement-numbers.json kept by the converter: the number in each statement's entry ids, so adding an older or
+                                newer statement never renumbers entries already imported (which would duplicate them)
     <in>/D360/*.pdf             account statements, SAR
     <in>/SAB/*.pdf              credit card statements, SAR
     <in>/SNB/*.xls              account statements, SAR
@@ -330,10 +333,65 @@ def snb_statement(path):
                           debits=sum(r['out'] for r in rows), credits=sum(r['into'] for r in rows)))
 
 
+# ───────────────────────── Canara (.csv) ─────────────────────────
+CANARA_HEADER = ['Txn Date', 'Value Date', 'Cheque No.', 'Description', 'Branch Code', 'Debit', 'Credit', 'Balance']
+
+
+def canara_cells(line):
+    """Fields are written as ="text", "text" or text; a quoted one may hold commas."""
+    return [c.removeprefix('=').strip('"').strip() for c in re.findall(r'(?:^|,)(="[^"]*"|"[^"]*"|[^,]*)', line)]
+
+
+def canara_describe(narration):
+    """The payee of a UPI or NEFT line, otherwise the narration itself."""
+    parts = [p.strip() for p in narration.split('/')]
+    if parts[0] == 'UPI' and len(parts) > 3:
+        return label(parts[3])
+    if narration.startswith('NEFT') and len(narration.split('-')) > 3:
+        return label(narration.split('-')[3])
+    if narration.startswith('ATM Cash'):
+        return 'ATM cash withdrawal'
+    if narration.startswith('SBINT'):
+        return 'Interest'
+    if narration.startswith('APY Contri'):
+        return 'Atal Pension Yojana contribution'
+    return label(narration)
+
+
+def canara_statement(path):
+    """A download without a summary: every row must follow from the running balance of the one before."""
+    lines = [line for line in path.read_text(encoding='utf-8-sig').splitlines() if line.strip()]
+    head = next((n for n, line in enumerate(lines) if canara_cells(line)[:8] == CANARA_HEADER), None)     # some exports start with account details
+    if head is None:
+        fail(f'{path.name}: not a Canara account statement (header not found)')
+    rows = []
+    for n, line in enumerate(lines[head + 1:], head + 2):
+        v = canara_cells(line)
+        if len(v) < 8 or not re.match(r'\d\d-\d\d-\d{4} ', v[0]):
+            fail(f'{path.name} line {n}: a line in the table is not a transaction')
+        net = (minor(v[6]) if v[6] else 0) - (minor(v[5]) if v[5] else 0)       # a reversal is a debit below zero
+        rows.append(row(f'line {n}', datetime.strptime(v[0][:10], '%d-%m-%Y').date(), v[3], max(-net, 0), max(net, 0),
+                        canara_describe(v[3]), minor(v[7])))
+    if not rows:
+        fail(f'{path.name}: no transactions')
+    opening = rows[0]['balance'] - rows[0]['into'] + rows[0]['out']
+    return reconcile(dict(file=path.name, rows=rows, opening=opening, closing=rows[-1]['balance'],
+                          debits=sum(r['out'] for r in rows), credits=sum(r['into'] for r in rows), unsummed=True))
+
+
 # ───────────────────────── accounts → backups ─────────────────────────
 def chain(account, statements):
-    """Oldest first, each statement starting where the one before ended."""
+    """Oldest first, each statement starting where the one before ended. Rows two downloads share are taken from the later one."""
     statements.sort(key=lambda s: (max(r['date'] for r in s['rows']), min(r['date'] for r in s['rows'])))
+    same = lambda r: (r['date'], r['narration'], r['out'], r['into'], r['balance'])
+    for before, after in zip(statements, statements[1:]):
+        a, b = before['rows'], after['rows']
+        # only with a running balance can a repeated row be told from a second payment of the same amount
+        shared = next((k for k in range(min(len(a), len(b)) - 1, 0, -1)
+                       if a[-1]['balance'] is not None and [same(r) for r in a[-k:]] == [same(r) for r in b[:k]]), 0)
+        if shared:
+            del a[-shared:]
+            before.update(closing=a[-1]['balance'], debits=sum(r['out'] for r in a), credits=sum(r['into'] for r in a), overlap=shared)
     for before, after in zip(statements, statements[1:]):
         if before['closing'] != after['opening']:
             fail(f"{account}: {after['file']} does not follow on from {before['file']} (a statement is missing or repeated)")
@@ -356,7 +414,15 @@ def load_accounts(source):
         statements = [reader(path) for path in sorted((source / bank.upper()).glob(pattern))]
         if statements:
             accounts.append(dict(bank=bank, name=name, slug=slug, currency='SAR', card=card, statements=chain(name, statements)))
-    known = {'HDFC', 'D360', 'SAB', 'SNB'}
+    canara = []
+    for path in sorted((source / 'CANARA').glob('*.[cC][sS][vV]')):
+        if path.read_text(encoding='utf-8-sig').strip():
+            canara.append(canara_statement(path))
+        else:
+            print(f'  CANARA: {path.name} is empty, nothing read from it')
+    if canara:
+        accounts.append(dict(bank='canara', name='Canara', slug='account', currency='INR', card=False, statements=chain('Canara', canara)))
+    known = {'HDFC', 'D360', 'SAB', 'SNB', 'CANARA'}
     for folder in sorted(p for p in source.iterdir() if p.is_dir() and p.name != 'generated' and p.name not in known):
         files = [p for p in folder.rglob('*') if p.is_file()]
         if files:
@@ -365,7 +431,16 @@ def load_accounts(source):
     return accounts, deposits
 
 
-def build(accounts, deposits):
+def number(account_id, statements, numbers):
+    """The number each statement's entry ids carry: kept once given, the next free one for a new file."""
+    known = numbers.setdefault(account_id, {})
+    for s in statements:
+        if s['file'] not in known:
+            known[s['file']] = max(known.values(), default=-1) + 1
+    return [known[s['file']] for s in statements]
+
+
+def build(accounts, deposits, numbers):
     me = 'all-me'
     rows_in = lambda c: sum(len(s['rows']) for a in accounts if a['currency'] == c for s in a['statements'])
     base = max(sorted({a['currency'] for a in accounts}), key=rows_in)        # the currency used most leads in the app
@@ -386,7 +461,7 @@ def build(accounts, deposits):
         opening = statements[0]['opening']
         first = min(r['date'] for r in statements[0]['rows'])
         account(account_id, name, 'card' if source['card'] else 'bank', source['currency'], opening, first - timedelta(days=1) if opening else None)
-        for n, statement in enumerate(statements):
+        for n, statement in zip(number(account_id, statements, numbers), statements):
             for order, r in enumerate(statement['rows']):
                 income = r['into'] > 0
                 amount = r['into'] or r['out']
@@ -426,7 +501,9 @@ def apply_ledger(backup, ledger):
     """A copy of the backup with the owner's account of their cash applied:
 
     transfers   statement withdrawals that put money into a cash account  {account, date, amount, to, received?}
-    categorise  statement entries to relabel                              {account, date, amount, cat, desc}
+    deposits    statement receipts that were cash handed over (optional)  {account, date, amount, from}
+    categorise  statement entries to relabel                              {account, date, amount, cat, desc, type?, notCash?}
+    own         money moved between your own accounts, seen on both sides (optional)  {from, to, date, amount}
     cash        what statements cannot show, spent from or paid into cash {account, date, type, amount, desc, cat}
     balances    what each cash account must hold at the end, in major units
 
@@ -437,8 +514,8 @@ def apply_ledger(backup, ledger):
     stamp = int(datetime.fromisoformat(ledger['decidedAt'].replace('Z', '+00:00')).timestamp() * 1000)
     me = next(iter(result['people']))
 
-    def the_one(item):
-        found = [e for e in entries.values() if e['type'] == 'expense' and e['accountId'] == item['account']
+    def the_one(item, kind='expense'):
+        found = [e for e in entries.values() if not e.get('deleted') and e['type'] == kind and e['accountId'] == item['account']
                  and e['date'] == item['date'] and e['amount'] == minor(item['amount'])]
         if len(found) != 1:
             fail(f"cash ledger: {len(found)} statement entries match {item['account']} {item['date']} (exactly one expected)")
@@ -455,8 +532,25 @@ def apply_ledger(backup, ledger):
         if 'received' not in item and accounts[to]['currency'] != accounts[e['accountId']]['currency']:
             fail(f"cash ledger: {item['date']} crosses currencies, so it needs the amount received")
         e.update(type='transfer', toAccountId=to, toAmount=minor(item.get('received', item['amount'])), split={}, cat='🔁', updatedAt=stamp)
+    for item in ledger.get('deposits', []):
+        e = the_one(item, 'income')
+        source = account(item['from'])
+        if accounts[source]['currency'] != accounts[e['accountId']]['currency']:
+            fail(f"cash ledger: {item['date']} crosses currencies, which deposits do not handle")
+        e.update(type='transfer', accountId=source, toAccountId=e['accountId'], toAmount=e['amount'], split={}, cat='🔁', updatedAt=stamp)
     for item in ledger['categorise']:
-        the_one(item).update(cat=item['cat'], desc=item['desc'], updatedAt=stamp)
+        e = the_one(item, item.get('type', 'expense'))
+        e.update(cat=item['cat'], desc=item['desc'], updatedAt=stamp)
+        if item.get('notCash'):            # a withdrawal that was simply spent: the app is not to suggest moving it into cash
+            e['skip'] = ['cash']
+    for item in ledger.get('own', []):
+        sent = the_one(dict(item, account=item['from']))
+        got = the_one(dict(item, account=account(item['to'])), 'income')
+        if accounts[item['from']]['currency'] != accounts[item['to']]['currency']:
+            fail(f"cash ledger: {item['date']} crosses currencies, which \"own\" does not handle")
+        sent.update(type='transfer', toAccountId=item['to'], toAmount=got['amount'], split={}, cat='🔁', updatedAt=stamp)
+        # the other side is the same money: marked deleted, so importing again also removes it from the app
+        entries[got['id']] = dict(id=got['id'], bookId='my-money', deleted=True, updatedAt=stamp)
     for n, item in enumerate(ledger['cash']):
         income, amount = item['type'] == 'income', minor(item['amount'])
         when = date.fromisoformat(item['date'])
@@ -470,6 +564,8 @@ def apply_ledger(backup, ledger):
     for account_id, held in ledger['balances'].items():
         moves = {}
         for e in entries.values():
+            if e.get('deleted'):
+                continue
             change = 0
             if e['accountId'] == account(account_id):
                 change = e['amount'] if e['type'] == 'income' else -e['amount']
@@ -491,13 +587,16 @@ def main(source, target):
     accounts, deposits = load_accounts(source)
     if not accounts:
         fail(f'no statements found under {source}')
-    backup, expected = build(accounts, deposits)            # everything is read and checked before a file is written
+    numbers_file = source / 'statement-numbers.json'
+    numbers = json.loads(numbers_file.read_text(encoding='utf-8')) if numbers_file.exists() else {}
+    backup, expected = build(accounts, deposits, numbers)   # everything is read and checked before a file is written
     ledger_file = source / 'cash-ledger.json'
     with_cash = apply_ledger(backup, json.loads(ledger_file.read_text(encoding='utf-8'))) if ledger_file.exists() else None
     out.mkdir(parents=True, exist_ok=True)
+    numbers_file.write_text(json.dumps(numbers, indent=1), encoding='utf-8')
     if with_cash:
         (out / 'splitbook-with-cash.json').write_text(json.dumps(with_cash, ensure_ascii=False, indent=1), encoding='utf-8')
-        print(f"Cash ledger applied: {out / 'splitbook-with-cash.json'} ({len(with_cash['entries'])} entries) – import this one")
+        print(f"Cash ledger applied: {out / 'splitbook-with-cash.json'} ({sum(1 for e in with_cash['entries'].values() if not e.get('deleted'))} entries) – import this one")
     (out / 'splitbook-all.json').write_text(json.dumps(backup, ensure_ascii=False, indent=1), encoding='utf-8')
     (out / 'expected-all.json').write_text(json.dumps(expected, indent=1), encoding='utf-8')
     print(f"Reconciled and written: {out / 'splitbook-all.json'}")
@@ -507,6 +606,9 @@ def main(source, target):
     netted = [s['file'] for a in accounts for s in a['statements'] if s.get('netted')]
     if netted:
         print(f'Note: {len(netted)} card statement(s) leave matching money out and in off the summary box; the rows still give its closing balance.')
+    shared = [s for a in accounts for s in a['statements'] if s.get('overlap')]
+    for s in shared:
+        print(f"Note: the last {s['overlap']} row(s) of {s['file']} are repeated in the next statement and are taken once.")
     unsummed = [s['file'] for a in accounts for s in a['statements'] if s.get('unsummed')]
     if unsummed:
         print(f"Note: no summary in {', '.join(unsummed)}; checked by running balance only.")

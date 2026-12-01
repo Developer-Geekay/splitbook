@@ -7,7 +7,7 @@ const statusPill = () => `<button class="pill" id="status" data-act="sync-now" a
 /* ───────────────────────── first-run setup (language · name · currency) ───────────────────────── */
 function needsSetup() {
   if (S.meta.setup) return false;
-  const used = live('entries').length || live('subs').length || live('books').some(b => !b.personal) || (me() && me().name !== 'Me') || S.meta.wasSignedIn;
+  const used = live('entries').length || live('subs').length || live('assets').length || live('books').some(b => !b.personal) || (me() && me().name !== 'Me') || S.meta.wasSignedIn;
   if (used) { S.meta.setup = true; persist(); return false; }            // existing users never see it
   return true;
 }
@@ -47,6 +47,7 @@ function render() {
     try { app.innerHTML = S.ui.view === 'book' ? bookView() : ({ transactions: transactionsView, accounts: accountsView, insights: insightsView, books: booksView, subscriptions: subscriptionsView }[S.ui.view] || homeView)(); }
     catch (e) { console.error('render', e); app.innerHTML = `<div class="empty"><div class="ico">${icon('alert')}</div><b>${eT("Something went wrong")}</b><p>${eT("Your data is safe on this device")}.</p><button class="btn sm" onclick="location.hash='';location.reload()">${eT("Reload")}</button></div>`; }
     paintStatus(); fitAmounts(); moveDock();
+    if (S.ui.view === 'accounts' || S.ui.view === 'insights') setTimeout(() => refreshPrices(), 0);      // does nothing while prices are fresh
   });
   const inp = typing && $('#addm');
   if (inp) { inp.value = typing.value; if (typing.focus) { inp.focus(); inp.setSelectionRange(typing.from, typing.to); } }
@@ -166,9 +167,9 @@ function personalRow(e, cur) {
     return `<button class="tx" data-act="edit-entry" data-id="${esc(e.id)}"><span class="tx-ico pay">${icon('transfer')}</span><span class="tx-mid"><b>${esc(e.desc || T('Transfer'))}</b><small>${esc(transferRoute(e))}${rcMark(e)}</small></span>
       <span class="tx-end"><b class="muted">${a.main}</b>${a.other ? `<small class="muted">${a.other}</small>` : ''}</span></button>`;
   }
-  const inc = e.type === 'income', who = owingOf(e), sub = subOf(e);
+  const inc = e.type === 'income', who = owingOf(e), sub = subOf(e), held = assetOf(e);
   return `<button class="tx" data-act="edit-entry" data-id="${esc(e.id)}"><span class="tx-ico ${inc ? 'pay' : ''}">${glyph(e.cat || (inc ? '💼' : '🧾'))}</span>
-    <span class="tx-mid"><b>${esc(e.desc || (inc ? T('Income') : T('Expense')))}</b><small>${esc(who ? owingLabel(who) : sub ? T('Subscriptions') : catName(e.cat) || (inc ? T('Income') : T('Expense')))}${accountList().length > 1 ? ' · ' + esc(accountName(accountOf(e))) : ''}${e.fromRule || e.repeat ? ' · ' + icon('repeat') : ''}${rcMark(e)}</small></span>
+    <span class="tx-mid"><b>${esc(e.desc || (inc ? T('Income') : T('Expense')))}</b><small>${esc(who ? owingLabel(who) : held ? T('Assets') + ' · ' + ASSET_LABEL(held.group) : sub ? T('Subscriptions') : catName(e.cat) || (inc ? T('Income') : T('Expense')))}${accountList().length > 1 ? ' · ' + esc(accountName(accountOf(e))) : ''}${e.fromRule || e.repeat ? ' · ' + icon('repeat') : ''}${rcMark(e)}</small></span>
     <span class="tx-end"><b class="${inc ? 'pos' : 'neg'}">${inc ? '+' : '−'}${fmt(e.amount, cur)}</b></span></button>`;
 }
 function sharedRow(e, withBook) {
@@ -262,7 +263,7 @@ function filterSheet() {
 }
 
 function accountsView() {
-  return `${topBar(eT('Money'), false, toolBtn('add-account', 'plus', T('Add account')))}<main>${netWorthCard()}<div class="sec-row"><h2>${eT('Accounts')}</h2></div>${accountsTab()}${owingSection('lent')}${owingSection('borrowed')}${subSection()}</main>${navBar('accounts')}`;
+  return `${topBar(eT('Money'), false, toolBtn('add-account', 'plus', T('Add account')))}<main>${netWorthCard()}<div class="sec-row"><h2>${eT('Accounts')}</h2></div>${accountsTab()}${owingSection('lent')}${owingSection('borrowed')}${assetSection()}${subSection()}</main>${navBar('accounts')}`;
 }
 
 function bookView() {

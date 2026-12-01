@@ -429,3 +429,10 @@ html.standalone,html.standalone body{overscroll-behavior-y:contain}
 .mrow.sub>span:last-child{max-width:45%;white-space:normal;overflow-wrap:anywhere}
 #sview .btns{margin-top:10px}#sview .cta{margin-top:6px}#sview .note.neg{color:var(--neg)}#sview .lbl .link{margin-left:8px}
 #sview .acc-row .acc-edit{flex:none}#spay .cta,#sturn .cta,#sform .cta{margin-top:10px}#units{margin-bottom:12px}
+/* assets */
+.mrow.asset>span:last-child{max-width:55%;overflow-wrap:anywhere;text-align:right}.mrow.asset>span:last-child small{white-space:nowrap}
+#g-groups,#g-karats{margin-bottom:12px}#gview .loan{margin-bottom:12px}#gview .loan-n{margin-top:0;padding-top:0;border-top:0}#gview .cta{margin-top:6px}#gview .btns{margin-top:10px}
+.togrow.check{display:flex;align-items:center;gap:10px;margin:2px 2px 12px;cursor:pointer}.togrow.check input{width:20px;height:20px;flex:none;accent-color:var(--brand)}
+#gform .cta,#gmove .cta,#gprice .cta,#glink .cta{margin-top:10px}#gform .addrow{margin-bottom:10px}#glink #gq{margin-bottom:10px}
+#oview .btns+.btns{margin-top:10px}.link.already{display:block;margin:-2px 0 10px;min-height:36px;text-align:left}
+#olink #oq{margin-bottom:10px}#olink .cta{margin-top:10px}.worthrow{padding:8px 0;border-bottom:1px solid var(--line)}
