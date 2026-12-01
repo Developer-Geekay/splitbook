@@ -27,7 +27,7 @@ equally / by exact amount / by % / by shares, see balances and suggested settle-
 * **Assets** – gold, stocks, mutual funds, bonds, PF, land, house, vehicle and others, on **Money** and in net worth. Paying for one is spending on that day; selling it, or money it pays, is income. Choose **Don’t add an entry** when it is already recorded, or use **Link recorded entries**. Gold (by grams and purity) and Indian mutual funds (by units) can follow a market price when online; shares are priced by hand; everything else has a value you type.
 * **Market prices** – fetched only for assets that ask for them, at most hourly (or on pull to refresh), and kept on the device for offline use. Gold comes from [gold-api.com](https://gold-api.com) (international market price, without local duty, tax or making charges; Gulf currencies pegged to the dollar are converted at the peg), fund prices from [mfapi.in](https://www.mfapi.in). Only the currency, fund number or search text is sent.
 * **Cash in hand** – under each cash account on **Money**: type what you really hold and the difference is recorded as spent (or received).
-* **Transactions** – every entry in the chosen currency, grouped by day; **Filter** picks the currency and account. Tapping an account on **Money** lists its transactions, the pencil beside it edits it, and **Add account** is at the top.
+* **Transactions** – every entry in the chosen currency, grouped by day; **Filter** picks the currency, account and dates (this month, last month, this year, or your own from and to). Tapping an account on **Money** lists its transactions, the pencil beside it edits it, and **Add account** is at the top.
 * **Notifications** – opt in under Settings → Notifications: alerts for recurring bills due today/tomorrow, loans due soon or overdue, and when shared-book expenses or payments paid by someone else sync from another of your devices. They are local browser/PWA notifications (no server), so they appear while the app is open or was used recently; each alert fires once. Real background push/email would need a server.
 * **Updates** – when a new version is deployed, installed apps show an "A new version is ready" popup (Update / Later). Settings → App updates has **Check for updates** and **Reset app cache** (clears saved app files and reloads; your data is kept).
 * **Voice entry** (currently hidden from the main screen; the code is in place for a later release) – tap 🎤 beside **Add** and say “Lunch 250 yesterday”, “Got salary 50000”, “Dinner 1200 with Ravi”, “Ravi paid 800 for cab”, “lent 500 to Ravi” or “Netflix 649 every month” — in any of the six languages (English, Hindi/Hinglish, Bengali, Marathi, Telugu, Tamil; number words like *ढाई सौ*, *two thousand five hundred*, *2.5 lakh* work). You get a preview to **Save** in one tap or **Edit**. Uses the browser's speech recognition (Chrome, Edge, Safari; needs internet); every browser can type the same sentence instead. Voice listens in your app language (browsers cannot truly auto-detect the spoken language); the Settings toggle "Auto-detect spoken language" is a disabled placeholder for a future release.
@@ -126,6 +126,12 @@ overspent or does not end at the amount given. Import that file instead.
 
 `sample_data/` is personal financial data and is git-ignored. Import the backup only into a throw-away browser
 profile that is **not signed in**: importing merges it with whatever the app already holds.
+
+## About and privacy pages
+
+`about.html` and `privacy.html` are published beside the app and linked from Settings. Google asks for them (home page and
+privacy policy) before the sign-in can be switched from testing to production. Keep the policy in step with what the app
+stores or contacts.
 
 ## Google setup (one time, ~3 minutes)
 

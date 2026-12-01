@@ -33,7 +33,8 @@ function settingsSheet() {
     <div class="btns two"><button class="btn" data-x="upd-check">${eT('Check for updates')}</button><button class="btn" data-x="upd-reset">${eT('Reset app cache')}</button></div>
     <div class="lbl">${eT("Backup")}</div><div class="btns two"><button class="btn" data-x="export">${eT("Export")}</button><button class="btn" data-x="import">${eT("Import")}</button></div>
     ${hasSample() ? `<div class="btns two"><button class="btn" data-x="sample-clear">${eT("Remove sample data")}</button></div>` : ''}
-    <div class="btns two"><button class="btn danger" data-x="erase">${icon('trash')} ${eT('Erase all data')}</button></div>`);
+    <div class="btns two"><button class="btn danger" data-x="erase">${icon('trash')} ${eT('Erase all data')}</button></div>
+    <p class="note legal"><a class="link" href="about.html" target="_blank" rel="noopener">${eT('About SplitBook')}</a> · <a class="link" href="privacy.html" target="_blank" rel="noopener">${eT('Privacy policy')}</a></p>`);
   o.addEventListener('click', async e => {
     const x = e.target.closest('[data-x]')?.dataset.x; if (!x) return;
     if (x === 'close') closeSheet();

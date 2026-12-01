@@ -166,6 +166,16 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await signIn(x); await x.waitForFunction(() => live('entries').length === 1); ok(true, 'signing in again brings it back');
   const E2 = (await dev()).p; await E2.click('.top [data-act=settings]'); await E2.click('[data-x=erase]'); eq(await E2.locator('#escope').count(), 0, 'not signed in: just this device');
 
+  console.log('About and privacy pages');
+  const P = (await dev({ width: 320 })).p; await P.click('.top [data-act=settings]');
+  eq(await P.$$eval('.legal a', e => e.map(a => [a.getAttribute('href'), a.target])), [['about.html', '_blank'], ['privacy.html', '_blank']], 'Settings links to both, without leaving the app');
+  for (const scheme of ['light', 'dark']) for (const page of ['about.html', 'privacy.html']) {
+    await P.emulateMedia({ colorScheme: scheme }); const res = await P.goto(URL.replace('index.html', page));
+    ok(res.ok() && await P.evaluate(() => !!document.querySelector('h1') && document.documentElement.scrollWidth <= innerWidth + 1 && getComputedStyle(document.querySelector('main a')).color !== 'rgb(0, 0, 238)'), `${page} (${scheme}) loads styled and fits a narrow phone`);
+  }
+  eq(await P.$$eval('a[href]', e => e.every(a => !a.getAttribute('href').startsWith('http://'))), true, 'only secure links');
+  await P.goto(URL.replace('index.html', 'about.html')); eq(await P.$$eval('a[href="privacy.html"]', e => e.length > 0), true, 'the home page links to the privacy policy');
+
   console.log('Install prompt');
   const fire = pg => pg.evaluate(() => { window.__installCalls = 0; const ev = new Event('beforeinstallprompt', { cancelable: true }); ev.prompt = async () => { window.__installCalls++; }; ev.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(ev); });
   const I = await dev(); await fire(I.p);

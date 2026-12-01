@@ -228,36 +228,63 @@ function homeView() {
 }
 
 /* ───────────────────────── transactions: every entry, or those of one account ───────────────────────── */
+/* The days a date filter covers, or null for all of them. `range` is { kind, from, to }. */
+function rangeDays(range, today = isoDay(Date.now())) {
+  if (!range) return null;
+  const month = today.slice(0, 7), year = today.slice(0, 4);
+  if (range.kind === 'month') return [month + '-01', month + '-31'];
+  if (range.kind === 'last') { const m = addMonths(month, -1); return [m + '-01', m + '-31']; }
+  if (range.kind === 'year') return [year + '-01-01', year + '-12-31'];
+  return range.from || range.to ? [range.from || '0000-00-00', range.to || '9999-99-99'] : null;
+}
+function rangeLabel(range) {
+  const days = rangeDays(range); if (!days) return '';
+  if (range.kind === 'month' || range.kind === 'last') return new Date(days[0] + 'T00:00').toLocaleDateString(LOC(), { month: 'long', year: 'numeric' });
+  if (range.kind === 'year') return days[0].slice(0, 4);
+  return range.from && range.to ? (range.from === range.to ? fullDate(range.from) : fullDate(range.from) + ' – ' + fullDate(range.to)) : range.from ? T('From {date}', { date: fullDate(range.from) }) : T('Until {date}', { date: fullDate(range.to) });
+}
 function transactionsView() {
   const only = accountById(S.ui.acc), cur = only ? only.currency : viewCurrency(), offered = currencies();
-  const list = live('entries').filter(e => e.bookId === PERSONAL_ID ? (only ? touchesAcc(e, only.id) : touchesCur(e, cur))
+  const days = rangeDays(S.ui.range);
+  const list = live('entries').filter(e => !days || (e.date >= days[0] && e.date <= days[1])).filter(e => e.bookId === PERSONAL_ID ? (only ? touchesAcc(e, only.id) : touchesCur(e, cur))
     : !only && (entryCur(e) === cur || !offered.includes(entryCur(e)))).sort(newestFirst);    // a book in a currency without its own tab shows in every one
   /* What is being shown, with one button to change it. */
-  const choice = currencies().length > 1 || accountList().length > 1;
+  const choice = currencies().length > 1 || accountList().length > 1 || live('entries').length > 0 || !!days;
   const showing = (currencies().length > 1 ? `<span class="tag">${esc(cur)}</span>` : '') + (only
     ? `<button class="tag on" data-act="filter-acc" data-v="" aria-label="${eT('Clear')}: ${esc(accountName(only))}">${typeIcon(only.type)}<span>${esc(accountName(only))}</span>${icon('close')}</button>`
-    : `<span class="tag">${eT('All accounts')}</span>`);
+    : accountList().length > 1 ? `<span class="tag">${eT('All accounts')}</span>` : '')
+    + (days ? `<button class="tag on" data-act="clear-range" aria-label="${eT('Clear')}: ${esc(rangeLabel(S.ui.range))}"><span>${esc(rangeLabel(S.ui.range))}</span>${icon('close')}</button>` : '');
   const bar = choice ? `<div class="toolbar"><div class="tags">${showing}</div>${toolBtn('filter', 'filter', T('Filter'))}</div>` : '';
-  const extra = only ? '' : transferBanner() + recurringBlock(personalBook());
-  return `${topBar(eT('Transactions'))}<main>${bar}${extra}${list.length ? dayList(list, e => anyRow(e, cur)) : emptyNote(T('No transactions yet'))}</main>${navBar('transactions')}`;
+  const extra = only || days ? '' : transferBanner() + recurringBlock(personalBook());
+  return `${topBar(eT('Transactions'))}<main>${bar}${extra}${list.length ? dayList(list, e => anyRow(e, cur)) : emptyNote(days ? T('No transactions in these dates') : T('No transactions yet'))}</main>${navBar('transactions')}`;
 }
 
-/* Which currency and account the Transactions screen shows. Picking an account applies it at once. */
+/* Which currency, account and dates the Transactions screen shows. A choice applies at once; own dates with Apply. */
 function filterSheet() {
   const o = openSheet('<div id="flt"></div>'), root = $('#flt', o);
+  let own = !!S.ui.range && S.ui.range.kind === 'custom';
   const draw = () => {
     const only = accountById(S.ui.acc), cur = only ? only.currency : viewCurrency(), curs = currencies();
     const chip = (id, label, ico) => `<button class="pc ${(only ? only.id : '') === id ? 'on' : ''}" data-x="facc" data-v="${esc(id)}" aria-pressed="${(only ? only.id : '') === id}">${ico}<span class="pn">${esc(label)}</span></button>`;
     root.innerHTML = `<div class="sh-head"><h2>${eT('Filter')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
       ${curs.length > 1 ? `<div class="lbl">${eT('Currency')}</div><div class="pcs">${curs.map(c => `<button class="pc ${c === cur ? 'on' : ''}" data-x="fcur" data-v="${c}" aria-pressed="${c === cur}">${c}</button>`).join('')}</div>` : ''}
-      <div class="lbl">${eT('Accounts')}</div><div class="pcs">${chip('', T('All'), '')}${accountList().filter(a => a.currency === cur).map(a => chip(a.id, accountName(a), typeIcon(a.type))).join('')}</div>`;
+      <div class="lbl">${eT('Accounts')}</div><div class="pcs">${chip('', T('All'), '')}${accountList().filter(a => a.currency === cur).map(a => chip(a.id, accountName(a), typeIcon(a.type))).join('')}</div>
+      <div class="lbl">${eT('Dates')}</div><div class="pcs" id="franges">${[['', T('All time')], ['month', T('This month')], ['last', T('Last month')], ['year', T('This year')], ['custom', T('Choose dates')]].map(([k, l]) => { const on = own ? k === 'custom' : k === ((S.ui.range || {}).kind || ''); return `<button class="pc ${on ? 'on' : ''}" data-x="frange" data-v="${k}" aria-pressed="${on}">${esc(l)}</button>`; }).join('')}</div>
+      ${own ? `<div class="row2"><label class="field"><span>${eT('From')}</span><input id="ff" type="date" value="${esc((S.ui.range && S.ui.range.from) || '')}"></label><label class="field"><span>${eT('To')}</span><input id="ft" type="date" value="${esc((S.ui.range && S.ui.range.to) || '')}"></label></div><button class="cta" data-x="fapply">${eT('Apply')}</button>` : ''}`;
   };
+  const show = range => { S.ui.range = range; S.ui.limit = 40; closeSheet(); render(); window.scrollTo(0, 0); };
   draw();
   root.addEventListener('click', e => {
     const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x, v = t.dataset.v;
     if (x === 'close') closeSheet();
     else if (x === 'fcur') { setViewCurrency(v); draw(); }
     else if (x === 'facc') { S.ui.acc = v || null; S.ui.limit = 40; closeSheet(); render(); }
+    else if (x === 'frange') { if (v === 'custom') { own = true; draw(); } else show(v ? { kind: v } : null); }
+    else if (x === 'fapply') {
+      let from = $('#ff', root).value, to = $('#ft', root).value;
+      if (from && to && from > to) [from, to] = [to, from];                    // either way round means the days between
+      show(from || to ? { kind: 'custom', from, to } : null);
+    }
   });
 }
 

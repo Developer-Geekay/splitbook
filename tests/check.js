@@ -11,4 +11,5 @@ assert.deepStrictEqual(scripts.filter(f => !shell.includes(f)), [], 'every scrip
 assert.deepStrictEqual(shell.filter(f => f !== './' && !fs.existsSync(path.join(root, f))), [], 'every cached file exists');
 const deploy = read('.github/workflows/ci.yml').match(/cp -r ([\s\S]*?)_site\//)[1].split(/[\s\\]+/).filter(Boolean);
 assert.deepStrictEqual(shell.filter(f => f !== './' && f !== 'config.js' && !deploy.includes(f.split('/')[0])), [], 'every cached file is deployed');
+for (const page of ['about.html', 'privacy.html', 'pages.css']) assert(deploy.includes(page) && fs.existsSync(path.join(root, page)), page + ' exists and is deployed');
 console.log(`check passed: ${scripts.length} scripts, ${shell.length} cached files`);
