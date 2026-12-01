@@ -117,6 +117,16 @@ const totals = () => ({ sarIn: 0, ...Object.fromEntries(['SAR', 'INR'].flatMap(c
   await K.click('[data-act=cash-count][data-id=hand]'); await K.fill('#cv', '0'); await K.click('[data-x=csave]'); eq((await held())[0], 0, 'nothing left is allowed');
   eq(await K.locator('[data-act=cash-count][data-id=card]').count(), 0, 'only cash accounts offer it');
 
+  console.log('The Saudi riyal sign');
+  const R = (await dev(makeDrive(), { riyal: true })).p; await R.evaluate(seed);
+  eq(await R.evaluate(() => [fmt(123456, 'SAR'), fmt(-50, 'SAR'), curTitle('SAR'), fmt(123456, 'INR'), fmt(100, 'CHF'), parseMoney(fmt(123456, 'SAR'), 'SAR')]),
+    ['\u20c1\u00a01,234.56', '-\u20c1\u00a00.50', '\u20c1 SAR', '₹1,234.56', 'CHF\u00a01.00', 123456], 'riyals carry the new sign, apart from the number, and read back; other currencies are as before');
+  await R.click('.curswitch [data-v=SAR]'); ok(/\u20c1/.test(await R.innerText('main .hero')), 'and it shows on screen');
+  const N = (await dev(makeDrive(), { riyal: false })).p;
+  eq(await N.evaluate(() => [fmt(123456, 'SAR'), curTitle('SAR')]), ['SAR\u00a01,234.56', 'SAR'], 'a device that cannot draw it shows the code instead of an empty box');
+  const D = (await dev(makeDrive(), { riyal: 'device' })).p;
+  eq(await D.evaluate(() => [typeof riyalDrawn(), ['SAR', '\u20c1'].includes(symbol('SAR'))]), ['boolean', true], 'the device is asked which it can do');
+
   console.log('Import and sync keep every currency');
   const exported = await p.evaluate(() => JSON.parse(JSON.stringify(S.doc)));
   const C = (await dev(makeDrive(), { locale: 'en-IN' })).p; await C.evaluate(d => importBackup(d), exported);

@@ -41,11 +41,25 @@ const factor = cur => 10 ** digits(cur);
    a new or missing sign), so those show their code. */
 const SYMBOLS = { INR: '₹', USD: '$', EUR: '€', GBP: '£', JPY: '¥' };
 const LAKH = ['INR', 'PKR', 'BDT', 'NPR'];
-const symbol = cur => SYMBOLS[cur] || cur;
-const curTitle = cur => SYMBOLS[cur] ? SYMBOLS[cur] + ' ' + cur : cur;
+/* The Saudi riyal has its own sign since 2025 (U+20C1). Fonts are still catching up, so it is used where the device can
+   draw it, and the code is shown where it would be an empty box. */
+const RIYAL = '\u20c1';
+let riyalSeen = null;
+function riyalDrawn() {
+  if (window.SB_RIYAL !== undefined) return !!window.SB_RIYAL;          // set by tests
+  if (riyalSeen !== null) return riyalSeen;
+  try {
+    const picture = ch => { const c = document.createElement('canvas'); c.width = c.height = 48; const x = c.getContext('2d'); x.font = '32px ' + getComputedStyle(document.body).fontFamily; x.textBaseline = 'top'; x.fillText(ch, 4, 4); return c.toDataURL(); };
+    const sign = picture(RIYAL);
+    riyalSeen = sign !== picture('\u20cf') && sign !== picture(' ');       // U+20CF is unassigned: that is what "missing" looks like
+  } catch { riyalSeen = false; }
+  return riyalSeen;
+}
+const symbol = cur => cur === 'SAR' ? (riyalDrawn() ? RIYAL : cur) : SYMBOLS[cur] || cur;
+const curTitle = cur => symbol(cur) === cur ? cur : symbol(cur) + ' ' + cur;
 const fmt = (c, cur) => {
   const d = digits(cur), n = new Intl.NumberFormat(LAKH.includes(cur) ? 'en-IN' : 'en-US', { minimumFractionDigits: d, maximumFractionDigits: d }).format(Math.abs(c) / factor(cur));
-  return (c < 0 ? '-' : '') + symbol(cur) + (SYMBOLS[cur] ? '' : '\u00a0') + n;
+  return (c < 0 ? '-' : '') + symbol(cur) + (SYMBOLS[cur] ? '' : '\u00a0') + n;      // the riyal sign and codes stand apart from the number
 };
 /* "1,000", "1,25,000", "1,250.50", "1.250,50" and "12,5" all mean what the typist meant, on any device. With both marks, the last one
    is the decimal mark; a repeated mark is grouping; a single mark before exactly three digits groups thousands — always for ",",

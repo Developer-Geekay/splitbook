@@ -3,6 +3,7 @@
 A Splitwise-style app: create **books** (trip, flat, friends), add people, record expenses split
 equally / by exact amount / by % / by shares, see balances and suggested settle-ups, and record payments.
 
+* **Currency signs** – ₹ $ € £ ¥, and the Saudi riyal sign (U+20C1) where the device’s fonts have it (otherwise “SAR”); other currencies show their code.
 * **Local-first & offline** – everything is saved on the device immediately (localStorage); the app shell is cached by a service worker.
 * **Google sign-in + Drive storage** – data is one JSON file in your Drive's hidden *appDataFolder*
   (scope `drive.appdata`, so the app can't see any of your other files).
