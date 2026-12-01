@@ -131,7 +131,8 @@ profile that is **not signed in**: importing merges it with whatever the app alr
 
 `about.html` and `privacy.html` are published beside the app and linked from Settings. Google asks for them (home page and
 privacy policy) before the sign-in can be switched from testing to production. Keep the policy in step with what the app
-stores or contacts.
+stores or contacts. The `google-site-verification` tag in `index.html` and `about.html` proves ownership of the address to
+Google Search Console; keep it.
 
 ## Google setup (one time, ~3 minutes)
 

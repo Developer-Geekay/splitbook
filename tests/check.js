@@ -12,4 +12,5 @@ assert.deepStrictEqual(shell.filter(f => f !== './' && !fs.existsSync(path.join(
 const deploy = read('.github/workflows/ci.yml').match(/cp -r ([\s\S]*?)_site\//)[1].split(/[\s\\]+/).filter(Boolean);
 assert.deepStrictEqual(shell.filter(f => f !== './' && f !== 'config.js' && !deploy.includes(f.split('/')[0])), [], 'every cached file is deployed');
 for (const page of ['about.html', 'privacy.html', 'pages.css']) assert(deploy.includes(page) && fs.existsSync(path.join(root, page)), page + ' exists and is deployed');
+for (const page of ['index.html', 'about.html']) assert(/<meta name="google-site-verification" content="[\w-]{20,}" \/>/.test(read(page).split('</head>')[0]), page + ' keeps the Google ownership tag: removing it undoes the verification');
 console.log(`check passed: ${scripts.length} scripts, ${shell.length} cached files`);
