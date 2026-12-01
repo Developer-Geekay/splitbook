@@ -2,7 +2,6 @@
 'use strict';
 
 /* ───────────────────────── UI: views ───────────────────────── */
-const statusPill = () => `<button class="pill" id="status" data-act="sync-now" aria-label="${eT("Sync status")}"></button>`;
 
 /* ───────────────────────── first-run setup (language · name · currency) ───────────────────────── */
 function needsSetup() {
@@ -53,12 +52,12 @@ function render() {
   if (inp) { inp.value = typing.value; if (typing.focus) { inp.focus(); inp.setSelectionRange(typing.from, typing.to); } }
 }
 const money = (v, cur, signed) => (signed && v > 0 ? '+' : '') + fmt(v, cur).replace(/^-/, '−');
-/* A screen title is not cut off to make room for controls: the sync status shrinks to its dot first,
-   then the action to its icon, and last the title takes a second line. */
+/* A screen title is not cut off to make room for controls: the action shrinks to its icon first, and then the title
+   takes a second line. */
 function fitTitle() {
   const top = $('.top'), h = top && top.querySelector('h1'); if (!h) return;
-  top.classList.remove('tight', 'tighter', 'wrap');
-  for (const step of ['tight', 'tighter', 'wrap']) { if (h.scrollWidth <= h.clientWidth && h.scrollHeight - h.clientHeight <= 8) return; top.classList.add(step); }
+  top.classList.remove('tighter', 'wrap');
+  for (const step of ['tighter', 'wrap']) { if (h.scrollWidth <= h.clientWidth && h.scrollHeight - h.clientHeight <= 8) return; top.classList.add(step); }
 }
 /* Amounts are never cut off: one still too wide for its box, after the layout has wrapped what it can, is drawn smaller. */
 function fitAmounts() {
@@ -77,7 +76,7 @@ const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
 /* ───────────────────────── frame: top bar and bottom navigation ───────────────────────── */
 const backBtn = () => `<button class="iconbtn" data-act="back" aria-label="${eT("Back")}">${icon('back')}</button>`;
 /* The gear opens the app's settings, except on a shared book, where it opens that book's. */
-const topBar = (title, back, action = '', gear = ['settings', T('Settings')]) => `<header class="top">${back ? backBtn() : ''}<div class="grow"><h1>${title}</h1></div>${statusPill()}${action}
+const topBar = (title, back, action = '', gear = ['settings', T('Settings')]) => `<header class="top">${back ? backBtn() : ''}<div class="grow"><h1>${title}</h1></div>${action}
   <button class="iconbtn" data-act="${gear[0]}" aria-label="${esc(gear[1])}">${icon('gear')}</button></header>`;
 /* A floating dock for the four main screens, with Add beside it. */
 const NAV_VIEWS = ['home', 'transactions', 'accounts', 'insights'];
@@ -222,7 +221,7 @@ function homeView() {
   const recent = live('entries').sort(newestFirst).slice(0, 5);
   const name = (m && m.name !== 'Me' && m.name) || '';
   return `${topBar(name ? esc(name) : 'SplitBook')}
-    <main><div class="toolbar">${curSwitch()}${toolBtn('new-book', 'plus', T('New book'), T('New shared book'))}</div>${hero}${dueBanner()}${subBanner()}${billBanner()}
+    <main><div class="toolbar">${curSwitch()}${toolBtn('new-book', 'plus', T('New book'), T('New shared book'))}</div>${hero}<div id="syncnote">${syncNote()}</div>${dueBanner()}${subBanner()}${billBanner()}
       <div class="sec-row"><h2>${eT('Recent transactions')}</h2>${recent.length ? `<button class="link" data-act="nav" data-v="transactions">${eT('See all')}${icon('next')}</button>` : ''}</div>
       ${recent.length ? recent.map(e => anyRow(e, entryCur(e) || cur)).join('') : emptyNote(T('No transactions yet'))}
       ${books.length ? `<div class="sec-row"><h2>${eT("Shared books")}</h2><button class="link" data-act="nav" data-v="books">${eT('See all')}${icon('next')}</button></div>${owedCard(books)}<div class="list">${books.slice(0, HOME_BOOKS).map(bookCard).join('')}</div>` : ''}</main>${navBar('home')}`;

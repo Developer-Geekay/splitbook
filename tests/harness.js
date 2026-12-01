@@ -27,7 +27,8 @@ async function newDevice(browser, appUrl, drive, opts = {}) {
   await ctx.route('https://www.googleapis.com/**', async r => {
     const req = r.request(), u = new URL(req.url()), m = req.method();
     if (u.pathname.endsWith('/userinfo')) return r.fulfill({ json: { email: 'a@b.c', name: 'Asha K', given_name: 'Asha' } });
-    if (m === 'GET' && u.pathname === '/drive/v3/files') { const q = decodeURIComponent(u.searchParams.get('q') || ''), name = (q.match(/name='([^']+)'/) || [])[1]; return r.fulfill({ json: { files: [...drive.files.values()].filter(f => f.name === name).map(f => ({ id: f.id })) } }); }
+    if (m === 'GET' && u.pathname === '/drive/v3/files') { const q = decodeURIComponent(u.searchParams.get('q') || ''), name = (q.match(/name='([^']+)'/) || [])[1]; return r.fulfill({ json: { files: [...drive.files.values()].filter(f => name === undefined || f.name === name).map(f => ({ id: f.id })) } }); }
+    if (m === 'DELETE' && /^\/drive\/v3\/files\/[^/]+$/.test(u.pathname)) { if (drive.failDelete) return r.fulfill({ status: 500, body: '' }); return drive.files.delete(u.pathname.split('/').pop()) ? r.fulfill({ status: 204, body: '' }) : r.fulfill({ status: 404, body: '' }); }
     if (m === 'GET' && /^\/drive\/v3\/files\/[^/]+$/.test(u.pathname)) {      // content (alt=media) or metadata
       const f = drive.files.get(u.pathname.split('/').pop()); if (!f) return r.fulfill({ status: 404, body: '' });
       if (u.searchParams.get('alt') !== 'media') return r.fulfill({ json: { version: String(f.version) } });

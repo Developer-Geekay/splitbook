@@ -2,6 +2,14 @@
 'use strict';
 
 /* ---- settings ---- */
+const accent = () => ACCENTS.includes(S.meta.accent) ? S.meta.accent : 'indigo';
+const accentName = a => ({ indigo: T('Indigo'), blue: T('Blue'), teal: T('Teal'), green: T('Green'), orange: T('Orange'), pink: T('Pink'), graphite: T('Graphite') })[a];
+function applyAccent() {
+  const a = accent(), root = document.documentElement, bar = document.querySelector('meta[name=theme-color]');
+  if (a === 'indigo') delete root.dataset.accent; else root.dataset.accent = a;
+  if (bar) bar.content = ACCENT_BAR[a] || ACCENT_BAR.indigo;
+}
+function setAccent(a) { S.meta.accent = a; persist(); applyAccent(); }
 function settingsSheet() {
   const u = S.meta.user, st = statusInfo(), m = me();
   const o = openSheet(`<div class="sh-head"><h2>${eT("Settings")}</h2><button class="iconbtn" data-x="close" aria-label="${eT("Close")}">${icon('close')}</button></div>
@@ -11,6 +19,7 @@ function settingsSheet() {
       <div class="btns two"><button class="btn primary" data-x="sync">${eT("Sync now")}</button><button class="btn" data-x="out">${eT("Sign out")}</button></div>` :
     `<b>${icon('cloud')} ${eT("Back up with Google Drive")}</b>
       ${clientId() ? `<button class="cta" data-x="in">${eT("Continue with Google")}</button>` : `<p class="note">${eT("Google backup isn't enabled for this app yet. Everything still works and is saved on this device")}.</p>`}`}</div>
+    <div class="lbl">${eT('Accent colour')}</div><div class="swatches" id="accents">${ACCENTS.map(a => `<button class="pc ${accent() === a ? 'on' : ''}" data-x="accent" data-v="${a}" aria-pressed="${accent() === a}"><i class="swatch" data-c="${a}"></i> ${esc(accentName(a))}</button>`).join('')}</div>
     <div class="lbl">${eT('Language')}</div><button class="curbtn" data-x="lang"><b>${esc(langInfo()[1])}</b><small>${esc(langInfo()[2])}</small>${icon('next')}</button>
     <div class="lbl">${eT("Your name")}</div>
     <div class="addrow"><input id="myname" value="${esc((m || {}).name || '')}"><button class="btn" data-x="savename">${eT("Save")}</button></div>
@@ -23,10 +32,15 @@ function settingsSheet() {
     <div class="lbl">${eT('App updates')}</div>
     <div class="btns two"><button class="btn" data-x="upd-check">${eT('Check for updates')}</button><button class="btn" data-x="upd-reset">${eT('Reset app cache')}</button></div>
     <div class="lbl">${eT("Backup")}</div><div class="btns two"><button class="btn" data-x="export">${eT("Export")}</button><button class="btn" data-x="import">${eT("Import")}</button></div>
-    ${hasSample() ? `<div class="btns two"><button class="btn" data-x="sample-clear">${eT("Remove sample data")}</button></div>` : ''}`);
+    ${hasSample() ? `<div class="btns two"><button class="btn" data-x="sample-clear">${eT("Remove sample data")}</button></div>` : ''}
+    <div class="btns two"><button class="btn danger" data-x="erase">${icon('trash')} ${eT('Erase all data')}</button></div>`);
   o.addEventListener('click', async e => {
     const x = e.target.closest('[data-x]')?.dataset.x; if (!x) return;
     if (x === 'close') closeSheet();
+    else if (x === 'accent') {
+      const t = e.target.closest('[data-x]'); setAccent(t.dataset.v);
+      o.querySelectorAll('[data-x=accent]').forEach(b => { const on = b === t; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    }
     else if (x === 'install') { closeSheet(); installSheet(true); }
     else if (x === 'lang') { const c = await pickLanguage(); if (c && c !== LANG) { setLang(c); settingsSheet(); toast(T('Language changed')); } }
     else if (x === 'pcur') { const c = await pickCurrency(personalBook().currency); if (c && c !== personalBook().currency) { changeCurrency(PERSONAL_ID, c); toast(T('Currency updated')); settingsSheet(); } }
@@ -41,12 +55,57 @@ function settingsSheet() {
     else if (x === 'savename') { const n = $('#myname', o).value.trim(); if (m && n) { put('people', { ...m, name: n }); toast(T('Saved')); } }
     else if (x === 'sample-clear') { closeSheet(); clearSampleData(); go(''); toast(T('Sample data removed')); }
     else if (x === 'export') exportBackup();
+    else if (x === 'erase') eraseSheet();
     else if (x === 'import') {
       const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/json';
       inp.onchange = async () => { try { importBackup(JSON.parse(await inp.files[0].text())); closeSheet(); toast(T('Imported & merged')); } catch { toast(T('Not a valid SplitBook backup')); } };
       inp.click();
     }
   });
+}
+
+/* ---- erase everything ---- */
+function eraseSheet() {
+  const signed = S.meta.wasSignedIn, o = openSheet('<div id="erase"></div>'), root = $('#erase', o);
+  let drive = signed, busy = false;
+  const draw = () => {
+    root.innerHTML = `<div class="sh-head"><h2>${eT('Erase all data')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
+      <p class="note">${eT('Removes every book, account, entry, receipt and setting. This cannot be undone.')}</p>
+      ${signed ? `<div class="pcs" id="escope">${[[true, T('This device and Google Drive')], [false, T('Only this device')]].map(([v, l]) => `<button class="pc ${drive === v ? 'on' : ''}" data-x="scope" data-v="${v}" aria-pressed="${drive === v}">${esc(l)}</button>`).join('')}</div>
+        <p class="note" id="ehint">${drive ? eT('Sign out on your other devices first, or they will upload their copy again.') : eT('You will be signed out here. The copy in Google Drive stays, and returns if you sign in again.')}</p>` : ''}
+      <div class="btns two"><button class="btn" data-x="export">${eT('Export a backup first')}</button></div>
+      <div class="btns two"><button class="btn danger-fill" data-x="go">${icon('trash')} ${eT('Erase all data')}</button></div>`;
+  };
+  draw();
+  root.addEventListener('click', async e => {
+    const t = e.target.closest('[data-x]'); if (!t || busy) return; const x = t.dataset.x;
+    if (x === 'close') closeSheet();
+    else if (x === 'scope') { drive = t.dataset.v === 'true'; draw(); }
+    else if (x === 'export') exportBackup();
+    else if (x === 'go') {
+      if (drive && !navigator.onLine) return toast(T('You are offline'));
+      if (!(await askConfirm({ title: T('Erase everything now?'), message: drive ? T('The data on this device and in your Google Drive is deleted for good.') : T('The data on this device is deleted for good.'), ok: T('Erase'), danger: true }))) return;
+      busy = true;
+      if (drive) {
+        try {
+          if (!haveToken()) await requestToken(true);
+          erasing = true;                                                     // nothing new starts; what is running would write files again
+          while (syncing || rcSyncing) await new Promise(r => setTimeout(r, 100));
+          await driveEraseAll();
+        } catch (err) { erasing = false; busy = false; return toast(T('Could not erase the Google Drive copy: {e} The data on this device is unchanged.', { e: err.message })); }
+      }
+      await eraseDevice();
+    }
+  });
+}
+async function eraseDevice() {
+  erasing = true; revokeToken();
+  try { await Promise.race([rcDB.clear(), new Promise(r => setTimeout(r, 3000))]); } catch (e) { console.warn('erase receipts', e); }
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith('sb.')) localStorage.removeItem(k);
+    localStorage.setItem('sb.erased', String(now()));                        // other open tabs see this and start again too
+  } catch (e) { console.warn('erase', e); }
+  history.replaceState(null, '', location.pathname + location.search); location.reload();
 }
 
 function importBackup(d) {

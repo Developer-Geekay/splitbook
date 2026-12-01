@@ -278,7 +278,7 @@ function entrySheet(entryId, preset, bookId) {
       if (E.type === 'transfer') {
         if (!E.toAccountId || E.toAccountId === accId) return toast(T('Choose two different accounts'));
         if (received() <= 0) { toast(T('Enter the amount received')); const i = $('#eta', root); return i && i.focus(); }
-        saved = true; saveTransfer(ex, { bid, from: accOf(accId), to: toAcc(), total, toAmount: received(), E }); buzz(); closeSheet(); syncReceipts();
+        saved = true; saveTransfer(ex, { bid, from: accOf(accId), to: toAcc(), total, toAmount: received(), E }); buzz(); closeSheet();
         return;
       }
       if (E.type === 'settle' && !c.ok) return toast(T('Choose who paid whom'));
@@ -298,7 +298,7 @@ function entrySheet(entryId, preset, bookId) {
       if (ex && ex.interestFor) entry.interestFor = ex.interestFor;
       if (ex && ex.sub && b.personal && entry.type === 'expense') entry.sub = ex.sub;
       if (b.personal) { entry.accountId = storeAccount(accOf(accId)).id; if (ex && ex.skip) entry.skip = ex.skip; try { localStorage.setItem('sb.acc', entry.accountId); } catch {} }
-      saved = true; saveEntry(entry, ex); materializeRecurring(); buzz(); closeSheet(); syncReceipts();
+      saved = true; saveEntry(entry, ex); materializeRecurring(); buzz(); closeSheet();
       try { localStorage.setItem('sb.last', bid); } catch {}
       if (S.ui.view === 'book' && S.ui.bookId !== bid) go('book/' + bid);
       toast(T(ex ? 'Entry updated' : isS ? 'Payment recorded' : E.type === 'income' ? 'Income added' : 'Expense added'));

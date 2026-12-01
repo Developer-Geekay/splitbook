@@ -12,6 +12,7 @@ const S = {
 LANG = S.meta.lang || detectLang(); try { document.documentElement.lang = LANG; } catch {}
 let storageOk = true;
 function persist() {
+  if (erasing) return true;
   const a = jset('sb.doc', S.doc), b = jset('sb.meta', S.meta);
   storageOk = a && b; paintStorageWarning(); return storageOk;
 }
@@ -57,7 +58,7 @@ function del(coll, id) {
   touched(); return o;
 }
 let batching = 0, batchPending = false;
-function touched() { if (batching) { batchPending = true; return; } markDirty(); persist(); render(); scheduleSync(); }
+function touched() { if (batching) { batchPending = true; return; } markDirty(); persist(); render(); }
 function batchPuts(fn) { batching++; try { fn(); } finally { batching--; if (!batching && batchPending) { batchPending = false; touched(); } } }
 
 /* Merge two docs: per-record last-writer-wins (tombstones included). */

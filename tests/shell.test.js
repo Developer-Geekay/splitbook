@@ -98,6 +98,74 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   eq(await scale(), 1, 'nor does a double tap');
   eq(await Z.p.evaluate(() => { const g = new Event('gesturestart', { bubbles: true, cancelable: true }); document.body.dispatchEvent(g); return [g.defaultPrevented, getComputedStyle(document.body).touchAction]; }), [true, 'pan-x pan-y'], 'iPhone pinch gestures are stopped and only scrolling is allowed');
 
+  console.log('Automatic sync: only on the dashboard, every 30 seconds');
+  const sd = makeDrive(), Y = (await newDevice(b, URL, sd)); devs.push(Y); const y = Y.p;
+  await signIn(y); await y.waitForFunction(() => !syncing && !S.meta.dirty);
+  const writes = () => sd.uploads, wait = ms => y.waitForTimeout(ms);
+  const change = id => y.evaluate(id => put('people', { id, name: id, createdAt: 1 }), id);
+  let n = writes(); await change('one'); await wait(4000); eq(writes() - n, 0, 'a change is not uploaded at once, nor within 30 seconds of the last sync');
+  for (const [where, hash] of [['Transactions', 'transactions'], ['Money', 'accounts'], ['Insights', 'insights']]) {
+    await y.evaluate(h => { location.hash = h; lastRun = 0; }, hash); await wait(3500); eq(writes() - n, 0, `never from ${where}`);
+  }
+  await y.evaluate(() => { location.hash = ''; entrySheet(null, null, 'my-money'); lastRun = 0; }); await wait(3500); eq(writes() - n, 0, 'nor while an entry is being typed');
+  await y.evaluate(() => { closeSheet(); settingsSheet(); lastRun = 0; }); await wait(3500); eq(writes() - n, 0, 'nor with Settings open');
+  await y.evaluate(() => { closeSheet(); lastRun = 0; }); await y.waitForFunction(() => !S.meta.dirty && !syncing, null, { timeout: 8000 }); eq(writes() - n, 1, 'back on Home it goes up');
+  n = writes(); await change('two'); await y.evaluate(() => { window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('online')); }); await wait(3500); eq(writes() - n, 0, 'returning to the app does not sync again before 30 seconds are up');
+  await y.evaluate(() => { lastRun = now() - 29000; }); await y.waitForFunction(() => !S.meta.dirty, null, { timeout: 8000 }); ok(true, 'it does once they are');
+  n = writes(); await y.evaluate(() => { location.hash = 'insights'; }); await change('three'); await y.click('.top [data-act=settings]'); await y.click('[data-x=sync]'); await y.waitForFunction(() => !S.meta.dirty && !syncing); eq(writes() - n, 1, '“Sync now” in Settings works from any screen');
+  eq(await y.evaluate(() => [!!document.querySelector('#status'), document.querySelector('#syncnote')]), [false, null], 'no badge on any screen');
+
+  console.log('Accent colour');
+  const contrast = () => y.evaluate(() => {
+    const cx = document.createElement('canvas').getContext('2d'), rgb = c => { cx.fillStyle = '#000'; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); return [...cx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+    const lum = c => rgb(c).map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+    const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+    const probe = document.body.appendChild(document.createElement('i')), val = n => { probe.style.color = `var(${n})`; return getComputedStyle(probe).color; };
+    const out = { link: Math.min(ratio(val('--brand'), val('--bg')), ratio(val('--brand'), val('--card'))), onBrand: Math.min(ratio(val('--on-brand'), val('--brand')), ratio(val('--on-brand'), val('--brand2'))), brand: val('--brand') }; probe.remove(); return out;
+  });
+  await y.evaluate(() => { location.hash = ''; }); await y.click('.top [data-act=settings]');
+  const offered = await y.$$eval('[data-x=accent]', e => e.map(x => x.dataset.v)); eq(offered, ['indigo', 'blue', 'teal', 'green', 'orange', 'pink', 'graphite'], 'seven colours to choose from');
+  const seen = new Set(), weak = [];
+  for (const scheme of ['light', 'dark']) {
+    await y.emulateMedia({ colorScheme: scheme });
+    for (const a of offered) { await y.click(`[data-x=accent][data-v=${a}]`); const c = await contrast(); seen.add(scheme + c.brand); if (c.link < 4.5 || c.onBrand < 4.5) weak.push(`${scheme}/${a} ${c.link.toFixed(2)}/${c.onBrand.toFixed(2)}`); }
+  }
+  eq(weak, [], 'every colour keeps text readable (4.5:1), light and dark');
+  ok(seen.size >= 14, 'and each looks different');
+  await y.emulateMedia({ colorScheme: 'light' }); await y.click('[data-x=accent][data-v=teal]'); eq(await y.evaluate(() => [document.documentElement.dataset.accent, S.meta.accent, document.querySelector('meta[name=theme-color]').content, document.querySelectorAll('[data-x=accent].on').length]), ['teal', 'teal', '#0f766e', 1], 'chosen at once, with the browser bar');
+  await y.reload(); await y.waitForSelector('.nav'); eq(await y.evaluate(() => document.documentElement.dataset.accent), 'teal', 'and remembered');
+  await y.click('.top [data-act=settings]'); await y.click('[data-x=accent][data-v=indigo]'); eq(await y.evaluate(() => document.documentElement.dataset.accent || null), null, 'indigo is the default');
+  await y.evaluate(() => closeSheet());
+  eq(await y.evaluate(() => { location.hash = ''; route(); return ['.hero', '.nav .fab'].map(s => { const v = getComputedStyle(document.querySelector(s)).boxShadow; return v === 'none' || /^[^,]*(([^)]*))?[^,]*inset$/.test(v); }); }), [true, true], 'no coloured drop shadow under the balance card or the Add button');
+
+  console.log('Erase all data');
+  const ed = makeDrive(), E1 = await newDevice(b, URL, ed); devs.push(E1); const x = E1.p;
+  const fill = page => page.evaluate(async () => { put('entries', { id: 'keep', bookId: 'my-money', type: 'expense', desc: 'Keep me', amount: 100, paidBy: me().id, split: {}, method: 'equal', date: isoDay(Date.now()), cat: '🧾', note: '', createdAt: now() });
+    await rcDB.put({ id: 'r1', blob: new Blob(['x']), name: 'r', type: 'image/jpeg', size: 1, up: 0, ts: now() }); localStorage.setItem('sb.viewcur', 'INR'); });
+  const held = page => page.evaluate(async () => [live('entries').length, S.meta.wasSignedIn, !!(await rcDB.get('r1'))]);
+  await fill(x); await signIn(x); await x.waitForFunction(() => !syncing && !S.meta.dirty); await x.evaluate(() => syncReceipts()); await x.waitForTimeout(300);
+  ok(ed.files.size >= 2, 'data and a receipt are in Drive');
+  const tab2 = await E1.ctx.newPage(); await tab2.goto(URL); await tab2.waitForSelector('.nav');
+  await x.click('.top [data-act=settings]'); await x.click('[data-x=erase]');
+  eq(await x.$$eval('#escope .pc', e => e.map(b => [b.textContent, b.classList.contains('on')])), [['This device and Google Drive', true], ['Only this device', false]], 'signed in: Drive too, or only this device');
+  ok(/other devices first/.test(await x.innerText('#erase')), 'it warns about other devices');
+  await x.click('#erase [data-x=go]'); await x.click('.dlg [data-x=no]'); eq((await held(x))[0], 1, 'cancelling erases nothing');
+  await E1.ctx.setOffline(true); await x.click('#erase [data-x=go]'); ok(/offline/i.test(await x.innerText('#toast')), 'offline it will not claim to erase Drive'); await E1.ctx.setOffline(false);
+  ed.failDelete = true; await x.click('#erase [data-x=go]'); await x.click('.dlg [data-x=ok]'); await x.waitForFunction(() => /Could not erase/.test(document.querySelector('#toast').textContent));
+  eq([await held(x), await x.evaluate(() => erasing), ed.files.size >= 2], [[1, true, true], false, true], 'if Drive cannot be erased, nothing on the device is touched');
+  ed.failDelete = false;
+  await Promise.all([x.waitForEvent('load'), (async () => { await x.click('#erase [data-x=go]'); await x.click('.dlg [data-x=ok]'); })()]); await x.waitForSelector('.nav');
+  eq([ed.files.size, await held(x), await x.evaluate(() => localStorage.getItem('sb.viewcur'))], [0, [0, false, false], null], 'Drive is empty; entries, receipts, sign-in and saved choices are gone');
+  await tab2.waitForFunction(() => typeof S !== 'undefined' && live('entries').length === 0, null, { timeout: 8000 }); await x.waitForTimeout(4000);
+  eq([ed.files.size, await x.evaluate(() => live('entries').length), await tab2.evaluate(() => live('entries').length)], [0, 0, 0], 'another open tab starts afresh and brings nothing back');
+  await tab2.close();
+  await fill(x); await signIn(x); await x.waitForFunction(() => !syncing && !S.meta.dirty); await x.evaluate(() => syncReceipts()); await x.waitForFunction(() => !rcSyncing); await x.waitForTimeout(300); const kept = ed.files.size;
+  await x.click('.top [data-act=settings]'); await x.click('[data-x=erase]'); await x.click('#escope [data-v="false"]'); ok(/copy in Google Drive stays/.test(await x.innerText('#erase')), 'only this device: it says the Drive copy stays');
+  await Promise.all([x.waitForEvent('load'), (async () => { await x.click('#erase [data-x=go]'); await x.click('.dlg [data-x=ok]'); })()]); await x.waitForSelector('.nav');
+  eq([ed.files.size, (await held(x)).slice(0, 2)], [kept, [0, false]], 'the device is cleared and signed out; Drive is untouched');
+  await signIn(x); await x.waitForFunction(() => live('entries').length === 1); ok(true, 'signing in again brings it back');
+  const E2 = (await dev()).p; await E2.click('.top [data-act=settings]'); await E2.click('[data-x=erase]'); eq(await E2.locator('#escope').count(), 0, 'not signed in: just this device');
+
   console.log('Install prompt');
   const fire = pg => pg.evaluate(() => { window.__installCalls = 0; const ev = new Event('beforeinstallprompt', { cancelable: true }); ev.prompt = async () => { window.__installCalls++; }; ev.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(ev); });
   const I = await dev(); await fire(I.p);

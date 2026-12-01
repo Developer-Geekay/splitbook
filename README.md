@@ -6,8 +6,10 @@ equally / by exact amount / by % / by shares, see balances and suggested settle-
 * **Local-first & offline** – everything is saved on the device immediately (localStorage); the app shell is cached by a service worker.
 * **Google sign-in + Drive storage** – data is one JSON file in your Drive's hidden *appDataFolder*
   (scope `drive.appdata`, so the app can't see any of your other files).
-* **Offline sync** – edits made offline are queued and synced when you're back online (on reconnect,
-  on app focus, and every 15 seconds while the app is visible; the data file is only downloaded when it changed).
+* **Offline sync** – edits are saved on the device and wait for a sync. Automatic sync runs **only while Home is on screen
+  with nothing open over it, at most every 30 seconds**, so never while you are adding or changing something; changes made
+  on other screens go up the next time you are on Home. By hand: **Settings → Sync now**, or pull to refresh in the
+  installed app. The data file is only downloaded when it changed.
   Devices are merged per record with last-writer-wins; deletions are tombstones. Devices that were used before
   signing in are folded into a single "You".
 * **First-run setup** – brand-new users get a one-screen setup (language, name, currency) before anything else; existing users never see it.
@@ -15,6 +17,8 @@ equally / by exact amount / by % / by shares, see balances and suggested settle-
 * **Shared books** – Home shows the three most recently changed; **See all** lists every book, with **New book** at the top. The gear on a book opens its settings (name, symbol, currency, people, delete); a new book starts in the currency being shown.
 * **No zooming** – pinch and double-tap zoom are turned off, so the screen behaves like an app.
 * **Pull to refresh** – in the installed app, pull down from the top of a screen to sync, check for a new version and redraw (the page is not reloaded). A browser tab keeps the browser’s own gesture.
+* **Erase all data** – in Settings: removes everything on the device (books, entries, receipts, settings, sign-in) and, if signed in and chosen, the data file and receipts in Google Drive. Export first if you may want it back. Sign out on other devices before erasing, or they upload their copy again.
+* **Appearance** – light or dark follows the device. **Settings → Accent colour** picks the highlight colour on this device.
 * **Home** – balance, this month’s income and spending, the next repeating bill, the five latest transactions with **See all**, and shared books.
 * **Money** – net worth per currency (accounts and assets, plus what you are owed, minus what you owe), your accounts, and what you have lent and borrowed.
 * **Lent and borrowed** – **Add** beside either list: friends, family, loan, EMI or others. Money that changes hands is also an entry in My money: lending and repaying are spending, borrowing and getting money back are income. Choose **Don’t add an entry** when it happened before you started. For entries already recorded (from a statement, say), use **Link recorded entries**: nothing is added or counted twice. **Unlink** undoes a wrong pick, and deleting a person removes only the entries the app added, never linked ones. Record repayments in any account (in another currency you enter both amounts). An EMI takes the monthly amount, number of months and first date; what is outstanding is everything still to be paid, charges included. Due and overdue payments show on Home, in Insights and as reminders. Loans inside shared books work as before.
@@ -136,7 +140,7 @@ profile that is **not signed in**: importing merges it with whatever the app alr
 * Designed for **one Google account across your devices**. To share a book with friends you'd enter
   their share as people in the book; they don't need the app.
 * Access tokens last 1 h; the app tries once to refresh silently. If the browser blocks the refresh popup,
-  the status pill (top bar) shows *Reconnect* — tap it.
+  Home shows *Reconnect to Google* — tap it. Nothing is shown about sync while it works.
 * Signing in with a different Google account asks first, then copies this device's data into that account.
 * Amounts are stored as integer minor units, so splits never lose a cent (remainders use largest-remainder allocation).
 

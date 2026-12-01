@@ -35,7 +35,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await p.click('.sec-row [data-v=transactions]'); await p.waitForSelector('.nav [data-v=transactions].on');
   const lastYear = await p.evaluate(() => String(new Date(Date.now() - 400 * 864e5).getFullYear()));
   const days = await p.$$eval('main .day', e => e.map(x => x.textContent));
-  ok(days[days.length - 1].includes(lastYear) && !days.slice(0, -1).some(d => /\d{4}/.test(d)), 'a date from another year shows its year');
+  ok(days[days.length - 1].includes(lastYear) && days.filter(d => !/Today|Yesterday/.test(d)).every(d => /\d{4}/.test(d)), 'every date heading shows its year');
   await p.click('.nav [data-v=home]'); await p.waitForSelector('.nav [data-v=home].on');
   eq(p.errors, [], 'no page errors');
 

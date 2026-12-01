@@ -13,11 +13,10 @@ const catName = c => { const r = CATS.concat(INCOME_CATS).find(([k]) => k === c)
 const ymd = dt => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 const isoDay = d => ymd(new Date(d));
 const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00') - new Date(a + 'T00:00')) / 864e5);
-const shortDate = d => new Date(d + 'T00:00').toLocaleDateString(LOC(), { day: 'numeric', month: 'short' });
 const fullDate = d => new Date(d + 'T00:00').toLocaleDateString(LOC(), { day: 'numeric', month: 'short', year: 'numeric' });
+const shortDate = fullDate;                             // every date says its year, so one year's entry is never taken for another's
 const dayLabel = d => {
   if (d === isoDay(Date.now())) return T('Today');
   if (d === isoDay(Date.now() - 864e5)) return T('Yesterday');
-  const dt = new Date(d + 'T00:00'), other = dt.getFullYear() !== new Date().getFullYear();   // the year only when it is not this one
-  return dt.toLocaleDateString(LOC(), { weekday: 'short', day: 'numeric', month: 'short', ...(other ? { year: 'numeric' } : {}) });
+  return new Date(d + 'T00:00').toLocaleDateString(LOC(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 };

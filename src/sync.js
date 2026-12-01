@@ -103,13 +103,27 @@ async function driveWrite(id, doc) {
   return { id: f.id, version: f.version || null };
 }
 
+/* Deletes everything the app keeps in Drive's hidden folder: the data file and the receipts. */
+async function driveEraseAll() {
+  for (let round = 0; round < 100; round++) {
+    const files = (await (await gfetch('https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id)&pageSize=100')).json()).files || [];
+    if (!files.length) return;
+    for (const f of files) { try { await gfetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}`, { method: 'DELETE' }); } catch (e) { if (e.status !== 404) throw e; } }
+  }
+  throw new Error(T('Drive error {n}', { n: 0 }));
+}
+
 /* ───────────────────────── sync engine ───────────────────────── */
-let syncTimer = null, syncing = false;
-function scheduleSync() { clearTimeout(syncTimer); syncTimer = setTimeout(() => sync(false), 400); }
+let syncing = false, lastRun = 0;
+/* Automatic sync runs only while the dashboard is on screen with nothing open over it, at most every 30 seconds: never
+   while something is being entered or changed. Everything else is by hand (Settings → Sync now, or pull to refresh). */
+const AUTO_SYNC = 30e3;
+const calm = () => !document.hidden && S.ui.view === 'home' && !needsSetup() && !$('.overlay') && !$('.layer');
+function autoSync() { return S.meta.wasSignedIn && !syncing && now() - lastRun >= AUTO_SYNC && calm() ? sync(false) : Promise.resolve(); }
 async function sync(interactive) {
-  if (syncing || !S.meta.wasSignedIn || !navigator.onLine) return;
+  if (syncing || erasing || !S.meta.wasSignedIn || !navigator.onLine) return;
   if (!interactive && !haveToken() && (!S.meta.token || silentFailed)) return paintStatus();
-  syncing = true; S.sync = { state: 'busy', error: '' }; paintStatus();
+  syncing = true; lastRun = now(); S.sync = { state: 'busy', error: '' }; paintStatus();
   try {
     if (interactive && !haveToken()) await requestToken(true);
     let f = S.meta.fileId ? { id: S.meta.fileId } : await driveFind();
@@ -144,7 +158,6 @@ async function sync(interactive) {
     S.sync = { state: 'idle', error: '' };
     persist(); if (changed) render(); else paintStatus();                // redraw only when something on screen can differ
     materializeRecurring(); syncReceipts(); activityAlerts(before); checkAlerts();
-    if (S.meta.dirty) scheduleSync();
   } catch (e) {
     S.sync = { state: 'err', error: e.message }; console.warn('sync', e); paintStatus();
   } finally { syncing = false; }
@@ -180,4 +193,12 @@ function statusInfo() {
   if (S.meta.dirty) return { cls: 'pending', text: T('Pending') };
   return { cls: 'ok', text: T('Synced') };
 }
-function paintStatus() { const el = $('#status'); if (!el) return; const s = statusInfo(); el.title = s.text; el.hidden = !S.meta.wasSignedIn; el.innerHTML = `<span class="sync-dot ${s.cls}"></span><span class="st-t">${s.text}</span>`; fitTitle(); }
+/* Nothing is shown while sync works. Only when it needs you does the dashboard say so: without this, an expired sign-in
+   would stop the backup without a word. */
+function syncNote() {
+  if (!S.meta.wasSignedIn || !navigator.onLine) return '';
+  const expired = silentFailed && !haveToken();
+  if (!expired && S.sync.state !== 'err') return '';
+  return `<button class="banner" data-act="sync-now"><span>${icon('alert')}</span><span><b>${expired ? eT('Reconnect to Google') : eT('Sync failed')}</b><small>${eT('Your latest changes are not backed up yet.')}</small></span><i class="go">${eT('Sync now')}</i></button>`;
+}
+function paintStatus() { const el = $('#syncnote'); if (el) el.innerHTML = syncNote(); }

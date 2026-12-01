@@ -100,7 +100,8 @@ const addBook = p => p.evaluate(() => {
     await new Promise(r => setTimeout(r, 250)); put('people', { id: 'second', name: 'Second', createdAt: 1 }); await running;
   });
   eq(await C.p.evaluate(() => S.meta.dirty), true, 'a change made during an upload is still pending');
-  await C.p.waitForFunction(() => !S.meta.dirty, null, { timeout: 5000 }); ok(!!drive.doc().people.second, 'and is uploaded next');
+  await C.p.evaluate(() => { go(''); lastRun = 0; });                            // back on the dashboard, 30 s later
+  await C.p.waitForFunction(() => !S.meta.dirty, null, { timeout: 8000 }); ok(!!drive.doc().people.second, 'and is uploaded by the next automatic sync');
 
   console.log('Editing a recurring original');
   ({ p } = await dev());
@@ -159,9 +160,9 @@ const addBook = p => p.evaluate(() => {
   ({ p } = await dev(makeDrive(), { init: google }));
   await p.evaluate(() => { S.meta.wasSignedIn = true; S.meta.token = 'old'; S.meta.tokenExp = 0; persist(); });
   for (let i = 0; i < 3; i++) await p.evaluate(() => sync(false));
-  eq(await p.evaluate(() => [__asks.length, $('#status').textContent]), [1, 'Reconnect'], 'one silent attempt, then wait for a tap');
-  await p.evaluate(() => { __mode = 'grant'; }); await p.click('#status'); await p.waitForFunction(() => $('#status').textContent === 'Synced');
-  eq(await p.evaluate(() => __asks.length), 2, 'tapping the pill reconnects');
+  eq(await p.evaluate(() => [__asks.length, /Reconnect to Google/.test($('#syncnote').textContent), !!$('#status')]), [1, true, false], 'one silent attempt, then Home asks for a tap (there is no status badge)');
+  await p.evaluate(() => { __mode = 'grant'; }); await p.click('#syncnote .banner'); await p.waitForFunction(() => !syncing && S.sync.state === 'idle' && $('#syncnote').textContent === '');
+  eq(await p.evaluate(() => __asks.length), 2, 'tapping it reconnects, and the note goes away');
   eq(await p.evaluate(async () => { S.meta.tokenExp = 0; const r = await Promise.all([requestToken(false), requestToken(false), requestToken(true)]); return r; }), ['t', 't', 't'], 'simultaneous requests all settle');
 
   console.log('Storage');

@@ -42,7 +42,7 @@ function materializeRecurring() {
       delete c.repeat; delete c.repeatFrom; S.doc.entries[id] = c; n++;   // old updatedAt: any real edit elsewhere wins the merge
     }
   }
-  if (n) { markDirty(); persist(); render(); scheduleSync(); }
+  if (n) { markDirty(); persist(); render(); }
   return n;
 }
 const occurrenceStamp = date => new Date(date + 'T00:00').getTime();    // also tells an untouched occurrence from an edited one

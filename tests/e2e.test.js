@@ -31,7 +31,7 @@ const txt=await p.innerText('main'); console.log(txt.replace(/\n+/g,' | '));
 assert(/Ravi/.test(txt)); assert(/50\.01|50\.00/.test(txt));
 await A.ctx.setOffline(false);
 // sign in -> sync up
-await p.evaluate(()=>go('')); await p.waitForSelector('.nav'); await p.click('.iconbtn[data-act=settings]'); await p.click('[data-x=in]'); await p.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('Synced'),null,{timeout:8000});
+await p.evaluate(()=>go('')); await p.waitForSelector('.nav'); await p.click('.iconbtn[data-act=settings]'); await p.click('[data-x=in]'); await p.waitForFunction(()=>S.meta.wasSignedIn&&!syncing&&!S.meta.dirty&&S.sync.state==='idle'&&S.meta.lastSync>0,null,{timeout:8000});
 assert(driveFile && Object.keys(driveFile.entries).length===1,'uploaded');
 await p.click('.bk:has-text("Goa trip")');   // back into the book
 // device B signs in -> receives data
@@ -41,7 +41,7 @@ console.log('B sees book; people on B:',await B.p.evaluate(()=>Object.values(S.d
 // B edits offline, then A edits offline; both reconnect
 await B.p.click('.bk:has-text("Goa trip")'); await B.ctx.setOffline(true);
 await B.p.click('.fab'); await B.p.fill('#ed','Taxi'); await B.p.fill('#ea','40'); await B.p.click('[data-x=save]');
-await B.ctx.setOffline(false); await B.p.evaluate(()=>sync(true)); await B.p.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('Synced'));
+await B.ctx.setOffline(false); await B.p.evaluate(()=>sync(true)); await B.p.waitForFunction(()=>!syncing&&!S.meta.dirty&&S.sync.state==='idle');
 await p.evaluate(()=>sync(true)); await p.waitForFunction(()=>Object.values(S.doc.entries).length===2,null,{timeout:8000});
 await p.click('[data-tab=entries]'); console.log((await p.innerText('main')).replace(/\n+/g,' | '));
 

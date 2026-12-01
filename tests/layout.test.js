@@ -63,7 +63,18 @@ function inspect() {
     errors.push(...p.errors); await ctx.close();
   }
 
-  console.log('Screen titles with the sync status showing');
+  console.log('Dates say their year');
+  const d = (await newDevice(b, URL, makeDrive(), { width: 320 })).p; await d.evaluate(seed, 250);
+  const year = new Date().getFullYear();
+  for (const hash of ['transactions', 'book/trip']) {
+    await d.evaluate(h => { location.hash = h; route(); }, hash); await d.waitForTimeout(60);
+    const heads = await d.$$eval('.day', e => e.map(x => x.textContent));
+    const dated = heads.filter(t => !/Today|Yesterday/.test(t));
+    ok(dated.length > 0 && dated.every(t => /\d{4}/.test(t)), `${hash}: day headings carry the year (${dated[0]})`);
+  }
+  ok(await d.evaluate(y => shortDate(y + '-03-05').includes(String(y)) && dayLabel(y + '-03-05').includes(String(y)), year), 'this year’s dates included');
+
+  console.log('Screen titles when signed in');
   const s = await newDevice(b, URL, makeDrive(), { width: 390 }), t = s.p;
   await addIndicFonts(t); await signIn(t); await t.evaluate(seed, 250);
   for (const width of [320, 360, 390, 430]) {
@@ -78,7 +89,7 @@ function inspect() {
     ok(!bad.length, `${width}px: no title is cut off and the header fits${bad.length ? ' — ' + bad.join(', ') : ''}`);
   }
   await t.setViewportSize({ width: 700, height: 800 }); await t.evaluate(() => { setLang('en'); location.hash = 'accounts'; route(); }); await t.waitForTimeout(150);
-  ok(await t.isVisible('#status .st-t') && await t.isVisible('.top .tool-btn span'), 'with room to spare the status and the button keep their words');
+  ok(await t.isVisible('.top .tool-btn span') && !(await t.$('#status')), 'with room to spare the button keeps its words, and there is no status badge');
   errors.push(...t.errors);
 
   console.log('Turning the phone, and ordinary amounts');

@@ -27,6 +27,12 @@ const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AUD', 'CAD', 'JPY', 'SGD', 'AED
 const SCOPE = 'openid email profile https://www.googleapis.com/auth/drive.appdata';
 const FILE_NAME = 'splitbook-data.json';
 
+let erasing = false;                       // set while everything is being erased: nothing may be saved or synced then
+
+/* Accent colour, chosen per device. */
+const ACCENTS = ['indigo', 'blue', 'teal', 'green', 'orange', 'pink', 'graphite'];
+const ACCENT_BAR = { indigo: '#4f46e5', blue: '#1d4ed8', teal: '#0f766e', green: '#15803d', orange: '#c2410c', pink: '#be185d', graphite: '#374151' };     // the browser's own bar
+
 /* money: stored as integer minor units, decimals depend on currency */
 const digits = cur => { try { return new Intl.NumberFormat('en', { style: 'currency', currency: cur }).resolvedOptions().maximumFractionDigits; } catch { return 2; } };
 const factor = cur => 10 ** digits(cur);
