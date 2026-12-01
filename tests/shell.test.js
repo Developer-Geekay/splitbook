@@ -171,7 +171,11 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   eq(await P.$$eval('.legal a', e => e.map(a => [a.getAttribute('href'), a.target])), [['about.html', '_blank'], ['privacy.html', '_blank']], 'Settings links to both, without leaving the app');
   for (const scheme of ['light', 'dark']) for (const page of ['about.html', 'privacy.html']) {
     await P.emulateMedia({ colorScheme: scheme }); const res = await P.goto(URL.replace('index.html', page));
-    ok(res.ok() && await P.evaluate(() => !!document.querySelector('h1') && document.documentElement.scrollWidth <= innerWidth + 1 && getComputedStyle(document.querySelector('main a')).color !== 'rgb(0, 0, 238)'), `${page} (${scheme}) loads styled and fits a narrow phone`);
+    ok(res.ok() && await P.evaluate(() => !!document.querySelector('h1') && getComputedStyle(document.querySelector('main a')).color !== 'rgb(0, 0, 238)'), `${page} (${scheme}) loads styled`);
+    /* devices differ in font width: it must fit with a wide font as well as this machine's own */
+    const spill = () => P.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    const own = await spill(); await P.addStyleTag({ content: 'body{font-family:Verdana,"DejaVu Sans",sans-serif;letter-spacing:.06em}' });
+    eq([own <= 1, await spill() <= 1], [true, true], `${page} (${scheme}) fits a narrow phone, wide fonts included`);
   }
   eq(await P.$$eval('a[href]', e => e.every(a => !a.getAttribute('href').startsWith('http://'))), true, 'only secure links');
   await P.goto(URL.replace('index.html', 'about.html')); eq(await P.$$eval('a[href="privacy.html"]', e => e.length > 0), true, 'the home page links to the privacy policy');

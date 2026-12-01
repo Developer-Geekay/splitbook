@@ -8,6 +8,7 @@ h1{font-size:28px;line-height:1.2;margin:0 0 6px;letter-spacing:-.02em}
 h2{font-size:18px;margin:28px 0 6px}
 p,ul{margin:8px 0}ul{padding-left:20px}li{margin:6px 0}
 a{color:var(--brand)}
+main{overflow-wrap:break-word}a,code{overflow-wrap:anywhere}     /* a long address wraps instead of widening the page */
 .back{margin:0 0 20px;font-weight:700}.back a{text-decoration:none}
 .date,footer{color:var(--muted);font-size:14px}
 footer{margin-top:36px;padding-top:14px;border-top:1px solid var(--line)}
