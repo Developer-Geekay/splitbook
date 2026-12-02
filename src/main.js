@@ -90,6 +90,11 @@ document.addEventListener('click', e => {
     setTimeout(() => { const i = $('#addm'); i && i.focus(); }, 30);
   }
 });
+document.addEventListener('keydown', e => {
+  if ((e.key === 'n' || e.key === 'N') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('input,textarea,select,[contenteditable]') && !$('.overlay') && !$('.layer') && !needsSetup()) {
+    const add = $('.nav:not(.sub) .fab') || $('.fabs .fab'); if (add) { e.preventDefault(); add.click(); }       // the Add button of the screen being shown
+  }
+});
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'addm') { e.preventDefault(); $('[data-act=add-member]').click(); } });
 window.addEventListener('hashchange', route);
 window.addEventListener('online', () => { render(); autoSync(); priceTried = {}; refreshPrices(); });

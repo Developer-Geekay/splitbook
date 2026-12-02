@@ -453,3 +453,116 @@ html.standalone,html.standalone body{overscroll-behavior-y:contain}
 #escope{margin:4px 0 2px}#erase .btns.two>*{display:flex;align-items:center;justify-content:center;gap:6px}
 .legal{text-align:center;margin-top:16px}.legal a{display:inline-block;min-height:32px;line-height:32px;text-decoration:none}
 #flt .row2{margin-top:10px}#flt .cta{margin-top:4px}.tags{flex-wrap:wrap}
+
+/* ───────────────────────── wide screens: side rail, wider pages, dialogs ─────────────────────────
+   Phones keep everything above. From 900px the dock becomes a rail on the left, pages use the width in columns, and
+   sheets are dialogs in the middle of the screen. */
+.nav-brand,.fab-t,.nav kbd,.summary{display:none}
+.nav.sub{display:none}
+.nav~.fabs{bottom:calc(86px + env(safe-area-inset-bottom))}.nav.sub~.fabs{bottom:calc(18px + env(safe-area-inset-bottom))}
+@media (min-width:900px){
+:root{--rail:236px}
+#app{max-width:none;margin:0;padding:0 40px 56px}
+#app.with-nav{padding-left:calc(var(--rail) + 40px)}
+#app>.top,#app>main{max-width:1120px;margin-left:auto;margin-right:auto}
+#app[data-view=book]>.top,#app[data-view=book]>main{max-width:820px}
+.top{padding:34px 0 20px;gap:14px}
+.top h1{font-size:30px;letter-spacing:-.025em;white-space:normal;display:block;line-height:1.2}
+.top .iconbtn{width:44px;height:44px}
+.top .tool-btn{min-height:44px}
+.tool-btn{font-size:14.5px}
+
+/* the rail */
+.nav.sub{display:flex}
+.nav{left:0;top:0;bottom:0;transform:none;width:var(--rail);flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0;padding:24px 14px;background:var(--card);border-right:1px solid var(--line);z-index:6}
+.nav::before{display:none}
+.nav-brand{display:flex;align-items:center;gap:10px;padding:0 8px 22px;font-size:19px;font-weight:800;letter-spacing:-.02em}
+.nav-brand img{border-radius:9px;flex:none}
+.nav .fab{order:1;width:100%;height:46px;padding:0 14px;border-radius:13px;gap:9px;justify-content:center;font-size:15px;font-weight:700;box-shadow:none}
+.nav .fab .ic{width:20px;height:20px}.fab-t{display:inline}
+.nav kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;margin-left:4px;padding:0 5px;border-radius:7px;background:rgba(255,255,255,.22);font:700 11px/1 inherit}
+.dock{order:2;display:flex;flex-direction:column;gap:2px;height:auto;margin-top:18px;padding:0;background:none;border:0;box-shadow:none;border-radius:0;-webkit-backdrop-filter:none;backdrop-filter:none}
+.dock-ind{display:none}
+.nav-i{flex-direction:row;justify-content:flex-start;gap:13px;height:46px;padding:0 13px;border-radius:13px;font-size:15px;font-weight:600;text-align:left}
+.nav-i span{display:block;overflow:visible;-webkit-line-clamp:unset;text-align:left}
+.nav-i .ic{width:22px;height:22px}
+.nav-i.on{background:color-mix(in srgb,var(--brand) 13%,transparent);color:var(--brand)}
+.nav-i.on .ic{transform:none}
+
+/* pages */
+.flow{column-count:2;column-gap:30px}
+.flow>.blk{break-inside:avoid;margin:0 0 30px}
+.flow>.blk>:first-child{margin-top:0}
+.flow>.blk.attn:empty,.flow>.blk.attn:not(:has(.banner)){display:none}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:40px;padding:30px 34px;margin-bottom:26px;border-radius:28px}
+.hero-l,.hero-n,.hero-s{grid-column:1}
+.hero-n{font-size:clamp(40px,4.6vw,56px)}
+.hero-row{grid-column:2;grid-row:1 / span 3;align-self:center;flex-direction:column;flex-wrap:nowrap;gap:22px;margin:0;padding:0 0 0 40px;border-top:0;border-left:1px solid rgba(255,255,255,.18);min-width:190px}
+.hero-row>div{flex:none}.hero-row>div:nth-child(3){text-align:left}.hero-row b{font-size:21px}
+.hero-row:has(> :nth-child(4)){display:grid;grid-template-columns:repeat(2,minmax(150px,auto));gap:20px 36px}
+.hero-oth{grid-column:1 / -1}
+.hero.compact{display:block;padding:24px 28px}.hero.compact .hero-row{flex-direction:row;padding:14px 0 0;margin-top:16px;border-left:0;border-top:1px solid rgba(255,255,255,.18);min-width:0}
+/* the buttons of Home and the books list sit in the title row, left of the gear, instead of a row of their own */
+.toolbar.head{margin:-64px 58px 22px 0;justify-content:flex-end;pointer-events:none}.toolbar.head>*{pointer-events:auto}
+.toolbar{margin-bottom:18px}
+.curswitch{margin-bottom:18px}
+.sec-row{margin:0 2px 12px}.sec-row h2{font-size:17px}
+.sec-h{margin:0 2px 12px}
+.card.pad{padding:8px 20px}
+.tx{padding:13px 16px;margin-bottom:10px}
+.mrow{padding:12px 0}
+.banner{margin-bottom:12px}
+.list{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.day{margin:22px 2px 10px;font-size:13px}
+
+/* transactions: the list, and what it adds up to beside it */
+.txpage{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:34px;align-items:start}
+.summary{display:grid;gap:16px;position:sticky;top:24px}
+.summary .lbl{margin:10px 0 6px}
+.sum-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
+.sum-row b{font-size:18px;font-variant-numeric:tabular-nums}.sum-row.net{border-bottom:0}.sum-row.net b{font-size:21px}
+.summary small{display:block;padding:2px 0 10px}
+.sum-cat{padding:8px 0}.sum-cat .bal-top{font-size:14px}.sum-cat .bal-top b{font-weight:600}.sum-cat .bar{height:6px}
+.txpage .toolbar,.txpage .banner{margin-bottom:14px}
+
+/* the book */
+.tabs{margin-bottom:14px}
+.fab,.fabs{right:44px;bottom:32px}
+.fabs{z-index:6}
+
+/* dialogs in the middle, not sheets from the bottom */
+.overlay,.layer.bottom{align-items:center;padding:24px}
+.sheet{width:min(580px,100%);max-height:min(88dvh,860px);border-radius:26px;padding:22px 26px 26px;box-shadow:0 30px 90px rgba(0,0,0,.4);animation:pop .22s cubic-bezier(.2,.9,.3,1)}
+.grab{display:none}
+.sh-head{margin-bottom:18px}.sh-head h2{font-size:22px}
+.layer.rv{padding:0}
+#toast{left:calc(50% + var(--rail) / 2);bottom:32px}
+#upd,#storewarn{left:calc(50% + var(--rail) / 2);width:min(640px,calc(100% - var(--rail) - 48px));top:18px}
+.setup{max-width:480px;padding-top:12vh}
+.empty.small{padding:30px}
+}
+
+@media (min-width:1500px){
+#app>.top,#app>main{max-width:1240px}
+.flow{column-gap:36px}
+.txpage{grid-template-columns:minmax(0,1fr) 380px}
+}
+/* a pointer can hover: say what is clickable */
+@media (hover:hover) and (min-width:900px){
+.nav-i{transition:background .15s,color .15s}
+.nav-i:not(.on):hover{background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink)}
+.nav .fab:hover{filter:brightness(1.07)}
+.tx:hover,.bk:hover,.banner:hover,.mrow.link-row:hover{background:color-mix(in srgb,var(--brand) 5%,var(--card))}
+.mrow.link-row,.tx,.bk,.banner{transition:background .15s}
+.btn:hover,.tool-btn:hover,.iconbtn:hover,.pc:hover,.tag:hover,.curswitch button:not(.on):hover{filter:brightness(1.05)}
+.btn:hover,.tool-btn:hover,.iconbtn:hover{box-shadow:0 2px 10px rgba(0,0,0,.1)}
+.link:hover{text-decoration:underline}
+.sheet .btn:hover,.sheet .cta:hover{filter:brightness(1.06)}
+}
+
+/* launch splash: shown until the first screen is drawn, then fades away */
+#splash{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:var(--bg);pointer-events:none;transition:opacity .25s ease}
+#splash img{border-radius:22px}#splash b{font-size:26px;letter-spacing:-.01em}
+#splash.gone{opacity:0}
+@media (min-width:900px){#splash img{width:112px;height:112px;border-radius:28px}#splash b{font-size:32px}}
+@media (prefers-reduced-motion:reduce){#splash{transition:none}}

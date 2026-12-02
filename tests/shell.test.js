@@ -34,7 +34,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await p.evaluate(() => { location.hash = 'book/my-money'; }); await p.waitForSelector('.nav [data-v=transactions].on');
   eq(await p.evaluate(() => location.hash), '#transactions', 'an old My money link opens Transactions');
   await p.click('.nav [data-v=home]'); await p.waitForSelector('.bk'); await p.click('.bk:has-text("Flat")'); await p.waitForSelector('.hero.compact');
-  ok(!(await p.$('.nav')) && await p.isVisible('[data-act=back]'), 'a shared book has a back button and its own Add button');
+  ok(!(await p.$('.nav:not(.sub)')) && await p.isVisible('[data-act=back]'), 'a shared book has a back button and its own Add button');
 
   console.log('Shared books list');
   const L = (await dev()).p;
@@ -43,7 +43,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await L.waitForSelector('.bk');
   eq(await L.$$eval('main .bk b', e => e.map(x => x.textContent)), ['Book 5', 'Book 4', 'Book 3'], 'Home shows the three latest');
   await L.click('[data-act=nav][data-v=books]'); await L.waitForSelector('.top h1:has-text("Shared books")');
-  eq(await L.evaluate(() => [location.hash, document.querySelectorAll('main .bk').length, !!document.querySelector('.nav'), !!document.querySelector('[data-act=back]')]), ['#books', 5, false, true], '“See all” lists every book, with a back button');
+  eq(await L.evaluate(() => [location.hash, document.querySelectorAll('main .bk').length, !!document.querySelector('.nav:not(.sub)'), !!document.querySelector('[data-act=back]')]), ['#books', 5, false, true], '“See all” lists every book, with a back button');
   await L.click('.bk:has-text("Book 1")'); await L.waitForSelector('.hero.compact'); await L.click('[data-act=back]'); await L.waitForSelector('.top h1:has-text("Shared books")'); ok(true, 'Back from a book returns to the list');
   await L.click('[data-act=back]'); await L.waitForSelector('.nav [data-v=home].on'); ok(true, 'and Back from the list returns to Home');
   await L.click('.bk:has-text("Book 5")'); await L.waitForSelector('.hero.compact'); await L.click('[data-act=back]'); await L.waitForSelector('.nav [data-v=home].on'); ok(true, 'a book opened from Home goes back to Home');

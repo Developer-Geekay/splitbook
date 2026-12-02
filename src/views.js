@@ -30,11 +30,12 @@ function finishSetup() {
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'sn') { e.preventDefault(); finishSetup(); } });
 document.addEventListener('input', e => { if (e.target && e.target.id === 'sn') { if (!S.ui.setupDraft) S.ui.setupDraft = { name: '', cur: localeCurrency() }; S.ui.setupDraft.name = e.target.value; } });
 
+function hideSplash() { const sp = $('#splash'); if (sp) { sp.classList.add('gone'); setTimeout(() => sp.remove(), 300); } }
 let renderedDay = '';
 function render() {
   const app = $('#app'); if (!app) return;
   if (!me()) ensureMe();
-  if (needsSetup()) { app.innerHTML = setupView(); return; }
+  if (needsSetup()) { app.innerHTML = setupView(); app.classList.remove('with-nav'); delete app.dataset.view; hideSplash(); return; }
   if (S.ui.view === 'book') {                       // book deleted here or on another device → go home
     const bk = S.doc.books[S.ui.bookId];
     if (!bk || bk.deleted) { S.ui.view = 'home'; S.ui.bookId = null; if (location.hash) history.replaceState(null, '', location.pathname + location.search); }
@@ -45,9 +46,11 @@ function render() {
   cached(() => {
     try { app.innerHTML = S.ui.view === 'book' ? bookView() : ({ transactions: transactionsView, accounts: accountsView, insights: insightsView, books: booksView, subscriptions: subscriptionsView }[S.ui.view] || homeView)(); }
     catch (e) { console.error('render', e); app.innerHTML = `<div class="empty"><div class="ico">${icon('alert')}</div><b>${eT("Something went wrong")}</b><p>${eT("Your data is safe on this device")}.</p><button class="btn sm" onclick="location.hash='';location.reload()">${eT("Reload")}</button></div>`; }
+    app.classList.toggle('with-nav', !!app.querySelector('.nav')); app.dataset.view = S.ui.view;
     paintStatus(); fitAmounts(); moveDock();
     if (S.ui.view === 'accounts' || S.ui.view === 'insights') setTimeout(() => refreshPrices(), 0);      // does nothing while prices are fresh
   });
+  hideSplash();
   const inp = typing && $('#addm');
   if (inp) { inp.value = typing.value; if (typing.focus) { inp.focus(); inp.setSelectionRange(typing.from, typing.to); } }
 }
@@ -78,14 +81,15 @@ const backBtn = () => `<button class="iconbtn" data-act="back" aria-label="${eT(
 /* The gear opens the app's settings, except on a shared book, where it opens that book's. */
 const topBar = (title, back, action = '', gear = ['settings', T('Settings')]) => `<header class="top">${back ? backBtn() : ''}<div class="grow"><h1>${title}</h1></div>${action}
   <button class="iconbtn" data-act="${gear[0]}" aria-label="${esc(gear[1])}">${icon('gear')}</button></header>`;
-/* A floating dock for the four main screens, with Add beside it. */
+/* On a phone: a floating dock for the four main screens, with Add beside it. On a wide screen the same markup is a side rail,
+   with the name on top. `sub` is for screens that are not one of the four (a book, the books list): the rail shows there, the dock does not. */
 const NAV_VIEWS = ['home', 'transactions', 'accounts', 'insights'];
 let dockAt = 0;                                           // where the highlight was drawn last, so that it can glide from there
-function navBar(on) {
+function navBar(on, sub) {
   const item = (view, ico, label) => `<button class="nav-i ${on === view ? 'on' : ''}" data-act="nav" data-v="${view}" ${on === view ? 'aria-current="page"' : ''}>${icon(ico)}<span>${esc(label)}</span></button>`;
-  return `<nav class="nav"><div class="dock" data-at="${NAV_VIEWS.indexOf(on)}" style="--i:${dockAt}"><i class="dock-ind" aria-hidden="true"></i>
+  return `<nav class="nav${sub ? ' sub' : ''}" aria-label="SplitBook"><span class="nav-brand"><img src="icons/icon-192.png" alt="" width="32" height="32">SplitBook</span><div class="dock" data-at="${NAV_VIEWS.indexOf(on)}" style="--i:${dockAt}"><i class="dock-ind" aria-hidden="true"></i>
     ${item('home', 'home', T('Home'))}${item('transactions', 'list', T('Transactions'))}${item('accounts', 'wallet', T('Money'))}${item('insights', 'chart', T('Insights'))}</div>
-    <button class="fab" data-act="${on === 'transactions' || on === 'accounts' ? 'add-mine' : 'quick-add'}" aria-label="${eT('Add')}">${icon('plus')}</button></nav>${window.SB_VOICE_BUTTON ? `<div class="fabs"><button class="micfab" data-act="voice" aria-label="${eT('Add by voice')}">🎤</button></div>` : ''}`;
+    ${sub ? '' : `<button class="fab" data-act="${on === 'transactions' || on === 'accounts' ? 'add-mine' : 'quick-add'}" aria-label="${eT('Add')}" title="${eT('Add')} (N)">${icon('plus')}<span class="fab-t">${eT('Add')}</span><kbd>N</kbd></button>`}</nav>${window.SB_VOICE_BUTTON && !sub ? `<div class="fabs"><button class="micfab" data-act="voice" aria-label="${eT('Add by voice')}">🎤</button></div>` : ''}`;
 }
 function moveDock() {
   const d = $('.dock'); if (!d) return;
@@ -94,6 +98,8 @@ function moveDock() {
   d.style.setProperty('--i', to); dockAt = to;
 }
 /* A labelled button for the top-right corner of a screen. */
+/* A block of a page: on a wide screen blocks flow into columns, on a phone they simply follow one another. */
+const blk = html => html ? `<section class="blk">${html}</section>` : '';
 const toolBtn = (act, ico, label, aria = label) => `<button class="tool-btn" data-act="${act}" aria-label="${esc(aria)}">${icon(ico)}<span>${esc(label)}</span></button>`;
 const emptyNote = title => `<div class="empty small"><b>${esc(title)}</b></div>`;
 const whoName = id => (me() && id === me().id) ? T('you') : pname(id);
@@ -208,8 +214,8 @@ function owedCard(books) {
 const HOME_BOOKS = 3;                                    // Home shows the latest few; "See all" lists the rest
 function booksView() {
   const books = sharedBooks();
-  return `${topBar(eT('Shared books'), true)}<main><div class="toolbar">${toolBtn('new-book', 'plus', T('New book'), T('New shared book'))}</div>
-    ${owedCard(books)}${books.length ? `<div class="list">${books.map(bookCard).join('')}</div>` : emptyNote(T('No shared books yet'))}</main>`;
+  return `${topBar(eT('Shared books'), true)}<main><div class="toolbar head">${toolBtn('new-book', 'plus', T('New book'), T('New shared book'))}</div>
+    ${owedCard(books)}${books.length ? `<div class="list">${books.map(bookCard).join('')}</div>` : emptyNote(T('No shared books yet'))}</main>${navBar('home', true)}`;
 }
 
 function homeView() {
@@ -221,10 +227,11 @@ function homeView() {
   const recent = live('entries').sort(newestFirst).slice(0, 5);
   const name = (m && m.name !== 'Me' && m.name) || '';
   return `${topBar(name ? esc(name) : 'SplitBook')}
-    <main><div class="toolbar">${curSwitch()}${toolBtn('new-book', 'plus', T('New book'), T('New shared book'))}</div>${hero}<div id="syncnote">${syncNote()}</div>${dueBanner()}${subBanner()}${billBanner()}
-      <div class="sec-row"><h2>${eT('Recent transactions')}</h2>${recent.length ? `<button class="link" data-act="nav" data-v="transactions">${eT('See all')}${icon('next')}</button>` : ''}</div>
-      ${recent.length ? recent.map(e => anyRow(e, entryCur(e) || cur)).join('') : emptyNote(T('No transactions yet'))}
-      ${books.length ? `<div class="sec-row"><h2>${eT("Shared books")}</h2><button class="link" data-act="nav" data-v="books">${eT('See all')}${icon('next')}</button></div>${owedCard(books)}<div class="list">${books.slice(0, HOME_BOOKS).map(bookCard).join('')}</div>` : ''}</main>${navBar('home')}`;
+    <main><div class="toolbar head">${curSwitch()}${toolBtn('new-book', 'plus', T('New book'), T('New shared book'))}</div>${hero}
+      <div class="flow"><section class="blk attn"><div id="syncnote">${syncNote()}</div>${dueBanner()}${subBanner()}${billBanner()}</section>
+      ${blk(`<div class="sec-row"><h2>${eT('Recent transactions')}</h2>${recent.length ? `<button class="link" data-act="nav" data-v="transactions">${eT('See all')}${icon('next')}</button>` : ''}</div>
+      ${recent.length ? recent.map(e => anyRow(e, entryCur(e) || cur)).join('') : emptyNote(T('No transactions yet'))}`)}
+      ${books.length ? blk(`<div class="sec-row"><h2>${eT("Shared books")}</h2><button class="link" data-act="nav" data-v="books">${eT('See all')}${icon('next')}</button></div>${owedCard(books)}<div class="list">${books.slice(0, HOME_BOOKS).map(bookCard).join('')}</div>`) : ''}</div></main>${navBar('home')}`;
 }
 
 /* ───────────────────────── transactions: every entry, or those of one account ───────────────────────── */
@@ -256,7 +263,21 @@ function transactionsView() {
     + (days ? `<button class="tag on" data-act="clear-range" aria-label="${eT('Clear')}: ${esc(rangeLabel(S.ui.range))}"><span>${esc(rangeLabel(S.ui.range))}</span>${icon('close')}</button>` : '');
   const bar = choice ? `<div class="toolbar"><div class="tags">${showing}</div>${toolBtn('filter', 'filter', T('Filter'))}</div>` : '';
   const extra = only || days ? '' : transferBanner() + recurringBlock(personalBook());
-  return `${topBar(eT('Transactions'))}<main>${bar}${extra}${list.length ? dayList(list, e => anyRow(e, cur)) : emptyNote(days ? T('No transactions in these dates') : T('No transactions yet'))}</main>${navBar('transactions')}`;
+  return `${topBar(eT('Transactions'))}<main class="txpage"><div class="txmain">${bar}${extra}${list.length ? dayList(list, e => anyRow(e, cur)) : emptyNote(days ? T('No transactions in these dates') : T('No transactions yet'))}</div>${txSummary(list, cur, only, days)}</main>${navBar('transactions')}`;
+}
+/* What the entries shown come to: income, spending, and where the spending went. Wide screens only. */
+function txSummary(list, cur, only, days) {
+  if (!list.length) return '';
+  const ids = new Set(list.map(e => e.id)), rows = costRows(cur).filter(r => ids.has(r.e.id)), exp = rows.filter(r => r.cost);
+  const inc = sumBy(rows, r => r.inc), out = sumBy(rows, r => r.cost), by = new Map();
+  for (const r of exp) { const who = r.b.personal && owingOf(r.e), k = who ? owingParent(who) : r.b.personal && assetOf(r.e) ? T('Assets') : r.b.personal && subOf(r.e) ? T('Subscriptions') : catName(r.cat) || T('Other'); by.set(k, (by.get(k) || 0) + r.cost); }
+  const top = [...by].sort((a, b) => b[1] - a[1]).slice(0, 6), max = Math.max(1, ...top.map(x => x[1]));
+  const what = [days && rangeLabel(S.ui.range), only && accountName(only)].filter(Boolean).join(' · ') || T('Everything shown');
+  return `<aside class="summary" aria-label="${eT('Summary')}"><div class="card pad"><div class="lbl">${esc(what)}</div>
+    <div class="sum-row"><span>${eT('Income')}</span><b class="pos">${fmt(inc, cur)}</b></div><div class="sum-row"><span>${eT('Spent')}</span><b>${fmt(out, cur)}</b></div>
+    <div class="sum-row net"><span>${eT('Net')}</span><b class="${inc - out < 0 ? 'neg' : 'pos'}">${money(inc - out, cur, true)}</b></div>
+    <small class="muted">${esc(Tn(list.length, '{n} entry', '{n} entries'))}</small></div>
+    ${top.length ? `<div class="card pad"><div class="lbl">${eT('Where it went')}</div>${top.map(([k, v]) => `<div class="sum-cat"><div class="bal-top"><b>${esc(k)}</b><span>${fmt(v, cur)}</span></div><div class="bar"><i class="neg" style="width:${v / max * 100}%"></i></div></div>`).join('')}</div>` : ''}</aside>`;
 }
 
 /* Which currency, account and dates the Transactions screen shows. A choice applies at once; own dates with Apply. */
@@ -289,7 +310,7 @@ function filterSheet() {
 }
 
 function accountsView() {
-  return `${topBar(eT('Money'), false, toolBtn('add-account', 'plus', T('Add account')))}<main>${netWorthCard()}<div class="sec-row"><h2>${eT('Accounts')}</h2></div>${accountsTab()}${owingSection('lent')}${owingSection('borrowed')}${assetSection()}${subSection()}</main>${navBar('accounts')}`;
+  return `${topBar(eT('Money'), false, toolBtn('add-account', 'plus', T('Add account')))}<main><div class="flow">${blk(netWorthCard())}${blk(`<div class="sec-row"><h2>${eT('Accounts')}</h2></div>${accountsTab()}`)}${blk(owingSection('lent'))}${blk(owingSection('borrowed'))}${blk(assetSection())}${blk(subSection())}</div></main>${navBar('accounts')}`;
 }
 
 function bookView() {
@@ -323,7 +344,7 @@ function bookView() {
   }
   if (tab === 'entries') body = recurringBlock(b) + body;
   return `${topBar(esc(b.emoji || '📒') + ' ' + esc(b.name), true, '', ['edit-book', T('Edit book')])}
-    <main>${hero}<div class="tabs" role="tablist">${tabs}</div>${body}</main>
+    <main class="narrow">${hero}<div class="tabs" role="tablist">${tabs}</div>${body}</main>${navBar('home', true)}
     ${tab === 'entries' || tab === 'balances' ? `<div class="fabs">${window.SB_VOICE_BUTTON ? `<button class="micfab" data-act="voice" aria-label="${eT('Add by voice')}">🎤</button>` : ''}<button class="fab" data-act="new-entry" aria-label="${eT("Add expense")}"><i>${icon('plus')}</i><span>${eT("Add expense")}</span></button></div>` : ''}`;
 }
 
