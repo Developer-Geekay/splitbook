@@ -88,10 +88,10 @@ function subSection() {
 function subscriptionsView() {
   const all = subReport(), due = all.filter(r => r.state === 'overdue' || r.state === 'due'), active = all.filter(r => r.state === 'ok' || r.state === 'open'), closed = all.filter(r => r.state === 'closed');
   const costs = subCosts(all);
-  const group = (label, rows) => rows.length ? `<div class="sec-row"><h2>${label} <small class="muted">${rows.length}</small></h2></div>${subCard(rows)}` : '';
-  return `${topBar(eT('Subscriptions'), true, toolBtn('add-sub', 'plus', T('Add'), T('Add subscription')))}<main>
-    ${costs.length ? `<div class="card pad" id="subcost">${costs.map(([c, v]) => `<div class="worth"><div class="bal-top"><b>${esc(c)}</b><span>${eT('{amt}/mo', { amt: fmt(v, c) })}</span></div><small class="muted">${eT('{amt} a year', { amt: fmt(v * 12, c) })}</small></div>`).join('')}</div>` : ''}
-    ${group(eT('Due'), due)}${group(eT('Active'), active)}${group(eT('Closed'), closed)}${all.length ? '' : emptyNote(T('Nothing recorded'))}</main>`;
+  const group = (label, rows) => rows.length ? blk(`<div class="sec-row"><h2>${label} <small class="muted">${rows.length}</small></h2></div>${subCard(rows)}`) : '';
+  return `${topBar(eT('Subscriptions'), true, toolBtn('add-sub', 'plus', T('Add'), T('Add subscription')))}<main><div class="flow">
+    ${costs.length ? `<section class="blk"><div class="card pad" id="subcost">${costs.map(([c, v]) => `<div class="worth"><div class="bal-top"><b>${esc(c)}</b><span>${eT('{amt}/mo', { amt: fmt(v, c) })}</span></div><small class="muted">${eT('{amt} a year', { amt: fmt(v * 12, c) })}</small></div>`).join('')}</div></section>` : ''}
+    ${group(eT('Due'), due)}${group(eT('Active'), active)}${group(eT('Closed'), closed)}</div>${all.length ? '' : emptyNote(T('Nothing recorded'))}</main>${navBar('accounts', true)}`;
 }
 
 /* ───────────────────────── one subscription ───────────────────────── */

@@ -216,9 +216,7 @@ function insightsView() {
     <div class="mrow tot"><b>${eT("Committed outgoings")}</b><span>${fmt(D.fixedOut, cur)}<small class="muted">/${eT("mo")}</small> · ${fmt(D.fixedOut * 12, cur)}<small class="muted">/${eT("yr")}</small></span></div></div>` : '';
   const exp = D.exposure.length ? `<div class="sec-h">${eT("Shared books · your position")}</div><div class="card pad">${D.exposure.map(x => `<button class="mrow link-row" data-act="open-book" data-id="${esc(x.book.id)}"><span class="tx-ico sm">${esc(x.book.emoji || '📒')}</span><div class="grow"><b>${esc(x.book.name)}</b></div><span class="${x.mine > 0 ? 'pos' : x.mine < 0 ? 'neg' : 'muted'}">${Math.abs(x.mine) < 1 ? eT('settled') : money(x.mine, cur, true)}</span></button>`).join('')}</div>` : '';
   const top = D.top.length ? `<div class="sec-h">${eT("Biggest spends · last 90 days")}</div><div class="card pad">${D.top.map(r => `<button class="mrow link-row" data-act="edit-entry" data-id="${esc(r.e.id)}"><span class="tx-ico sm">${glyph(r.e.cat || '🧾')}</span><div class="grow"><b>${esc(r.e.desc)}</b><br><small class="muted">${shortDate(r.date)}${r.shared ? ' · ' + esc(T('your share')) : ''}${r.e.receipts && r.e.receipts.length ? ' · ' + icon('clip') : ''}</small></div><span>${fmt(r.cost, cur)}</span></button>`).join('')}</div>` : '';
-  return hdr + `<main>${curSwitch()}${hero}
-    <div class="sec-h">${eT("Net worth · 12 months")}</div><div class="card pad chartcard">${lineChart(D.series.map(x => x.v), D.series.map(x => x.label), cur)}</div>
-    ${check}
-    <div class="sec-h">${eT("Cash flow · 12 months")}</div><div class="card pad chartcard">${barChart(D.months)}<div class="legend"><span><i class="bi"></i>${eT("Income")}</span><span><i class="be"></i>${eT("Spending")}</span></div>${stats}</div>
-    ${monthCard(cur)}${cats}${rec}${exp}${top}</main>${navBar('insights')}`;
+  const worth = `<div class="sec-h">${eT("Net worth · 12 months")}</div><div class="card pad chartcard">${lineChart(D.series.map(x => x.v), D.series.map(x => x.label), cur)}</div>`;
+  const flow = `<div class="sec-h">${eT("Cash flow · 12 months")}</div><div class="card pad chartcard">${barChart(D.months)}<div class="legend"><span><i class="bi"></i>${eT("Income")}</span><span><i class="be"></i>${eT("Spending")}</span></div>${stats}</div>`;
+  return hdr + `<main>${curSwitch()}${hero}<div class="flow">${blk(worth)}${blk(check)}${blk(flow)}${blk(monthCard(cur))}${blk(cats)}${blk(rec)}${blk(exp)}${blk(top)}</div></main>${navBar('insights')}`;
 }

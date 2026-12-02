@@ -38,7 +38,8 @@ function requestToken(interactive) {
           client_id: cid, scope: SCOPE, callback: r => tokenReq && tokenReq.ok(r),
           error_callback: e => tokenReq && tokenReq.fail(new Error(e.type || 'auth error')),
         });
-        tokenClient.requestAccessToken({ prompt: req.interactive && !S.meta.wasSignedIn ? 'consent' : '' });
+        const who = S.meta.owner || (S.meta.user && S.meta.user.email) || '';      // naming the account lets Google answer at once, with no chooser, so the silent refresh is over in a blink
+        tokenClient.requestAccessToken({ prompt: req.interactive && !S.meta.wasSignedIn ? 'consent' : '', ...(S.meta.wasSignedIn && who.includes('@') ? { hint: who } : {}) });
       } catch (e) { done(fail, e); }                       // offline, script blocked: not a refusal, so try again later
     };
   });
@@ -119,7 +120,10 @@ let syncing = false, lastRun = 0;
    while something is being entered or changed. Everything else is by hand (Settings → Sync now, or pull to refresh). */
 const AUTO_SYNC = 30e3;
 const calm = () => !document.hidden && S.ui.view === 'home' && !needsSetup() && !$('.overlay') && !$('.layer');
-function autoSync() { return S.meta.wasSignedIn && !syncing && now() - lastRun >= AUTO_SYNC && calm() ? sync(false) : Promise.resolve(); }
+/* An expired Google token can only be renewed through a brief hidden popup, which flickers. So the automatic run renews it only when
+   there is something to upload; otherwise it waits until the token is still good, or you pull to refresh / tap Sync now. */
+const needsToken = () => haveToken() || S.meta.dirty;
+function autoSync() { return S.meta.wasSignedIn && !syncing && now() - lastRun >= AUTO_SYNC && calm() && needsToken() ? sync(false) : Promise.resolve(); }
 async function sync(interactive) {
   if (syncing || erasing || !S.meta.wasSignedIn || !navigator.onLine) return;
   if (!interactive && !haveToken() && (!S.meta.token || silentFailed)) return paintStatus();
