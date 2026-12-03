@@ -24,7 +24,7 @@ const views = ['', 'transactions', 'accounts', 'insights', 'books', 'book/trip',
     ok(!over.length, `${w}px: no sideways scrolling on any page ${over.join(', ')}`);
     await p.evaluate(() => { location.hash = ''; }); await p.waitForTimeout(150);
     const rail = await p.evaluate(() => {
-      const n = document.querySelector('.nav:not(.sub)').getBoundingClientRect(), i = [...document.querySelectorAll('.nav-i')].map(e => e.getBoundingClientRect().top);
+      const n = document.querySelector('.nav:not(.sub)').getBoundingClientRect(), i = [...document.querySelectorAll('.nav-i')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect().top);
       return { left: Math.round(n.left), w: Math.round(n.width), full: n.height >= innerHeight - 1, stacked: i.every((t, k) => !k || t > i[k - 1]), brand: getComputedStyle(document.querySelector('.nav-brand')).display !== 'none' };
     });
     ok(rail.left === 0 && rail.w > 150 && rail.w < 300 && rail.full && rail.stacked && rail.brand, `${w}px: navigation is a left rail with the brand and stacked items ${JSON.stringify(rail)}`);

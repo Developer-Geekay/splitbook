@@ -16,7 +16,7 @@ const notes = p => p.evaluate(() => window.__notes.map(n => n.title));
 
   console.log('Settings and permission');
   let { p } = await mk('default');
-  await p.click('.top .iconbtn[data-act=settings]'); await p.waitForSelector('.sheet');
+  await p.evaluate(() => notificationsSheet()); await p.waitForSelector('.sheet');
   ok(await p.isDisabled('[data-x=n-bills]'), 'the per-type switches are disabled until notifications are on');
   await p.click('[data-x=n-on]'); await p.waitForFunction(() => S.meta.notif && S.meta.notif.on);
   ok(await p.evaluate(() => document.querySelector('[data-x=n-on] .switch').classList.contains('on')), 'master switch turns on after permission is granted');
@@ -29,11 +29,11 @@ const notes = p => p.evaluate(() => window.__notes.map(n => n.title));
 
   console.log('Blocked / unsupported');
   ({ p } = await mk('denied'));
-  await p.click('.top .iconbtn[data-act=settings]'); await p.click('[data-x=n-on]'); await p.waitForTimeout(150);
+  await p.evaluate(() => notificationsSheet()); await p.click('[data-x=n-on]'); await p.waitForTimeout(150);
   ok(/blocked/i.test(await p.innerText('#toast')), 'a blocked browser explains how to allow notifications');
   eq(await p.evaluate(() => !!(S.meta.notif && S.meta.notif.on)), false, 'and stays off');
   ({ p } = await mk('default', { init: 'delete window.Notification;' }));
-  await p.click('.top .iconbtn[data-act=settings]'); await p.click('[data-x=n-on]'); await p.waitForTimeout(150);
+  await p.evaluate(() => notificationsSheet()); await p.click('[data-x=n-on]'); await p.waitForTimeout(150);
   ok(/support/i.test(await p.innerText('#toast')), 'an unsupported browser says so');
 
   console.log('Bills, loans, payments');

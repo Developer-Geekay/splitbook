@@ -63,7 +63,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   const sm = await p.evaluate(() => { const d = new Date(); return Array.from({ length: 6 }, (_, i) => { const x = new Date(d.getFullYear(), d.getMonth() - (5 - i), 1); return ymd(x).slice(0, 7); }).map(k => monthStats(PERSONAL_ID, k)); });
   const keys = await p.evaluate(() => { const d = new Date(); return Array.from({ length: 6 }, (_, i) => ymd(new Date(d.getFullYear(), d.getMonth() - (5 - i), 1)).slice(0, 7)); });
   ok(keys.every((k, i) => sm[i].inc === (raw[k] ? raw[k].inc : 0) && sm[i].exp === (raw[k] ? raw[k].exp : 0)), 'month figures equal an independent sum of the raw entries');
-  await p.click('.nav [data-v=insights]'); await p.waitForSelector('#nw');
+  await p.evaluate(() => { location.hash = 'insights'; }); await p.waitForSelector('#nw');
   ok(/where it goes/i.test(await p.innerText('#app')) && /Food/.test(await p.innerText('#app')), 'Insights shows the spending-by-category breakdown');
 
   console.log('Edit / delete a personal entry updates immediately');

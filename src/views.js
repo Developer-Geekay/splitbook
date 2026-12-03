@@ -44,7 +44,7 @@ function render() {
     ? { value: old.value, focus: document.activeElement === old, from: old.selectionStart, to: old.selectionEnd } : null;
   renderedDay = isoDay(Date.now());
   cached(() => {
-    try { app.innerHTML = S.ui.view === 'book' ? bookView() : ({ transactions: transactionsView, accounts: accountsView, insights: insightsView, books: booksView, subscriptions: subscriptionsView }[S.ui.view] || homeView)(); }
+    try { app.innerHTML = S.ui.view === 'book' ? bookView() : ({ transactions: transactionsView, accounts: accountsView, insights: insightsView, books: booksView, subscriptions: subscriptionsView, people: peopleView }[S.ui.view] || homeView)(); }
     catch (e) { console.error('render', e); app.innerHTML = `<div class="empty"><div class="ico">${icon('alert')}</div><b>${eT("Something went wrong")}</b><p>${eT("Your data is safe on this device")}.</p><button class="btn sm" onclick="location.hash='';location.reload()">${eT("Reload")}</button></div>`; }
     app.classList.toggle('with-nav', !!app.querySelector('.nav')); app.dataset.view = S.ui.view;
     paintStatus(); fitAmounts(); moveDock();
@@ -83,12 +83,12 @@ const topBar = (title, back, action = '', gear = ['settings', T('Settings')]) =>
   <button class="iconbtn" data-act="${gear[0]}" aria-label="${esc(gear[1])}">${icon('gear')}</button></header>`;
 /* On a phone: a floating dock for the four main screens, with Add beside it. On a wide screen the same markup is a side rail,
    with the name on top. `sub` is for screens that are not one of the four (a book, the books list): the rail shows there, the dock does not. */
-const NAV_VIEWS = ['home', 'transactions', 'accounts', 'insights'];
+const NAV_AT = { home: 0, transactions: 1, accounts: 2 };          // everything else (Insights, Friends & family) is under More, the fourth slot
 let dockAt = 0;                                           // where the highlight was drawn last, so that it can glide from there
 function navBar(on, sub) {
-  const item = (view, ico, label) => `<button class="nav-i ${on === view ? 'on' : ''}" data-act="nav" data-v="${view}" ${on === view ? 'aria-current="page"' : ''}>${icon(ico)}<span>${esc(label)}</span></button>`;
-  return `<nav class="nav${sub ? ' sub' : ''}" aria-label="SplitBook"><span class="nav-brand"><img src="icons/icon-192.png" alt="" width="32" height="32">SplitBook</span><div class="dock" data-at="${NAV_VIEWS.indexOf(on)}" style="--i:${dockAt}"><i class="dock-ind" aria-hidden="true"></i>
-    ${item('home', 'home', T('Home'))}${item('transactions', 'list', T('Transactions'))}${item('accounts', 'wallet', T('Money'))}${item('insights', 'chart', T('Insights'))}</div>
+  const item = (view, ico, label, cls = '') => `<button class="nav-i ${cls} ${on === view ? 'on' : ''}" data-act="nav" data-v="${view}" ${on === view ? 'aria-current="page"' : ''}>${icon(ico)}<span>${esc(label)}</span></button>`;
+  return `<nav class="nav${sub ? ' sub' : ''}" aria-label="SplitBook"><span class="nav-brand"><img src="icons/icon-192.png" alt="" width="32" height="32">SplitBook</span><div class="dock" data-at="${NAV_AT[on] ?? 3}" style="--i:${dockAt}"><i class="dock-ind" aria-hidden="true"></i>
+    ${item('home', 'home', T('Home'))}${item('transactions', 'list', T('Transactions'))}${item('accounts', 'wallet', T('Money'))}${item('insights', 'chart', T('Insights'), 'nav-d')}${item('people', 'user', T('Friends & family'), 'nav-d')}<button class="nav-i nav-m ${on === 'insights' || on === 'people' ? 'on' : ''}" data-act="more" aria-haspopup="dialog">${icon('more')}<span>${eT('More')}</span></button></div>
     ${sub ? '' : `<button class="fab" data-act="${on === 'transactions' || on === 'accounts' ? 'add-mine' : 'quick-add'}" aria-label="${eT('Add')}" title="${eT('Add')} (N)">${icon('plus')}<span class="fab-t">${eT('Add')}</span><kbd>N</kbd></button>`}</nav>${window.SB_VOICE_BUTTON && !sub ? `<div class="fabs"><button class="micfab" data-act="voice" aria-label="${eT('Add by voice')}">🎤</button></div>` : ''}`;
 }
 function moveDock() {
