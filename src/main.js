@@ -107,7 +107,6 @@ window.addEventListener('online', () => { render(); autoSync(); priceTried = {};
 window.addEventListener('offline', () => { render(); toast(T('Offline — everything is saved on this device')); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { materializeRecurring(); checkAlerts(); autoSync(); } });
 setInterval(() => { if (!document.hidden) { if (renderedDay && renderedDay !== isoDay(Date.now())) render(); materializeRecurring(); checkAlerts(); } }, 15000);
-setInterval(autoSync, 3000);                                    // asks often; syncs only when it is allowed to
 window.addEventListener('focus', () => autoSync());
 window.addEventListener('storage', e => { if (e.key === 'sb.erased' && e.newValue) { erasing = true; location.reload(); } else if (e.key === 'sb.doc' && !erasing) { S.doc = sanitizeDoc(jget('sb.doc', S.doc)); render(); } });
 for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, e => e.preventDefault(), { passive: false });   // iPhone pinch: Safari ignores the viewport setting

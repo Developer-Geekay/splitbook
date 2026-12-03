@@ -38,7 +38,12 @@ function settingsSheet() {
     else if (x === 'pcur') { const c = await pickCurrency(personalBook().currency); if (c && c !== personalBook().currency) { changeCurrency(PERSONAL_ID, c); toast(T('Currency updated')); settingsSheet(); } }
     else if (x === 'in') { closeSheet(); await signIn(); }
     else if (x === 'out') { closeSheet(); signOut(); }
-    else if (x === 'sync') { closeSheet(); await sync(true); toast(S.sync.state === 'err' ? T('Sync failed: {e}', { e: S.sync.error }) : T('Synced ✓')); }
+    else if (x === 'sync') {
+      const btn = e.target.closest('[data-x=sync]'); btn.disabled = true; btn.textContent = T('Syncing…');       // stay here until it is done
+      await sync(true);
+      if ($('.overlay') === o) settingsSheet();                                                              // the account card shows the new status
+      toast(S.sync.state === 'err' ? T('Sync failed: {e}', { e: S.sync.error }) : T('Synced ✓'));
+    }
     else if (x === 'upd-check') { const r = await checkForUpdate(); if (r === 'found') closeSheet(); else toast(r === 'offline' ? T('You are offline') : T("You're on the latest version")); }
     else if (x === 'upd-reset') { if (await askConfirm({ title: T('Reset app cache?'), message: T('This clears the saved app files and reloads the latest version. Your books and entries are not deleted.'), ok: T('Reset') })) resetAppCache(); }
     else if (x === 'savename') { const n = $('#myname', o).value.trim(); if (m && n) { put('people', { ...m, name: n }); toast(T('Saved')); } }
@@ -116,28 +121,30 @@ function clearSampleData() {
 }
 
 /* ---- appearance and notifications: their own sheets, opened from More ---- */
-function appearanceSheet() {
-  const o = openSheet(`<div class="sh-head"><h2>${eT('Appearance')}</h2><button class="iconbtn" data-x="close" aria-label="${eT("Close")}">${icon('close')}</button></div>
+function appearanceSheet(fromMore) {
+  const o = openSheet(`<div class="sh-head">${fromMore ? `<button class="iconbtn" data-x="back" aria-label="${eT('Back')}">${icon('back')}</button>` : ''}<h2>${eT('Appearance')}</h2><button class="iconbtn" data-x="close" aria-label="${eT("Close")}">${icon('close')}</button></div>
     <div class="swatches" id="accents">${ACCENTS.map(a => `<button class="pc ${accent() === a ? 'on' : ''}" data-x="accent" data-v="${a}" aria-pressed="${accent() === a}"><i class="swatch" data-c="${a}"></i> ${esc(accentName(a))}</button>`).join('')}</div>`);
   o.addEventListener('click', e => {
     const x = e.target.closest('[data-x]')?.dataset.x; if (!x) return;
     if (x === 'close') closeSheet();
+    else if (x === 'back') { closeSheet(); moreSheet(); }
     else if (x === 'accent') {
       const t = e.target.closest('[data-x]'); setAccent(t.dataset.v);
       o.querySelectorAll('[data-x=accent]').forEach(b => { const on = b === t; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     }
   });
 }
-function notificationsSheet() {
-  const o = openSheet(`<div class="sh-head"><h2>${eT('Notifications')}</h2><button class="iconbtn" data-x="close" aria-label="${eT("Close")}">${icon('close')}</button></div>
+function notificationsSheet(fromMore) {
+  const o = openSheet(`<div class="sh-head">${fromMore ? `<button class="iconbtn" data-x="back" aria-label="${eT('Back')}">${icon('back')}</button>` : ''}<h2>${eT('Notifications')}</h2><button class="iconbtn" data-x="close" aria-label="${eT("Close")}">${icon('close')}</button></div>
     <div class="card pad">${[['on', T('Remind me about bills, dues and payments')], ['bills', T('Bills')], ['loans', T('Loans & dues')], ['activity', T('Payments & activity')]].map(([k, t]) => { const nn = S.meta.notif || {}, on = k === 'on' ? nn.on && notifGranted() : nn.on && nn[k] !== false;
       return `<button class="togrow nrow ${k === 'on' ? '' : 'sub'}" data-x="n-${k}" ${k !== 'on' && !(nn.on && notifGranted()) ? 'disabled' : ''}><div class="grow"><b>${esc(t)}</b></div><span class="switch ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}"><i></i></span></button>`; }).join('')}
       ${S.meta.notif && S.meta.notif.on && notifGranted() ? `<button class="btn" data-x="n-test">${eT('Send a test notification')}</button>` : ''}</div>`);
   o.addEventListener('click', async e => {
     const x = e.target.closest('[data-x]')?.dataset.x; if (!x) return;
     if (x === 'close') closeSheet();
-    else if (x === 'n-on') { await setNotif(!(S.meta.notif && S.meta.notif.on && notifGranted())); notificationsSheet(); }
-    else if (x === 'n-bills' || x === 'n-loans' || x === 'n-activity') { const k = x.slice(2); S.meta.notif = { ...S.meta.notif, [k]: S.meta.notif[k] === false }; persist(); checkAlerts(true); notificationsSheet(); }
+    else if (x === 'back') { closeSheet(); moreSheet(); }
+    else if (x === 'n-on') { await setNotif(!(S.meta.notif && S.meta.notif.on && notifGranted())); notificationsSheet(fromMore); }
+    else if (x === 'n-bills' || x === 'n-loans' || x === 'n-activity') { const k = x.slice(2); S.meta.notif = { ...S.meta.notif, [k]: S.meta.notif[k] === false }; persist(); checkAlerts(true); notificationsSheet(fromMore); }
     else if (x === 'n-test') { showNote({ key: 'test:' + now(), title: T('Notifications are on'), body: T('You will be reminded about bills, dues and payments.') }); }
   });
 }

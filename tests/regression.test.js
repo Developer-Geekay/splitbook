@@ -100,7 +100,7 @@ const addBook = p => p.evaluate(() => {
     await new Promise(r => setTimeout(r, 250)); put('people', { id: 'second', name: 'Second', createdAt: 1 }); await running;
   });
   eq(await C.p.evaluate(() => S.meta.dirty), true, 'a change made during an upload is still pending');
-  await C.p.evaluate(() => { go(''); lastRun = 0; });                            // back on the dashboard, 30 s later
+  await C.p.evaluate(() => { go(''); }); await C.p.waitForFunction(() => S.ui.view === 'home'); await C.p.evaluate(() => { lastRun = 0; autoSync(); });                            // back on the dashboard, 30 s later
   await C.p.waitForFunction(() => !S.meta.dirty, null, { timeout: 8000 }); ok(!!drive.doc().people.second, 'and is uploaded by the next automatic sync');
 
   console.log('Editing a recurring original');

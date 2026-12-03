@@ -84,19 +84,20 @@ const topBar = (title, back, action = '', gear = ['settings', T('Settings')]) =>
 /* On a phone: a floating dock for the four main screens, with Add beside it. On a wide screen the same markup is a side rail,
    with the name on top. `sub` is for screens that are not one of the four (a book, the books list): the rail shows there, the dock does not. */
 const NAV_AT = { home: 0, transactions: 1, accounts: 2 };          // everything else (Insights, Friends & family) is under More, the fourth slot
-let dockAt = 0;                                           // where the highlight was drawn last, so that it can glide from there
+let dockX = 0, dockW = 0;                                 // where the highlight was drawn last, so that it can glide from there
 function navBar(on, sub) {
   const item = (view, ico, label, cls = '') => `<button class="nav-i ${cls} ${on === view ? 'on' : ''}" data-act="nav" data-v="${view}" ${on === view ? 'aria-current="page"' : ''}>${icon(ico)}<span>${esc(label)}</span></button>`;
-  return `<nav class="nav${sub ? ' sub' : ''}" aria-label="SplitBook"><span class="nav-brand"><img src="icons/icon-192.png" alt="" width="32" height="32">SplitBook</span><div class="dock" data-at="${NAV_AT[on] ?? 3}" style="--i:${dockAt}"><i class="dock-ind" aria-hidden="true"></i>
+  return `<nav class="nav${sub ? ' sub' : ''}" aria-label="SplitBook"><span class="nav-brand"><img src="icons/icon-192.png" alt="" width="32" height="32">SplitBook</span><div class="dock" data-at="${NAV_AT[on] ?? 3}" style="--x:${dockX}px;--w:${dockW}px"><i class="dock-ind" aria-hidden="true"></i>
     ${item('home', 'home', T('Home'))}${item('transactions', 'list', T('Transactions'))}${item('accounts', 'wallet', T('Money'))}${item('insights', 'chart', T('Insights'), 'nav-d')}${item('people', 'user', T('Friends & family'), 'nav-d')}<button class="nav-i nav-m ${on === 'insights' || on === 'people' ? 'on' : ''}" data-act="more" aria-haspopup="dialog">${icon('more')}<span>${eT('More')}</span></button></div>
     ${sub ? '' : `<button class="fab" data-act="${on === 'transactions' || on === 'accounts' ? 'add-mine' : 'quick-add'}" aria-label="${eT('Add')}" title="${eT('Add')} (N)">${icon('plus')}<span class="fab-t">${eT('Add')}</span><kbd>N</kbd></button>`}</nav>${window.SB_VOICE_BUTTON && !sub ? `<div class="fabs"><button class="micfab" data-act="voice" aria-label="${eT('Add by voice')}">🎤</button></div>` : ''}`;
 }
+function dockSpot(d) { const b = [...d.querySelectorAll('.nav-i')].filter(e => e.offsetParent)[+d.dataset.at]; return b ? [b.offsetLeft, b.offsetWidth] : null; }
 function moveDock() {
-  const d = $('.dock'); if (!d) return;
-  const to = +d.dataset.at; if (to === dockAt) return;
-  void d.firstElementChild.offsetWidth;                   // draw at the old place first, so the move is animated
-  d.style.setProperty('--i', to); dockAt = to;
+  const d = $('.dock'); if (!d) return; const s = dockSpot(d); if (!s || (s[0] === dockX && s[1] === dockW)) return;
+  if (dockW) void d.firstElementChild.offsetWidth;        // draw at the old place first, so the move is animated (not on the very first draw)
+  d.style.setProperty('--x', s[0] + 'px'); d.style.setProperty('--w', s[1] + 'px'); [dockX, dockW] = s;
 }
+window.addEventListener('resize', () => moveDock());
 /* A labelled button for the top-right corner of a screen. */
 /* A block of a page: on a wide screen blocks flow into columns, on a phone they simply follow one another. */
 const blk = html => html ? `<section class="blk">${html}</section>` : '';
