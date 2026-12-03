@@ -169,7 +169,7 @@ function billBanner() {
 function personalRow(e, cur) {
   if (e.type === 'transfer') {
     const a = transferAmount(e, cur);
-    return `<button class="tx" data-act="edit-entry" data-id="${esc(e.id)}"><span class="tx-ico pay">${icon('transfer')}</span><span class="tx-mid"><b>${esc(e.desc || T('Transfer'))}</b><small>${esc(transferRoute(e))}${rcMark(e)}</small></span>
+    return `<button class="tx" data-act="edit-entry" data-id="${esc(e.id)}"><span class="tx-ico pay">${icon('transfer')}</span><span class="tx-mid"><b>${esc(e.desc || T('Transfer'))}</b><small>${esc(transferRoute(e))}${e.with ? ` · <span class="chip">${e.dir === 'in' ? '←' : '→'} ${esc(pname(e.with))}</span> ${esc(T((PURPOSES.find(p => p[0] === e.purpose) || PURPOSES[2])[1]))}` : ''}${rcMark(e)}</small></span>
       <span class="tx-end"><b class="muted">${a.main}</b>${a.other ? `<small class="muted">${a.other}</small>` : ''}</span></button>`;
   }
   const inc = e.type === 'income', who = owingOf(e), sub = subOf(e), held = assetOf(e);
@@ -253,17 +253,19 @@ function rangeLabel(range) {
 function transactionsView() {
   const only = accountById(S.ui.acc), cur = only ? only.currency : viewCurrency(), offered = currencies();
   const days = rangeDays(S.ui.range);
-  const list = live('entries').filter(e => !days || (e.date >= days[0] && e.date <= days[1])).filter(e => e.bookId === PERSONAL_ID ? (only ? touchesAcc(e, only.id) : touchesCur(e, cur))
+  const who = S.ui.with && person(S.ui.with) && !person(S.ui.with).deleted ? S.ui.with : null;
+  const list = live('entries').filter(e => !days || (e.date >= days[0] && e.date <= days[1])).filter(e => !who || e.with === who).filter(e => e.bookId === PERSONAL_ID ? (only ? touchesAcc(e, only.id) : touchesCur(e, cur))
     : !only && (entryCur(e) === cur || !offered.includes(entryCur(e)))).sort(newestFirst);    // a book in a currency without its own tab shows in every one
   /* What is being shown, with one button to change it. */
-  const choice = currencies().length > 1 || accountList().length > 1 || live('entries').length > 0 || !!days;
+  const choice = currencies().length > 1 || accountList().length > 1 || live('entries').length > 0 || !!days || !!who;
   const showing = (currencies().length > 1 ? `<span class="tag">${esc(cur)}</span>` : '') + (only
     ? `<button class="tag on" data-act="filter-acc" data-v="" aria-label="${eT('Clear')}: ${esc(accountName(only))}">${typeIcon(only.type)}<span>${esc(accountName(only))}</span>${icon('close')}</button>`
     : accountList().length > 1 ? `<span class="tag">${eT('All accounts')}</span>` : '')
+    + (who ? `<button class="tag on" data-act="clear-with" aria-label="${eT('Clear')}: ${esc(pname(who))}"><span>↔ ${esc(pname(who))}</span>${icon('close')}</button>` : '')
     + (days ? `<button class="tag on" data-act="clear-range" aria-label="${eT('Clear')}: ${esc(rangeLabel(S.ui.range))}"><span>${esc(rangeLabel(S.ui.range))}</span>${icon('close')}</button>` : '');
   const bar = choice ? `<div class="toolbar"><div class="tags">${showing}</div>${toolBtn('filter', 'filter', T('Filter'))}</div>` : '';
-  const extra = only || days ? '' : transferBanner() + recurringBlock(personalBook());
-  return `${topBar(eT('Transactions'))}<main class="txpage"><div class="txmain">${bar}${extra}${list.length ? dayList(list, e => anyRow(e, cur)) : emptyNote(days ? T('No transactions in these dates') : T('No transactions yet'))}</div>${txSummary(list, cur, only, days)}</main>${navBar('transactions')}`;
+  const extra = only || days || who ? '' : transferBanner() + recurringBlock(personalBook());
+  return `${topBar(eT('Transactions'))}<main class="txpage"><div class="txmain">${bar}${who ? personCard(who, list, cur) : ''}${extra}${list.length ? dayList(list, e => anyRow(e, cur)) : emptyNote(days ? T('No transactions in these dates') : T('No transactions yet'))}</div>${who ? '' : txSummary(list, cur, only, days)}</main>${navBar('transactions')}`;
 }
 /* What the entries shown come to: income, spending, and where the spending went. Wide screens only. */
 function txSummary(list, cur, only, days) {
@@ -290,6 +292,7 @@ function filterSheet() {
     root.innerHTML = `<div class="sh-head"><h2>${eT('Filter')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
       ${curs.length > 1 ? `<div class="lbl">${eT('Currency')}</div><div class="pcs">${curs.map(c => `<button class="pc ${c === cur ? 'on' : ''}" data-x="fcur" data-v="${c}" aria-pressed="${c === cur}">${c}</button>`).join('')}</div>` : ''}
       <div class="lbl">${eT('Accounts')}</div><div class="pcs">${chip('', T('All'), '')}${accountList().filter(a => a.currency === cur).map(a => chip(a.id, accountName(a), typeIcon(a.type))).join('')}</div>
+      ${hasPersonTransfers() ? `<div class="lbl">${eT('With')}</div><div class="pcs">${[['', T('All')], ...Object.keys(heldWith().per).filter(i => person(i) && !person(i).deleted).map(i => [i, pname(i)])].map(([i, l]) => `<button class="pc ${(S.ui.with || '') === i ? 'on' : ''}" data-x="fwith" data-v="${esc(i)}" aria-pressed="${(S.ui.with || '') === i}"><span class="pn">${esc(i ? '↔ ' + l : l)}</span></button>`).join('')}</div>` : ''}
       <div class="lbl">${eT('Dates')}</div><div class="pcs" id="franges">${[['', T('All time')], ['month', T('This month')], ['last', T('Last month')], ['year', T('This year')], ['custom', T('Choose dates')]].map(([k, l]) => { const on = own ? k === 'custom' : k === ((S.ui.range || {}).kind || ''); return `<button class="pc ${on ? 'on' : ''}" data-x="frange" data-v="${k}" aria-pressed="${on}">${esc(l)}</button>`; }).join('')}</div>
       ${own ? `<div class="row2"><label class="field"><span>${eT('From')}</span><input id="ff" type="date" value="${esc((S.ui.range && S.ui.range.from) || '')}"></label><label class="field"><span>${eT('To')}</span><input id="ft" type="date" value="${esc((S.ui.range && S.ui.range.to) || '')}"></label></div><button class="cta" data-x="fapply">${eT('Apply')}</button>` : ''}`;
   };
@@ -300,6 +303,7 @@ function filterSheet() {
     if (x === 'close') closeSheet();
     else if (x === 'fcur') { setViewCurrency(v); draw(); }
     else if (x === 'facc') { S.ui.acc = v || null; S.ui.limit = 40; closeSheet(); render(); }
+    else if (x === 'fwith') { S.ui.with = v || null; S.ui.limit = 40; closeSheet(); render(); }
     else if (x === 'frange') { if (v === 'custom') { own = true; draw(); } else show(v ? { kind: v } : null); }
     else if (x === 'fapply') {
       let from = $('#ff', root).value, to = $('#ft', root).value;
@@ -310,7 +314,7 @@ function filterSheet() {
 }
 
 function accountsView() {
-  return `${topBar(eT('Money'), false, toolBtn('add-account', 'plus', T('Add account')))}<main><div class="flow">${blk(netWorthCard())}${blk(`<div class="sec-row"><h2>${eT('Accounts')}</h2></div>${accountsTab()}`)}${blk(owingSection('lent'))}${blk(owingSection('borrowed'))}${blk(assetSection())}${blk(subSection())}</div></main>${navBar('accounts')}`;
+  return `${topBar(eT('Money'), false, toolBtn('add-account', 'plus', T('Add account')))}<main><div class="flow">${blk(netWorthCard())}${blk(`<div class="sec-row"><h2>${eT('Accounts')}</h2></div>${accountsTab()}`)}${blk(peopleSection())}${blk(owingSection('lent'))}${blk(owingSection('borrowed'))}${blk(assetSection())}${blk(subSection())}</div></main>${navBar('accounts')}`;
 }
 
 function bookView() {

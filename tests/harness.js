@@ -82,4 +82,10 @@ function appSource() {
 }
 /* The made-up books some tests work on; the app itself ships no demo data. */
 const addDemoData = page => page.addScriptTag({ path: path.join(__dirname, 'demo-data.js') });
-module.exports = { makeDrive, newDevice, signIn, addIndicFonts, layoutDetect, skipSetup, appSource, addDemoData };
+/* The Add form keeps its quiet extras behind “More details”, and picks category / account from a list. */
+async function more(p) { if (!(await p.$('#form .more')) && (await p.$('#form [data-x=more]'))) await p.click('[data-x=more]'); }
+/* Receipts live in a small sheet opened from the paperclip. */
+async function attach(p) { if (!(await p.$('.layer #rfile')) && (await p.$('#form [data-x=attach]'))) await p.click('#form [data-x=attach]'); }
+async function closeAttach(p) { if (await p.$('.layer #rcsheet')) { await p.click('.layer #rcsheet [data-x=x]'); await p.waitForSelector('.layer #rcsheet', { state: 'detached' }); } }
+async function pick(p, row, value) { await p.click('[data-x=' + row + ']'); await p.click('.layer .picker [data-v="' + value + '"]'); }
+module.exports = { more, pick, attach, closeAttach, makeDrive, newDevice, signIn, addIndicFonts, layoutDetect, skipSetup, appSource, addDemoData };

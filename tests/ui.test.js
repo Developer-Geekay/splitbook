@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
-const { skipSetup, appSource } = require('./harness');
+const { skipSetup, appSource, more, pick } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 
@@ -82,8 +82,8 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
 
   console.log('Repeat is a chip row, not a dropdown');
   await p.click('.fab'); await p.fill('#ea', '99'); await p.fill('#ed', 'Streaming');
-  eq(await p.$$eval('[data-x=rep]', r => r.map(x => x.textContent.trim())), ['Never', 'Weekly', 'Monthly', 'Yearly'], 'four options');
-  await p.click('[data-x=rep][data-v=weekly]'); await p.click('[data-x=save]');
+  await more(p); eq(await p.$$eval('[data-x=rep]', r => r.map(x => x.textContent.trim())), ['Never', 'Weekly', 'Monthly', 'Yearly'], 'four options');
+  await (await more(p), p).click('[data-x=rep][data-v=weekly]'); await p.click('[data-x=save]');
   eq(await p.evaluate(() => live('entries').find(e => e.desc === 'Streaming' && e.repeat).repeat), 'weekly', 'choice is saved');
 
   console.log('My money currency from Settings');

@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
-const { makeDrive, newDevice } = require('./harness');
+const { makeDrive, newDevice, more, pick } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 
@@ -48,8 +48,8 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   console.log('Add form: currency chip, date/note layout');
   await p.setViewportSize({ width: 320, height: 700 }); await p.evaluate(() => { S.ui.view = 'home'; render(); });
   await p.evaluate(() => { entrySheet(null, null, 'my-money'); }); await p.waitForSelector('#form .curchip');
-  const r = await p.evaluate(() => { const a = document.querySelector('#edt').getBoundingClientRect(), n = document.querySelector('#en').getBoundingClientRect(); return [a.right <= n.left + 1, a.left >= 0, n.right <= innerWidth]; });
-  eq(r, [true, true, true], 'date and note sit side by side without overlapping at 320px');
+  const r = await p.evaluate(() => { const a = document.querySelector('#edt').getBoundingClientRect(), k = [...document.querySelectorAll('#form .pick')].map(e => e.getBoundingClientRect()); return [a.left >= 0 && a.right <= innerWidth, k.length > 0 && k.every(x => x.left >= 0 && x.right <= innerWidth)]; });
+  eq(r, [true, true], 'the date and the pick rows fit the screen at 320px');
   await p.click('#form .curchip'); await p.fill('#cq', 'USD'); await p.click('.layer .cur-row[data-v=USD]');
   await p.waitForSelector('.dlg [data-x=ok]'); await p.waitForTimeout(500); await p.click('.dlg [data-x=ok]');
   await p.waitForFunction(() => /USD/.test(document.querySelector('#form .curchip').innerText));

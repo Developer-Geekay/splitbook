@@ -62,8 +62,8 @@ function sharedPosition() {
 function netWorthCard() {
   const shared = sharedPosition(), all = [...new Set([...currencies(), ...Object.keys(shared)])];
   const rows = all.map(c => {
-    const have = balanceOf(c), o = owingTotals(c), s = shared[c] || { owed: 0, owe: 0 }, owed = o.lent + s.owed, owe = o.borrowed + s.owe, held = assetsValue(c), worth = have + held + owed - owe;
-    const parts = owed || owe || held ? [[T('Accounts'), money(have, c)], held && [T('Assets'), fmt(held, c)], owed && [T('Owed to you'), fmt(owed, c)], owe && [T('You owe'), fmt(owe, c)]].filter(Boolean) : [];
+    const have = balanceOf(c), o = owingTotals(c), s = shared[c] || { owed: 0, owe: 0 }, owed = o.lent + s.owed, owe = o.borrowed + s.owe, held = assetsValue(c), others = heldWith().tot[c] || 0, worth = have + held + owed - owe + others;
+    const parts = owed || owe || held || others ? [[T('Accounts'), money(have, c)], held && [T('Assets'), fmt(held, c)], others && [T('Held with others'), money(others, c)], owed && [T('Owed to you'), fmt(owed, c)], owe && [T('You owe'), fmt(owe, c)]].filter(Boolean) : [];
     return `<div class="worth"><div class="bal-top"><b>${esc(c)}</b><span class="${worth < 0 ? 'neg' : ''}">${money(worth, c)}</span></div>${parts.length ? `<small class="muted">${parts.map(([k, v]) => `<span>${esc(k)} ${esc(v)}</span>`).join(' · ')}</small>` : ''}</div>`;
   });
   return `<div class="sec-h">${eT('Net worth')}</div><div class="card pad" id="worth">${rows.join('')}</div>`;

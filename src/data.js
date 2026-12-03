@@ -104,7 +104,7 @@ function cleanRecord(coll, id, r) {
   }
   const o = { ...r, id, updatedAt: cleanNum(r.updatedAt) };
   if (o.createdAt !== undefined) o.createdAt = cleanNum(o.createdAt);
-  if (coll === 'people') { o.name = cleanStr(o.name, 200, '?'); return o; }
+  if (coll === 'people') { o.name = cleanStr(o.name, 200, '?'); if (o.group !== undefined && !['friends', 'family'].includes(o.group)) delete o.group; return o; }
   if (coll === 'books') {
     o.name = cleanStr(o.name, 200, '?'); o.emoji = cleanStr(o.emoji, 16, '📒');
     if (!/^[A-Z]{3}$/.test(o.currency)) o.currency = 'INR';
@@ -144,6 +144,8 @@ function cleanRecord(coll, id, r) {
   o.amount = Math.round(cleanNum(o.amount));
   for (const k of ['accountId', 'toAccountId']) if (o[k] !== undefined && !safeId(o[k])) delete o[k];
   if (o.type === 'transfer') o.toAmount = Math.round(cleanNum(o.toAmount, o.amount)); else { delete o.toAccountId; delete o.toAmount; }
+  if (o.type === 'transfer' && safeId(o.with)) { o.dir = o.dir === 'in' ? 'in' : 'out'; o.purpose = ['backup', 'holding', 'other'].includes(o.purpose) ? o.purpose : 'other'; delete o.toAccountId; o.toAmount = o.amount; }      // money moved to or from a person: not spending, not a loan
+  else { delete o.with; delete o.dir; delete o.purpose; }
   if (o.sub !== undefined && !(safeId(o.sub) && o.type === 'expense')) delete o.sub;      // the subscription an expense paid
   if (o.asset !== undefined) {                     // the asset an expense paid into, or an income came from
     const w = o.asset, whole = v => Math.max(0, Math.round(cleanNum(v))), value = isObj(w) ? whole(w.value) : 0, qty = isObj(w) ? Math.max(0, cleanNum(w.qty)) : 0;

@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
-const { makeDrive, newDevice, signIn, layoutDetect, addDemoData } = require('./harness');
+const { makeDrive, newDevice, signIn, layoutDetect, addDemoData, more, pick, attach, closeAttach } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 
@@ -211,11 +211,11 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
     await pg.addStyleTag({ content: '*{font-family:"DejaVu Sans",Verdana,sans-serif !important;letter-spacing:.015em}' });   /* worst-case wide font: CI runners render wider than a dev machine */ const chk = async n => { const r = await pg.evaluate(detect); if (r.length) bad[n] = r; };
     await addDemoData(pg); await pg.evaluate(() => { loadSampleData(); const R = 'smp-p-ravi'; S.doc.people[R].name = 'Bartholomew Montgomery-Smythe'; S.doc.people['smp-p-meera'].name = 'Alexandria Vandersloot'; touched(); });
     await pg.click('.fab'); await pg.waitForSelector('.sheet'); await pg.fill('#ea', '9876543.21'); await pg.fill('#ed', 'A very long description of what this expense was actually for'); await chk('personal expense');
-    await pg.click('[data-x=type][data-v=income]'); await chk('personal income'); await pg.click('[data-x=rep][data-v=monthly]'); await chk('income + repeat');
-    await pg.setInputFiles('#rfile', { name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') }); await pg.waitForSelector('.rc-th'); await chk('with receipt'); await pg.click('[data-x=close]');
+    await pg.click('[data-x=type][data-v=income]'); await chk('personal income'); await (await more(pg), pg).click('[data-x=rep][data-v=monthly]'); await chk('income + repeat');
+    await (await attach(pg), pg).setInputFiles('#rfile', { name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') }); await pg.waitForSelector('.rc-th'); await chk('with receipt'); await closeAttach(pg); await pg.click('[data-x=close]');
     await pg.evaluate(() => { location.hash = 'book/smp-b-goa'; }); await pg.waitForSelector('.hero.compact'); await pg.click('.fab'); await pg.fill('#ea', '9876543.21'); await chk('shared equal');
-    await pg.click('[data-x=custom]'); for (const m of ['exact', 'percent', 'shares']) { await pg.click(`[data-x=method][data-v=${m}]`); await chk('custom ' + m); } await pg.click('[data-x=custom]');
-    await pg.click('[data-x=cat][data-v="💸"]'); await chk('loan'); await pg.click('[data-x=type][data-v=settle]'); await chk('payment'); await pg.click('[data-x=close]');
+    await (await more(pg), pg).click('[data-x=custom]'); for (const m of ['exact', 'percent', 'shares']) { await pg.click(`[data-x=method][data-v=${m}]`); await chk('custom ' + m); } await (await more(pg), pg).click('[data-x=custom]');
+    await pick(pg, 'pickcat', '💸'); await chk('loan'); await pg.click('[data-x=type][data-v=settle]'); await chk('payment'); await pg.click('[data-x=close]');
     await pg.click('[data-act=tab][data-tab=members]'); await pg.click('[data-act=edit-book]'); await chk('edit book'); await pg.click('[data-x=cur]'); await chk('currency picker'); await pg.keyboard.press('Escape'); await pg.click('[data-x=close]');
     await pg.click('[data-act=edit-book]'); await pg.click('[data-x=del]'); await chk('confirm dialog'); await pg.click('.dlg [data-x=no]'); await pg.click('[data-x=close]'); await pg.evaluate(() => { location.hash = ''; }); await pg.waitForSelector('.nav');
     await pg.click('.top .iconbtn[data-act=settings]'); await chk('settings'); await pg.keyboard.press('Escape');

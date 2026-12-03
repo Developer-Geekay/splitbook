@@ -45,10 +45,10 @@ function insightsData(asOf = isoDay(Date.now())) {
     if (b.currency === cur) { if (mine > 0) owed += mine; else owe += -mine; exposure.push({ book: b, mine }); }
     else { const o = others[b.currency] = others[b.currency] || { owed: 0, owe: 0 }; if (mine > 0) o.owed += mine; else o.owe += -mine; }
   }
-  for (const c of pb ? currencies() : []) if (c !== cur) { const o = owingTotals(c), v = balanceOf(c, asOf) + assetsValue(c) + o.lent - o.borrowed; if (v) (others[c] = others[c] || { owed: 0, owe: 0 }).cash = v; }   // account balances
+  for (const c of pb ? currencies() : []) if (c !== cur) { const o = owingTotals(c), v = balanceOf(c, asOf) + assetsValue(c) + o.lent - o.borrowed + (heldWith(asOf).tot[c] || 0); if (v) (others[c] = others[c] || { owed: 0, owe: 0 }).cash = v; }   // account balances
   const people = pb ? owingReport(asOf) : [], mine = pb ? owingTotals(cur) : { lent: 0, borrowed: 0 };      // lent and borrowed
   const held = pb ? assetReport().filter(r => r.currency === cur) : [], assets = sumBy(held, r => r.value);
-  const netWorth = cash + assets + owed - owe + mine.lent - mine.borrowed;
+  const netWorth = cash + assets + owed - owe + mine.lent - mine.borrowed + (pb ? heldWith(asOf).tot[cur] || 0 : 0);
   const ledger = pb ? accountList().filter(a => a.currency === cur && a.opening).map(a => [a.openingDate || '0000-00-00', a.opening]) : [];
   /* what was bought without an entry, from that day; and today the difference between worth and money put in */
   for (const r of held) {
@@ -64,6 +64,7 @@ function insightsData(asOf = isoDay(Date.now())) {
       if (asset && asset.currency === cur) ledger.push([e.date, e.type === 'expense' ? assetValueOf(e) : -assetValueOf(e)]);      // the money is now in the asset
       if (who && who.currency === cur) ledger.push([e.date, e.type === 'expense' ? owingValue(e) : -owingValue(e)]);   // what is owed moves the other way
       if (e.type === 'income' && mineCur) ledger.push([e.date, e.amount]); else if (e.type === 'expense' && mineCur) ledger.push([e.date, -e.amount]);
+      else if (e.type === 'transfer' && e.with) { /* the money is only held elsewhere: net worth does not move */ }
       else if (e.type === 'transfer') { if (mineCur) ledger.push([e.date, -e.amount]); const to = accountById(e.toAccountId); if (to && to.currency === cur) ledger.push([e.date, e.toAmount]); }
     } else if (b.currency === cur && m && e.type !== 'income') ledger.push([e.date, (e.paidBy === m.id ? e.amount : 0) - (e.split[m.id] || 0)]);
   }

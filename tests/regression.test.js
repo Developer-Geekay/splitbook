@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
 const assert = require('assert');
 const fs = require('fs'), os = require('os'), path = require('path');
 const { start } = require('./serve');
-const { makeDrive, newDevice, signIn } = require('./harness');
+const { makeDrive, newDevice, signIn, more, pick } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -41,7 +41,7 @@ const addBook = p => p.evaluate(() => {
 
   console.log('Negative splits');
   ({ p } = await dev()); await addBook(p);
-  await p.click('.fab'); await p.fill('#ea', '100'); await p.fill('#ed', 'x'); await p.click('[data-x=custom]');
+  await p.click('.fab'); await p.fill('#ea', '100'); await p.fill('#ed', 'x'); await (await more(p), p).click('[data-x=custom]');
   for (const [method, values] of [['exact', ['150', '-50']], ['percent', ['150', '-50']], ['shares', ['3', '-1']]]) {
     await p.click(`[data-x=method][data-v=${method}]`);
     const inputs = await p.$$('input.val'); await inputs[0].fill(values[0]); await inputs[1].fill(values[1]); await p.click('#savebtn');
