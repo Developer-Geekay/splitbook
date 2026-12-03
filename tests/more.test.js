@@ -1,0 +1,80 @@
+// The More tab (Insights, Friends & family, Appearance, Notifications, Settings) and the Friends & family screen.
+const { chromium } = require('playwright');
+const { start } = require('./serve');
+const { makeDrive, newDevice, layoutDetect, pick } = require('./harness');
+let pass = 0; const failures = [];
+const ok = (c, m) => { if (c) pass++; else failures.push(m); console.log(c ? '  ✓' : '  ✗', m); };
+const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
+const home = async p => { await p.evaluate(() => { location.hash = ''; }); await p.waitForSelector('.nav [data-v=home].on'); };
+
+(async () => {
+  const srv = await start(), URL = 'http://localhost:' + srv.address().port + '/index.html', b = await chromium.launch(), devs = [];
+  const dev = async o => { const d = await newDevice(b, URL, makeDrive(), o); devs.push(d); return d; };
+  const { p } = await dev({ width: 390, height: 844 });
+
+  console.log('The bottom bar on a phone');
+  eq(await p.$$eval('.dock .nav-i', e => e.filter(x => x.offsetParent).map(x => x.querySelector('span').textContent)), ['Home', 'Transactions', 'Money', 'More'], 'Home, Transactions, Money and More');
+  ok(await p.$$eval('.dock .nav-i', e => e.filter(x => x.offsetParent).every(x => { const s = x.querySelector('span'); return s.scrollWidth <= s.clientWidth && s.getBoundingClientRect().width <= x.getBoundingClientRect().width; })), 'every label fits inside its button');
+  for (const w of [320, 360]) { await p.setViewportSize({ width: w, height: 700 }); ok(await p.$$eval('.dock .nav-i', e => e.filter(x => x.offsetParent).every(x => { const s = x.querySelector('span'); return s.scrollWidth <= s.clientWidth + 1; })), `${w}px: labels still fit`); }
+  await p.setViewportSize({ width: 390, height: 844 });
+
+  console.log('The More menu');
+  await p.click('.dock [data-act=more]'); await p.waitForSelector('.more-list');
+  eq(await p.$$eval('.more-list .cur-row b', e => e.map(x => x.textContent)), ['Insights', 'Friends & family', 'Appearance', 'Notifications', 'Settings'], 'Insights, Friends & family, Appearance, Notifications and Settings');
+  eq(await p.evaluate(layoutDetect), [], 'the menu fits the screen');
+  await p.click('.more-list [data-x=insights]'); await p.waitForSelector('.dock .nav-m.on');
+  ok(await p.evaluate(() => location.hash === '#insights' && document.querySelector('.dock .nav-m').classList.contains('on')), 'Insights opens, and More stays highlighted');
+  await p.click('.dock [data-act=more]'); await p.click('.more-list [data-x=people]'); await p.waitForFunction(() => location.hash === '#people' && /no one yet/i.test(document.querySelector('main').innerText));
+  ok(/no one yet/i.test(await p.innerText('main')) && await p.evaluate(() => location.hash === '#people' && document.querySelector('.dock .nav-m').classList.contains('on')), 'Friends & family opens with an invitation to add someone');
+  await home(p);
+
+  console.log('Appearance, Notifications, Settings');
+  await p.click('.dock [data-act=more]'); await p.click('.more-list [data-x=appearance]'); await p.waitForSelector('#accents');
+  await p.click('[data-x=accent][data-v=teal]'); eq(await p.evaluate(() => S.meta.accent), 'teal', 'Appearance changes the accent colour');
+  await p.click('.sheet [data-x=close]');
+  await p.click('.dock [data-act=more]'); await p.click('.more-list [data-x=notifications]'); await p.waitForSelector('[data-x=n-on]');
+  ok(await p.isVisible('[data-x=n-bills]') && !(await p.$('#accents')), 'Notifications has its own switches');
+  await p.click('.sheet [data-x=close]');
+  await p.click('.dock [data-act=more]'); await p.click('.more-list [data-x=settings]'); await p.waitForSelector('[data-x=lang]');
+  ok(!(await p.$('#accents')) && !(await p.$('[data-x=n-on]')), 'Settings no longer repeats them');
+  await p.click('.sheet [data-x=close]');
+
+  console.log('Friends & family screen');
+  await p.evaluate(() => { location.hash = 'people'; }); await p.waitForSelector('[data-act=add-person]');
+  await p.click('main [data-act=add-person]'); await p.waitForSelector('#pn');
+  await p.click('.sheet [data-x=psave]'); ok(/Enter a name/i.test(await p.innerText('#toast')), 'a name is needed');
+  await p.fill('#pn', 'Dilip'); await p.click('[data-x=pgroup][data-v=family]'); await p.click('.sheet [data-x=psave]'); await p.waitForSelector('.prow');
+  eq(await p.evaluate(() => live('people').filter(x => !x.isMe).map(x => [x.name, x.group])), [['Dilip', 'family']], 'the person is saved in Family');
+  ok(/Family/.test(await p.innerText('main')) && /Dilip/.test(await p.innerText('main')) && /no transfers yet/i.test(await p.innerText('main')), 'and listed under Family');
+  await p.click('[data-act=edit-person]'); await p.fill('#pn', 'Dilip K'); await p.click('[data-x=pgroup][data-v=friends]'); await p.click('.sheet [data-x=psave]');
+  await p.waitForFunction(() => /Friends/.test(document.querySelector('main').innerText));
+  eq(await p.evaluate(() => live('people').filter(x => !x.isMe).map(x => [x.name, x.group])), [['Dilip K', 'friends']], 'name and group can be changed');
+
+  console.log('Using the person, and what stops a removal');
+  await p.evaluate(() => { put('accounts', { id: 'bank', name: 'HDFC', type: 'bank', currency: 'INR', opening: 10000000, openingDate: '', createdAt: now() }); setViewCurrency('INR'); });
+  await home(p); await p.click('.nav .fab'); await p.click('[data-x=type][data-v=transfer]'); await p.click('[data-x=tkind][data-v=person]'); await p.fill('#ea', '2500');
+  await p.click('[data-x=pickperson]'); ok(/Dilip K/.test(await p.innerText('.layer .picker')), 'a person added here is offered in the transfer form');
+  await p.click('.layer .picker .cur-row:has-text("Dilip K")'); await p.click('[data-x=save]'); await p.waitForSelector('#form', { state: 'detached' });
+  await p.evaluate(() => { location.hash = 'people'; }); await p.waitForSelector('.prow');
+  ok(/2,500/.test(await p.innerText('.prow')) && /1 transfer/.test(await p.innerText('.prow')), 'the screen shows what is held with them');
+  await p.click('[data-act=edit-person]'); await p.click('[data-x=pdel]'); ok(/cannot be removed/.test(await p.innerText('#toast')), 'a person with a transfer cannot be removed');
+  await p.click('.sheet [data-x=close]');
+  await p.click('[data-act=add-person]'); await p.fill('#pn', 'Spare'); await p.click('.sheet [data-x=psave]'); await p.waitForFunction(() => /Spare/.test(document.querySelector('main').innerText));
+  await p.click('.prow:has-text("Spare") [data-act=edit-person]'); await p.click('[data-x=pdel]'); await p.waitForFunction(() => !/Spare/.test(document.querySelector('main').innerText));
+  ok(true, 'a person nobody uses can be removed');
+  await p.click('.prow:has-text("Dilip K") .pmain'); await p.waitForSelector('.person-card'); ok(/2,500/.test(await p.innerText('.person-card')), 'tapping a person lists their transfers');
+
+  console.log('On a laptop');
+  const L = (await dev({ width: 1280, height: 800 })).p;
+  eq(await L.$$eval('.dock .nav-i', e => e.filter(x => x.offsetParent).map(x => x.querySelector('span').textContent)), ['Home', 'Transactions', 'Money', 'Insights', 'Friends & family'], 'the rail lists Insights and Friends & family directly');
+  await L.click('.dock [data-v=people]'); await L.waitForSelector('.empty'); await L.waitForSelector('.dock [data-v=people].on'); ok(await L.evaluate(() => location.hash === '#people' && document.querySelector('.dock [data-v=people]').classList.contains('on')), 'and highlights the one you are on');
+  await L.click('.dock [data-v=insights]'); await L.waitForFunction(() => location.hash === '#insights'); ok(true, 'Insights is one click away');
+
+  console.log('Small screen');
+  const S3 = (await dev({ width: 320, height: 640 })).p; await S3.click('.dock [data-act=more]'); await S3.waitForSelector('.more-list');
+  eq(await S3.evaluate(layoutDetect), [], '320px: the menu fits');
+  ok(devs.every(d => d.p.errors.length === 0), 'no JS errors ' + devs.flatMap(d => d.p.errors).join(' | '));
+  await b.close(); srv.close();
+  console.log(failures.length ? `\nFAIL: ${failures.length} check(s) failed, ${pass} passed` : `\nMORE PASS (${pass} checks)`);
+  process.exitCode = failures.length ? 1 : 0;
+})().catch(e => { console.error('FAIL', e.message || e); process.exit(1); });

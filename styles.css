@@ -593,3 +593,11 @@ html.standalone,html.standalone body{overscroll-behavior-y:contain}
 .person-card .sum-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:5px 0}.person-card .sum-row.net{border-top:1px solid var(--line);margin-top:4px;padding-top:9px}
 .datepick input{font-size:14.5px}
 @media (max-width:480px){.datepick input::-webkit-calendar-picker-indicator{display:none}}
+
+/* More tab: Insights and Friends & family sit in the dock only on a laptop rail; on a phone they are behind More */
+.nav-d{display:none}
+.nav-i{font-size:10px}.nav-i span{letter-spacing:-.01em}
+.more-list .cur-row small{display:block}
+.prow{display:flex;align-items:center;gap:12px}.prow .pmain{display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:left}.prow .pmain .grow{min-width:0}
+.prow .acc-edit{width:34px;height:34px;display:grid;place-items:center;flex:none;border-radius:50%;color:var(--muted)}
+@media (min-width:900px){.nav-d{display:flex}.nav-m{display:none}}

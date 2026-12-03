@@ -13,10 +13,10 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
 
   console.log('Navigation');
   const A = await dev(), p = A.p;
-  eq(await p.$$eval('.nav-i span', e => e.map(x => x.textContent)), ['Home', 'Transactions', 'Money', 'Insights'], 'four screens in the bottom bar');
+  eq(await p.$$eval('.nav-i span', e => e.filter(x => x.offsetParent).map(x => x.textContent)), ['Home', 'Transactions', 'Money', 'More'], 'four screens in the bottom bar');
   eq((await p.$$('.fab')).length, 1, 'one Add button');
   for (const [view, title] of [['transactions', 'Transactions'], ['accounts', 'Money'], ['insights', 'Insights'], ['home', 'SplitBook']]) {
-    await p.click(`.nav [data-v=${view}]`); await p.waitForSelector(`.nav [data-v=${view}].on`);
+    if (view === 'insights') { await p.click('.dock [data-act=more]'); await p.click('.more-list [data-x=insights]'); await p.waitForSelector('.nav .nav-m.on'); } else { await p.click(`.nav [data-v=${view}]`); await p.waitForSelector(`.nav [data-v=${view}].on`); }
     eq(await p.evaluate(() => [S.ui.view, document.querySelector('.top h1').textContent, document.querySelectorAll('[aria-current=page]').length]), [view, title, 1], `${title}: its title, and its tab highlighted`);
     ok(await p.isVisible('.top [data-act=settings]') && !(await p.$('[data-act=back]')), `${title}: Settings at the top, no back button`);
   }
@@ -123,7 +123,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
     const probe = document.body.appendChild(document.createElement('i')), val = n => { probe.style.color = `var(${n})`; return getComputedStyle(probe).color; };
     const out = { link: Math.min(ratio(val('--brand'), val('--bg')), ratio(val('--brand'), val('--card'))), onBrand: Math.min(ratio(val('--on-brand'), val('--brand')), ratio(val('--on-brand'), val('--brand2'))), brand: val('--brand') }; probe.remove(); return out;
   });
-  await y.evaluate(() => { location.hash = ''; }); await y.click('.top [data-act=settings]');
+  await y.evaluate(() => { location.hash = ''; }); await y.evaluate(() => appearanceSheet());
   const offered = await y.$$eval('[data-x=accent]', e => e.map(x => x.dataset.v)); eq(offered, ['indigo', 'blue', 'teal', 'green', 'orange', 'pink', 'graphite'], 'seven colours to choose from');
   const seen = new Set(), weak = [];
   for (const scheme of ['light', 'dark']) {
@@ -134,7 +134,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   ok(seen.size >= 14, 'and each looks different');
   await y.emulateMedia({ colorScheme: 'light' }); await y.click('[data-x=accent][data-v=teal]'); eq(await y.evaluate(() => [document.documentElement.dataset.accent, S.meta.accent, document.querySelector('meta[name=theme-color]').content, document.querySelectorAll('[data-x=accent].on').length]), ['teal', 'teal', '#0f766e', 1], 'chosen at once, with the browser bar');
   await y.reload(); await y.waitForSelector('.nav'); eq(await y.evaluate(() => document.documentElement.dataset.accent), 'teal', 'and remembered');
-  await y.click('.top [data-act=settings]'); await y.click('[data-x=accent][data-v=indigo]'); eq(await y.evaluate(() => document.documentElement.dataset.accent || null), null, 'indigo is the default');
+  await y.evaluate(() => appearanceSheet()); await y.click('[data-x=accent][data-v=indigo]'); eq(await y.evaluate(() => document.documentElement.dataset.accent || null), null, 'indigo is the default');
   await y.evaluate(() => closeSheet());
   eq(await y.evaluate(() => { location.hash = ''; route(); return ['.hero', '.nav .fab'].map(s => { const v = getComputedStyle(document.querySelector(s)).boxShadow; return v === 'none' || /^[^,]*(([^)]*))?[^,]*inset$/.test(v); }); }), [true, true], 'no coloured drop shadow under the balance card or the Add button');
 
