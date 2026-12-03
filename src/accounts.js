@@ -55,6 +55,7 @@ function accountBalances(asOf) {
     const id = accountOf(e).id;
     if (e.type === 'income') bal[id] += e.amount;
     else if (e.type === 'expense') bal[id] -= e.amount;
+    else if (e.type === 'transfer' && e.with) bal[id] += e.dir === 'in' ? e.amount : -e.amount;
     else if (e.type === 'transfer') { bal[id] -= e.amount; const to = accountById(e.toAccountId); if (to) bal[to.id] += e.toAmount; }
   }
   return bal;
@@ -189,9 +190,10 @@ function confirmAllTransfers() {
 
 /* ───────────────────────── screens ───────────────────────── */
 const accountLabel = a => accountName(a) + (currencies().length > 1 ? ' · ' + a.currency : '');
-const transferRoute = e => { const to = accountById(e.toAccountId); return `${accountName(accountOf(e))} → ${to ? accountName(to) : '?'}`; };
+const transferRoute = e => { if (e.with) return accountName(accountOf(e)); const to = accountById(e.toAccountId); return `${accountName(accountOf(e))} → ${to ? accountName(to) : '?'}`; };
 /* How a transfer reads in a list: seen from the currency being shown. */
 function transferAmount(e, cur) {
+  if (e.with) return { main: (e.dir === 'in' ? '+' : '−') + fmt(e.amount, accountOf(e).currency), other: '' };
   const from = accountOf(e).currency, to = (accountById(e.toAccountId) || {}).currency;
   const main = from === to ? fmt(e.amount, from) : from === cur ? '−' + fmt(e.amount, from) : '+' + fmt(e.toAmount, to);
   const other = from === to ? '' : from === cur ? fmt(e.toAmount, to) : fmt(e.amount, from);
@@ -318,4 +320,38 @@ function transferSheet() {
       const done = confirmAllTransfers(); closeSheet(); toast(Tn(done.n, '{n} transfer confirmed', '{n} transfers confirmed'), done.undo);
     }
   });
+}
+
+/* ───────────────────────── money held with friends and family ───────────────────────── */
+/* Money moved to (or back from) a person for safekeeping: not spending, not a loan. Sent counts up, received back counts down. */
+const PURPOSES = [['backup', 'Backup'], ['holding', 'Holding'], ['other', 'Other']];
+const GROUPS = [['friends', 'Friends'], ['family', 'Family']];
+const contacts = () => live('people').filter(p => !p.isMe);
+const groupOf = p => (p && p.group) || 'friends';
+function heldWith(asOf) {
+  const per = {}, tot = {};
+  for (const e of bookEntries(PERSONAL_ID)) {
+    if (e.type !== 'transfer' || !e.with || (asOf && e.date > asOf)) continue;
+    const c = accountOf(e).currency, v = e.dir === 'in' ? -e.amount : e.amount, p = per[e.with] = per[e.with] || {};
+    p[c] = (p[c] || 0) + v; tot[c] = (tot[c] || 0) + v;
+  }
+  return { per, tot };
+}
+const hasPersonTransfers = () => bookEntries(PERSONAL_ID).some(e => e.type === 'transfer' && e.with);
+function peopleSection() {
+  if (!hasPersonTransfers()) return '';
+  const { per, tot } = heldWith(), ids = Object.keys(per).filter(i => person(i) && !person(i).deleted);
+  const sum = Object.entries(tot).filter(([, v]) => v).map(([c, v]) => money(v, c)).join(' · ');
+  const row = id => { const v = Object.entries(per[id]).filter(([, n]) => n), n = bookEntries(PERSONAL_ID).filter(e => e.with === id).length;
+    return `<button class="mrow link-row" data-act="open-person" data-id="${esc(id)}"><span class="tx-ico sm">${esc((pname(id) || '?')[0].toUpperCase())}</span><div class="grow"><b>${esc(pname(id))}</b><br><small class="muted">${esc(T(GROUPS.find(g => g[0] === groupOf(person(id)))[1]))} · ${esc(Tn(n, '{n} transfer', '{n} transfers'))}</small></div><span>${v.length ? v.map(([c, x]) => `<b class="${x < 0 ? 'neg' : ''}">${money(x, c)}</b>`).join('<br>') : `<small class="muted">—</small>`}</span></button>`; };
+  return `<div class="sec-row"><h2>${eT('Friends & family')}${sum ? ` <small class="muted">${esc(sum)}</small>` : ''}</h2><button class="link" data-act="add-person-transfer" aria-label="${eT('Add a transfer with a person')}">${icon('plus')}${eT('Transfer')}</button></div>
+    <div class="card pad">${ids.sort((a, b) => pname(a).localeCompare(pname(b))).map(row).join('')}</div>
+    <p class="note">${eT('Held with others is not spending and not a loan.')}</p>`;
+}
+/* The Transactions summary when one person is chosen: what went out, what came back, what is still with them. */
+function personCard(id, list, cur) {
+  let sent = 0, back = 0;
+  for (const e of list) if (e.with === id && e.type === 'transfer' && accountOf(e).currency === cur) { if (e.dir === 'in') back += e.amount; else sent += e.amount; }
+  return `<div class="card pad person-card"><div class="lbl">${esc(pname(id))}</div><div class="sum-row"><span>${eT('Sent')}</span><b>${fmt(sent, cur)}</b></div><div class="sum-row"><span>${eT('Received back')}</span><b>${fmt(back, cur)}</b></div>
+    <div class="sum-row net"><span>${eT('Held with them')}</span><b class="${sent - back < 0 ? 'neg' : 'pos'}">${money(sent - back, cur)}</b></div></div>`;
 }

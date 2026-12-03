@@ -41,9 +41,12 @@ document.addEventListener('click', e => {
   else if (a === 'view-cur') setViewCurrency(d.v);
   else if (a === 'filter') filterSheet();
   else if (a === 'filter-acc') { S.ui.acc = d.v || null; S.ui.limit = 40; render(); }
+  else if (a === 'clear-with') { S.ui.with = null; S.ui.limit = 40; render(); }
+  else if (a === 'open-person') { if (!person(d.id)) return; S.ui.with = d.id; S.ui.acc = null; S.ui.range = null; S.ui.limit = 40; go('transactions'); }
+  else if (a === 'add-person-transfer') entrySheet(null, { type: 'transfer', kind: 'person' }, PERSONAL_ID);
   else if (a === 'clear-range') { S.ui.range = null; S.ui.limit = 40; render(); }
   else if (a === 'open-account') { const acc = accountById(d.id); if (!acc) return; setViewCurrency(acc.currency); S.ui.acc = acc.id; S.ui.range = null; go('transactions'); }
-  else if (a === 'nav') { S.ui.acc = null; S.ui.range = null; S.ui.limit = 40; go(d.v === 'home' ? '' : d.v); }
+  else if (a === 'nav') { S.ui.acc = null; S.ui.with = null; S.ui.range = null; S.ui.limit = 40; go(d.v === 'home' ? '' : d.v); }
   else if (a === 'add-mine') entrySheet(null, null, PERSONAL_ID);
   else if (a === 'add-account') accountSheet();
   else if (a === 'cash-count') cashSheet(d.id);

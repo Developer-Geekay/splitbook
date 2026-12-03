@@ -1,7 +1,7 @@
 // Accounts: several currencies side by side, transfers (also across currencies), suggestions, migration, import and sync.
 const { chromium } = require('playwright');
 const { start } = require('./serve');
-const { makeDrive, newDevice, signIn, layoutDetect, addIndicFonts } = require('./harness');
+const { makeDrive, newDevice, signIn, layoutDetect, addIndicFonts, more, pick } = require('./harness');
 let pass = 0; const failures = [];
 const ok = (c, m) => { if (c) pass++; else failures.push(m); console.log(c ? '  ✓' : '  ✗', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
@@ -79,13 +79,13 @@ const totals = () => ({ sarIn: 0, ...Object.fromEntries(['SAR', 'INR'].flatMap(c
     for (const [id, acc, type, desc, amt, days] of [['s3', 'snb', 'expense', 'Transfer', 30000, 0], ['r3', 'nre', 'income', 'Transfer', 678000, 1], ['s4', 'snb', 'expense', 'Groceries', 12000, 1], ['r4', 'nre', 'income', 'Transfer', 270000, 0]]) put('entries', { id, bookId: 'my-money', accountId: acc, type, desc, amount: amt, paidBy: M, split: {}, method: 'equal', date: isoDay(Date.now() - days * 864e5), cat: '🧾', note: '', createdAt: now() });
     const found = transferSuggestions().filter(s => ids.includes(s.out.id)).map(s => s.out.id); ids.forEach(id => del('entries', id)); return found; });
   eq(odd, [], 'but not money that arrived before it was sent, or an amount that fits by chance when the sender says nothing of a transfer');
-  await p.click('.fab'); await p.click('[data-x=type][data-v=transfer]'); await p.fill('#ea', '50'); await p.click('#toaccs [data-v=nre]'); await p.click('#savebtn');
+  await p.click('.fab'); await p.click('[data-x=type][data-v=transfer]'); await p.fill('#ea', '50'); await pick(p, 'picktoacc', 'nre'); await p.click('#savebtn');
   ok(/amount received/i.test(await p.innerText('#toast')), 'a cross-currency transfer needs the amount received');
   await p.fill('#eta', '1,125'); await p.click('#savebtn');
   eq(await p.evaluate(() => { const t = live('entries').find(e => e.type === 'transfer' && e.amount === 5000); return [t.toAmount, accountOf(t).currency]; }), [112500, 'SAR'], 'a new transfer stores both amounts');
 
   console.log('Entries and accounts');
-  await p.click('.fab'); await p.click('#accs [data-v=card]'); await p.fill('#ea', '75'); await p.fill('#ed', 'On the card'); await p.click('#savebtn');
+  await p.click('.fab'); await pick(p, 'pickacc', 'card'); await p.fill('#ea', '75'); await p.fill('#ed', 'On the card'); await p.click('#savebtn');
   eq(await p.evaluate(() => live('entries').find(e => e.desc === 'On the card').accountId), 'card', 'an expense is recorded on the chosen account');
   await p.click('.nav [data-v=accounts]'); await p.click('[data-act=add-account]'); await p.fill('#an', 'Fixed deposit'); await p.click('[data-x=atype][data-v=deposit]'); await p.fill('#ab', '2,000'); await p.fill('#ar', '5'); await p.click('[data-x=asave]');
   ok(/Fixed deposit[\s\S]*5% a year/.test(await p.innerText('main')), 'a deposit account shows its balance and rate');

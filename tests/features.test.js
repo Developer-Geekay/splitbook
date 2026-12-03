@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
-const { skipSetup, addDemoData } = require('./harness');
+const { skipSetup, addDemoData, more, pick } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 
@@ -82,7 +82,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   console.log('Add a subscription through the UI');
   await p.evaluate(() => { S.ui.view = 'book'; S.ui.bookId = 't'; S.ui.tab = 'entries'; render(); });
   await p.click('.fab'); await p.fill('#ea', '499'); await p.fill('#ed', 'Gym'); await p.fill('#edt', await p.evaluate(() => D(70)));
-  await p.click('[data-x=rep][data-v=monthly]'); await p.click('[data-x=save]');
+  await (await more(p), p).click('[data-x=rep][data-v=monthly]'); await p.click('[data-x=save]');
   const gym = await p.evaluate(() => ({ t: live('entries').filter(e => e.desc === 'Gym' && e.repeat).length, n: live('entries').filter(e => e.desc === 'Gym').length }));
   ok(gym.t === 1 && gym.n >= 3, `saving with "Every month" backfills past months (${gym.n} Gym entries)`);
   const txt = await p.innerText('#app'); ok(/recurring · .*\/mo/i.test(txt) && /Gym/.test(txt) && /next/i.test(txt), 'Activity shows a Recurring card with monthly cost and next date');
@@ -141,9 +141,9 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   console.log('Loan flow through the UI');
   await p.evaluate(() => { for (const id of ['LB']) delete S.doc.entries[id]; S.ui.view = 'book'; S.ui.bookId = 'l'; S.ui.tab = 'entries'; render(); });
   await p.click('.fab'); await p.fill('#ea', '8000');
-  await p.click('[data-x=cat][data-v="💸"]');
-  ok(await p.isVisible('#elr') && await p.isVisible('#eld'), 'picking the Loan category reveals interest and due-date fields');
-  await p.fill('#elr', '12'); await p.fill('#eld', await p.evaluate(() => D(-45))); await p.click('[data-x=save]');
+  await pick(p, 'pickcat', '💸');
+  ok(await (await more(p), p).isVisible('#elr') && await (await more(p), p).isVisible('#eld'), 'picking the Loan category reveals interest and due-date fields');
+  await (await more(p), p).fill('#elr', '12'); await (await more(p), p).fill('#eld', await p.evaluate(() => D(-45))); await p.click('[data-x=save]');
   const saved = await p.evaluate(() => Object.values(S.doc.entries).find(e => e.bookId === 'l' && e.amount === 800000 && !e.deleted));
   ok(saved && saved.cat === '💸' && saved.loan.rate === 12 && /^\d{4}-\d\d-\d\d$/.test(saved.loan.due) && Object.keys(saved.split).length === 1, 'loan saved with terms and a single borrower: ' + JSON.stringify(saved.loan));
   await p.click('[data-tab=balances]');

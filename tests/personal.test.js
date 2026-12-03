@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
-const { skipSetup, addDemoData } = require('./harness');
+const { skipSetup, addDemoData, more, pick } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 
@@ -35,9 +35,10 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   ok(await p.isVisible('.seg2 button.on:has-text("Income")'), 'Add → Income tab (no separate dashboard buttons needed)');
   const sheetTxt = await p.innerText('.sheet');
   ok(!/split between|paid by/i.test(sheetTxt), 'personal sheet has no "paid by / split between" clutter');
-  ok(/Salary/.test(sheetTxt) && /Freelance/.test(sheetTxt) && !/Groceries/.test(sheetTxt), 'income categories shown (Salary, Freelance…) instead of spending ones');
+  await p.click('[data-x=pickcat]'); const catTxt = await p.innerText('.layer .picker'); await p.click('.layer [data-x=x]');
+  ok(/Salary/.test(catTxt) && /Freelance/.test(catTxt) && !/Groceries/.test(catTxt), 'income categories shown (Salary, Freelance…) instead of spending ones');
   await p.fill('#ea', '50000'); await p.fill('#ed', 'Salary'); await p.click('[data-x=save]');
-  await p.click('.fab'); await p.fill('#ea', '1200'); await p.click('[data-x=cat][data-l="Food"]'); await p.click('[data-x=save]');
+  await p.click('.fab'); await p.fill('#ea', '1200'); await pick(p, 'pickcat', '🍽️'); await p.click('[data-x=save]');
   const st = await p.evaluate(() => monthStats(PERSONAL_ID, isoDay(Date.now()).slice(0, 7)));
   eq(st, { inc: 5000000, exp: 120000, net: 4880000 }, 'month totals: income 50,000 · spent 1,200 · net 48,800');
   eq(await p.innerText('main .hero-n'), await p.evaluate(() => money(4880000, personalBook().currency)), 'Home shows the balance');
@@ -53,7 +54,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   ok(!(await p.$('.tabs')), 'no tabs on the Transactions screen');
   await p.click('.nav .fab');
   await p.fill('#ea', '40000'); await p.click('[data-x=type][data-v=income]'); await p.fill('#ed', 'Salary (recurring)');
-  const d65 = await p.evaluate(() => isoDay(Date.now() - 65 * 864e5)); await p.fill('#edt', d65); await p.click('[data-x=rep][data-v=monthly]'); await p.click('[data-x=save]');
+  const d65 = await p.evaluate(() => isoDay(Date.now() - 65 * 864e5)); await p.fill('#edt', d65); await (await more(p), p).click('[data-x=rep][data-v=monthly]'); await p.click('[data-x=save]');
   const gen = await p.evaluate(() => live('entries').filter(e => e.desc === 'Salary (recurring)').map(e => [e.type, e.amount]));
   ok(gen.length >= 3 && gen.every(g => g[0] === 'income' && g[1] === 4000000), `recurring salary backfilled ${gen.length} monthly income entries`);
   txt = await p.innerText('#app'); ok(/recurring · \+/i.test(txt), 'Recurring card shows monthly income');
