@@ -12,6 +12,7 @@ let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', 
   fs.cpSync(path.join(__dirname, '..', 'src'), path.join(dir, 'src'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'config.js'), 'window.SPLITBOOK_CONFIG={GOOGLE_CLIENT_ID:""};');
   fs.cpSync(path.join(__dirname, '..', 'icons'), path.join(dir, 'icons'), { recursive: true });
+  fs.cpSync(path.join(__dirname, '..', 'fonts'), path.join(dir, 'fonts'), { recursive: true });
   const srv = await start(0, dir), URL = 'http://localhost:' + srv.address().port + '/index.html', b = await chromium.launch();
   
   const { ctx, p } = await newDevice(b, URL, makeDrive(), { ctx: { serviceWorkers: 'allow' }, init: () => {} });
