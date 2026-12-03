@@ -69,7 +69,7 @@ document.addEventListener('click', e => {
   else if (a === 'setup-cur') pickCurrency(S.ui.setupDraft.cur).then(c => { if (c) { S.ui.setupDraft.cur = c; render(); } });
   else if (a === 'setup-done') finishSetup();
   else if (a === 'open-book') { S.ui.tab = 'entries'; S.ui.limit = 40; go('book/' + d.id); }
-  else if (a === 'more') { S.ui.limit += 40; render(); }
+  else if (a === 'older') { S.ui.limit += 40; render(); }
   else if (a === 'tab') { S.ui.tab = d.tab; render(); }
   else if (a === 'new-entry') entrySheet();
   else if (a === 'quick-add') { let last = null; try { last = localStorage.getItem('sb.last'); } catch {} const lb = last && S.doc.books[last]; entrySheet(null, null, lb && !lb.deleted ? last : PERSONAL_ID); }

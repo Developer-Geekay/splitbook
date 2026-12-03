@@ -206,7 +206,7 @@ function transferBanner() {
 function accountsTab() {
   const bal = accountBalances(), list = accountList();
   const row = a => `<div class="acc-row ${a.type === 'cash' ? 'cash' : ''}"><button class="mrow link-row acc" data-act="open-account" data-id="${esc(a.id)}"><span class="tx-ico sm">${typeIcon(a.type)}</span>
-    <div class="grow"><b>${esc(accountName(a))}</b><br><small class="muted">${esc(typeLabel(a.type))}${a.rate ? ' · ' + eT('{n}% a year', { n: a.rate }) : ''}${a.maturity ? ' · ' + eT('matures {date}', { date: fullDate(a.maturity) }) : ''}</small></div>
+    <div class="grow"><b>${esc(accountName(a))}</b><br><small class="muted">${esc(typeLabel(a.type))}${a.rate ? ' · ' + eT('{n}% a year', { n: a.rate }) : ''}${a.maturity ? ' · ' + eT('matures {date}', { date: fullDate(a.maturity) }) : ''}${a.type === 'card' && a.limit ? ' · ' + eT('{amt} available', { amt: money(Math.max(0, a.limit + bal[a.id]), a.currency) }) : ''}</small></div>
     <span class="${bal[a.id] < 0 ? 'neg' : ''}">${money(bal[a.id], a.currency)}${a.type === 'card' && bal[a.id] < 0 ? `<small class="muted">${eT('Owed')}</small>` : ''}</span></button><button class="acc-edit" data-act="edit-account" data-id="${esc(a.id)}" aria-label="${eT('Edit account')}: ${esc(accountName(a))}">${icon('edit')}</button></div>${a.type === 'cash' ? `<div class="acc-sub"><button class="link" data-act="cash-count" data-id="${esc(a.id)}">${icon('cash')}${eT('Update cash in hand')}</button></div>` : ''}`;
   return currencies().map(c => `<div class="sec-h">${esc(c)} · ${money(list.filter(a => a.currency === c).reduce((s, a) => s + bal[a.id], 0), c)}</div>
     <div class="card pad">${list.filter(a => a.currency === c).map(row).join('')}</div>`).join('');
@@ -216,9 +216,9 @@ function accountSheet(id) {
   const ex = id && (accountList().find(a => a.id === id));
   const A = ex ? { ...ex } : { id: uid(), name: '', type: 'bank', currency: viewCurrency(), opening: 0, openingDate: '', createdAt: now() };
   const shown = v => v ? toInput(A.type === 'card' ? -v : v, A.currency) : '';
-  const F = { opening: shown(A.opening), rate: A.rate ? String(A.rate) : '' };
+  const F = { opening: shown(A.opening), rate: A.rate ? String(A.rate) : '', limit: A.limit ? toInput(A.limit, A.currency) : '' };
   const o = openSheet('<div id="aform"></div>'), root = $('#aform', o);
-  const pull = () => { const g = s => $(s, root); if (g('#an')) A.name = g('#an').value; if (g('#ab')) F.opening = g('#ab').value; if (g('#ad')) A.openingDate = g('#ad').value; if (g('#ar')) F.rate = g('#ar').value; if (g('#am')) A.maturity = g('#am').value; };
+  const pull = () => { const g = s => $(s, root); if (g('#an')) A.name = g('#an').value; if (g('#ab')) F.opening = g('#ab').value; if (g('#ad')) A.openingDate = g('#ad').value; if (g('#ar')) F.rate = g('#ar').value; if (g('#al')) F.limit = g('#al').value; if (g('#am')) A.maturity = g('#am').value; };
   const used = () => ex && bookEntries(PERSONAL_ID).some(e => touchesAcc(e, ex.id));
   const draw = () => {
     root.innerHTML = `<div class="sh-head"><h2>${ex ? eT('Edit account') : eT('Add account')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
@@ -227,6 +227,7 @@ function accountSheet(id) {
       <div class="field"><span>${eT('Currency')}</span><button class="curbtn" data-x="acur"><b>${esc(curTitle(A.currency))}</b><small>${esc(curName(A.currency))}</small>${icon('next')}</button></div>
       <div class="row2"><label class="field"><span>${A.type === 'card' ? eT('Owed at the start') : eT('Opening balance')}</span><input id="ab" inputmode="decimal" value="${esc(F.opening)}" placeholder="0"></label>
         <label class="field"><span>${eT('Opening date')}</span><input id="ad" type="date" value="${esc(A.openingDate || '')}"></label></div>
+      ${A.type === 'card' ? `<label class="field"><span>${eT('Credit limit')}</span><input id="al" inputmode="decimal" value="${esc(F.limit)}" placeholder="${eT('Maximum you can use')}"></label>` : ''}
       ${A.type === 'deposit' ? `<div class="row2"><label class="field"><span>${eT('Interest % / yr')}</span><input id="ar" inputmode="decimal" value="${esc(F.rate)}" placeholder="0"></label><label class="field"><span>${eT('Matures on')}</span><input id="am" type="date" value="${esc(A.maturity || '')}"></label></div>` : ''}
       <div class="btns"><button class="cta" data-x="asave">${eT('Save')}</button>${ex ? `<button class="btn danger" data-x="adel" aria-label="${eT('Delete')}">${icon('trash')}</button>` : ''}</div>`;
   };
@@ -245,6 +246,7 @@ function accountSheet(id) {
       if (ex && ex.currency !== A.currency && used() && !(await askConfirm({ title: T('Change currency for “{name}”?', { name: accountName(A) }), message: T('All amounts in this account switch to {cur}. Numbers are kept, not converted.', { cur: A.currency }), ok: T('Change') }))) return;
       const { virtual, auto, ...rec } = A;
       rec.name = A.name.trim(); rec.opening = A.type === 'card' ? -value || 0 : value;
+      if (A.type === 'card') { const l = parseMoney(F.limit, A.currency); if (l > 0) rec.limit = l; else delete rec.limit; } else delete rec.limit;
       if (A.type === 'deposit') { rec.rate = Math.max(0, toNumber(F.rate) || 0); rec.maturity = A.maturity || ''; } else { delete rec.rate; delete rec.maturity; }
       batchPuts(() => {
         if (ex && ex.currency !== rec.currency) { storeAccount(ex); changeAccountCurrency(ex.id, rec.currency); }

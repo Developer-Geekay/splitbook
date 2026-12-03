@@ -117,6 +117,7 @@ function cleanRecord(coll, id, r) {
     if (!/^[A-Z]{3}$/.test(o.currency)) o.currency = 'INR';
     o.opening = Math.round(cleanNum(o.opening)); o.openingDate = isDay(o.openingDate) ? o.openingDate : '';
     if (o.rate !== undefined) o.rate = Math.max(0, cleanNum(o.rate));
+    if (o.limit !== undefined) o.limit = Math.max(0, Math.round(cleanNum(o.limit)));
     if (o.maturity !== undefined) o.maturity = isDay(o.maturity) ? o.maturity : '';
     if (o.owing !== undefined) { const w = cleanOwing(o.owing); if (w) o.owing = w; else delete o.owing; }
     return o;

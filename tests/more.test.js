@@ -64,6 +64,17 @@ const home = async p => { await p.evaluate(() => { location.hash = ''; }); await
   ok(true, 'a person nobody uses can be removed');
   await p.click('.prow:has-text("Dilip K") .pmain'); await p.waitForSelector('.person-card'); ok(/2,500/.test(await p.innerText('.person-card')), 'tapping a person lists their transfers');
 
+  console.log('Show older, and the credit limit');
+  await p.evaluate(() => { for (let i = 0; i < 50; i++) { const M = me().id; put('entries', { id: 'old' + i, bookId: 'my-money', accountId: 'bank', type: 'expense', desc: 'old ' + i, amount: 1000 + i, paidBy: M, split: { [M]: 1000 + i }, method: 'equal', date: '2024-01-' + String(1 + (i % 28)).padStart(2, '0'), cat: '🧾', note: '', createdAt: now() + i }); } });
+  await p.evaluate(() => { S.ui.with = null; S.ui.acc = null; S.ui.range = null; S.ui.limit = 40; location.hash = 'transactions'; render(); }); await p.waitForSelector('main .btn[data-act=older]');
+  const n0 = await p.$$eval('main .tx', r => r.length); await p.click('main [data-act=older]');
+  ok((await p.$$eval('main .tx', r => r.length)) > n0 && !(await p.$('.more-list')), 'Show older loads more transactions instead of opening the More menu');
+  await p.evaluate(() => { location.hash = 'accounts'; }); await p.waitForSelector('[data-act=edit-account]'); await p.click('[data-act=edit-account] >> nth=0'); await p.click('[data-x=atype][data-v=card]');
+  ok(await p.isVisible('#al'), 'a credit card has a Credit limit field');
+  await p.fill('#ab', '2000'); await p.fill('#al', '10000'); await p.click('[data-x=asave]'); await p.waitForSelector('#aform', { state: 'detached' });
+  ok(await p.evaluate(() => live('accounts').some(a => a.type === 'card' && a.limit === 1000000)), 'the limit is saved');
+  ok(/available/.test(await p.innerText('main')), 'the account shows what is still available');
+
   console.log('Sync now');
   const SG = (await dev({ width: 390, height: 844 })).p; await signIn(SG);
   await SG.click('.top [data-act=settings]'); await SG.click('[data-x=sync]');
