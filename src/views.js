@@ -192,7 +192,7 @@ function dayList(list, row) {
   return list.slice(0, S.ui.limit).map(e => {
     const day = dayLabel(e.date), head = day !== last ? `<div class="day">${day}</div>` : ''; last = day;
     return head + row(e);
-  }).join('') + (list.length > S.ui.limit ? `<button class="btn more" data-act="more">${eT('Show older · {n} more', { n: list.length - S.ui.limit })}</button>` : '');
+  }).join('') + (list.length > S.ui.limit ? `<button class="btn more" data-act="older">${eT('Show older · {n} more', { n: list.length - S.ui.limit })}</button>` : '');
 }
 const anyRow = (e, cur) => e.bookId === PERSONAL_ID ? personalRow(e, cur) : sharedRow(e, true);
 

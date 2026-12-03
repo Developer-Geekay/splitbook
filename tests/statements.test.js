@@ -189,7 +189,7 @@ const closingOf = cur => Object.values(want.accounts).filter(a => a.currency ===
   await p.evaluate(c => { setLang('en'); setViewCurrency(c); }, want.base);
   await show('transactions', 'entries');
   const mine = await p.evaluate(() => bookEntries('my-money').filter(e => touchesCur(e, viewCurrency())).length);
-  while (await p.locator('[data-act=more]').count()) await p.click('[data-act=more]');
+  while (await p.locator('[data-act=older]').count()) await p.click('[data-act=older]');
   ok(await p.locator('main .tx:not(.rec)').count() === mine, `"Show older" reaches all ${mine} ${want.base} entries`);
   const layout = [];
   const longest = await p.evaluate(() => { const es = live('entries'); const by = f => es.slice().sort((a, b) => f(b) - f(a))[0].id; return [...new Set([by(e => e.amount), by(e => e.desc.length), by(e => e.note.length)])]; });
