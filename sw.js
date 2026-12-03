@@ -2,7 +2,7 @@ const CACHE = 'splitbook-v1';   // the deploy workflow stamps a new name on ever
 const DEV = CACHE.endsWith('-v1');   // an unstamped (local) copy prefers the network, so edits show on reload
 const SRC = ['core', 'icons', 'data', 'accounts', 'sync', 'recurring', 'format', 'receipts', 'dialogs', 'views', 'notify', 'forms', 'people', 'owing', 'subs', 'assets', 'settings', 'voice-ui', 'insights', 'refresh', 'main'];
 const SHELL = ['./', 'index.html', 'styles.css', ...SRC.map(n => `src/${n}.js`), 'i18n.js', 'voice.js', 'config.js', 'manifest.webmanifest',
-  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
+  'fonts/inter-latin-wght-normal.woff2', 'fonts/inter-latin-ext-wght-normal.woff2', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))));

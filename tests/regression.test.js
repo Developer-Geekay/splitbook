@@ -186,7 +186,7 @@ const addBook = p => p.evaluate(() => {
 
   console.log('Offline cache');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sbsw-')), root = path.join(__dirname, '..');
-  for (const f of ['index.html', 'styles.css', 'sw.js', 'config.js', 'i18n.js', 'voice.js', 'manifest.webmanifest', 'src', 'icons'])     // app files only, never local data
+  for (const f of ['index.html', 'styles.css', 'sw.js', 'config.js', 'i18n.js', 'voice.js', 'manifest.webmanifest', 'src', 'icons', 'fonts'])     // app files only, never local data
     fs.cpSync(path.join(root, f), path.join(dir, f), { recursive: true });
   const edit = (name, fn) => fs.writeFileSync(path.join(dir, name), fn(fs.readFileSync(path.join(dir, name), 'utf8')));
   edit('sw.js', s => s.replace('splitbook-v1', 'splitbook-r1'));
