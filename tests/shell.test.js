@@ -98,20 +98,21 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   eq(await scale(), 1, 'nor does a double tap');
   eq(await Z.p.evaluate(() => { const g = new Event('gesturestart', { bubbles: true, cancelable: true }); document.body.dispatchEvent(g); return [g.defaultPrevented, getComputedStyle(document.body).touchAction]; }), [true, 'pan-x pan-y'], 'iPhone pinch gestures are stopped and only scrolling is allowed');
 
-  console.log('Automatic sync: only on the dashboard, every 30 seconds');
+  console.log('Automatic sync: no timer — only when you come back to the app on Home');
   const sd = makeDrive(), Y = (await newDevice(b, URL, sd)); devs.push(Y); const y = Y.p;
   await signIn(y); await y.waitForFunction(() => !syncing && !S.meta.dirty);
   const writes = () => sd.uploads, wait = ms => y.waitForTimeout(ms);
   const change = id => y.evaluate(id => put('people', { id, name: id, createdAt: 1 }), id);
-  let n = writes(); await change('one'); await wait(4000); eq(writes() - n, 0, 'a change is not uploaded at once, nor within 30 seconds of the last sync');
+  let n = writes(); await change('one'); await wait(4000); eq(writes() - n, 0, 'a change is not uploaded on a timer');
+  await y.evaluate(() => { lastRun = 0; }); await wait(3500); eq(writes() - n, 0, 'not even once 30 seconds have passed: pulling down, or Sync now, does it');
   for (const [where, hash] of [['Transactions', 'transactions'], ['Money', 'accounts'], ['Insights', 'insights']]) {
-    await y.evaluate(h => { location.hash = h; lastRun = 0; }, hash); await wait(3500); eq(writes() - n, 0, `never from ${where}`);
+    await y.evaluate(h => { location.hash = h; }, hash); await y.waitForFunction(h => S.ui.view === h, hash); await y.evaluate(() => { lastRun = 0; window.dispatchEvent(new Event('focus')); }); await wait(1500); eq(writes() - n, 0, `never from ${where}`);
   }
-  await y.evaluate(() => { location.hash = ''; entrySheet(null, null, 'my-money'); lastRun = 0; }); await wait(3500); eq(writes() - n, 0, 'nor while an entry is being typed');
-  await y.evaluate(() => { closeSheet(); settingsSheet(); lastRun = 0; }); await wait(3500); eq(writes() - n, 0, 'nor with Settings open');
-  await y.evaluate(() => { closeSheet(); lastRun = 0; }); await y.waitForFunction(() => !S.meta.dirty && !syncing, null, { timeout: 8000 }); eq(writes() - n, 1, 'back on Home it goes up');
-  n = writes(); await change('two'); await y.evaluate(() => { window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('online')); }); await wait(3500); eq(writes() - n, 0, 'returning to the app does not sync again before 30 seconds are up');
-  await y.evaluate(() => { lastRun = now() - 29000; }); await y.waitForFunction(() => !S.meta.dirty, null, { timeout: 8000 }); ok(true, 'it does once they are');
+  await y.evaluate(() => { location.hash = ''; }); await y.waitForFunction(() => S.ui.view === 'home'); await y.evaluate(() => { entrySheet(null, null, 'my-money'); lastRun = 0; window.dispatchEvent(new Event('focus')); }); await wait(1500); eq(writes() - n, 0, 'nor while an entry is being typed');
+  await y.evaluate(() => { closeSheet(); settingsSheet(); lastRun = 0; window.dispatchEvent(new Event('focus')); }); await wait(1500); eq(writes() - n, 0, 'nor with Settings open');
+  await y.evaluate(() => { closeSheet(); lastRun = 0; window.dispatchEvent(new Event('focus')); }); await y.waitForFunction(() => !S.meta.dirty && !syncing, null, { timeout: 8000 }); eq(writes() - n, 1, 'coming back to Home it goes up');
+  n = writes(); await change('two'); await y.evaluate(() => { window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('online')); }); await wait(1500); eq(writes() - n, 0, 'coming back again before 30 seconds are up does not sync again');
+  await y.evaluate(() => { lastRun = now() - 31000; window.dispatchEvent(new Event('focus')); }); await y.waitForFunction(() => !S.meta.dirty, null, { timeout: 8000 }); ok(true, 'it does once they are');
   n = writes(); await y.evaluate(() => { location.hash = 'insights'; }); await change('three'); await y.click('.top [data-act=settings]'); await y.click('[data-x=sync]'); await y.waitForFunction(() => !S.meta.dirty && !syncing); eq(writes() - n, 1, '“Sync now” in Settings works from any screen');
   eq(await y.evaluate(() => [!!document.querySelector('#status'), document.querySelector('#syncnote')]), [false, null], 'no badge on any screen');
 

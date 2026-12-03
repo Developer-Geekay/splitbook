@@ -112,7 +112,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   eq(await B.p.evaluate(() => live('books').filter(x => x.personal).length), 1, 'second device ends up with exactly one My money book');
   eq(await B.p.evaluate(() => monthStats(PERSONAL_ID, isoDay(Date.now()).slice(0, 7))), await p.evaluate(() => monthStats(PERSONAL_ID, isoDay(Date.now()).slice(0, 7))), 'income/expense totals identical on both devices');
   await B.p.click('.fab'); await B.p.fill('#ea', '300'); await B.p.fill('#ed', 'Snacks from B'); await B.p.click('[data-x=save]');
-  await B.p.evaluate(() => { lastRun = 0; }); await B.p.waitForFunction(() => !S.meta.dirty && !syncing, null, { timeout: 8000 });      // as if 30 s had passed on Home
+  await B.p.evaluate(() => { lastRun = 0; autoSync(); }); await B.p.waitForFunction(() => !S.meta.dirty && !syncing, null, { timeout: 8000 });      // as if 30 s had passed on Home
   ok(!!drive && Object.values(drive.entries).some(e => e.desc === 'Snacks from B'), 'a change made on Home is uploaded by the next automatic sync (no tap needed)');
   await p.evaluate(() => sync(false));
   ok(await p.evaluate(() => live('entries').some(e => e.desc === 'Snacks from B' && e.bookId === PERSONAL_ID && e.paidBy === me().id)), 'device A receives it and it belongs to the same "me"');

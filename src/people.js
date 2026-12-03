@@ -5,15 +5,14 @@
 function moreSheet() {
   const on = S.meta.notif && S.meta.notif.on && notifGranted();
   const rows = [['insights', 'chart', T('Insights'), T('Net worth, spending and trends')], ['people', 'user', T('Friends & family'), T('Money held with people')],
-    ['appearance', 'sun', T('Appearance'), accentName(accent())], ['notifications', 'bell', T('Notifications'), on ? T('On') : T('Off')], ['settings', 'gear', T('Settings'), T('Backup, language and data')]];
+    ['appearance', 'sun', T('Appearance'), accentName(accent())], ['notifications', 'bell', T('Notifications'), on ? T('On') : T('Off')]];
   const o = openSheet(`<div class="sh-head"><h2>${eT('More')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
     <div class="clist more-list">${rows.map(([k, ico, t, s]) => `<button class="cur-row" data-x="${k}"><span class="cur-sym">${icon(ico)}</span><span class="grow"><b>${esc(t)}</b><small>${esc(s)}</small></span>${icon('next')}</button>`).join('')}</div>`);
   o.addEventListener('click', e => {
     const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x; closeSheet();
     if (x === 'insights' || x === 'people') go(x);
-    else if (x === 'appearance') appearanceSheet();
-    else if (x === 'notifications') notificationsSheet();
-    else if (x === 'settings') settingsSheet();
+    else if (x === 'appearance') appearanceSheet(true);
+    else if (x === 'notifications') notificationsSheet(true);
   });
 }
 
@@ -26,7 +25,7 @@ function peopleView() {
       <button class="acc-edit" data-act="edit-person" data-id="${esc(p.id)}" aria-label="${eT('Edit person')}">${icon('edit')}</button></div>`; };
   const group = (g, label) => { const ps = list.filter(p => groupOf(p) === g).sort((a, b) => a.name.localeCompare(b.name)); return ps.length ? `<div class="sec-row"><h2>${esc(label)}</h2></div><div class="card pad">${ps.map(row).join('')}</div>` : ''; };
   const body = list.length ? `<div class="flow">${blk(group('friends', T('Friends')))}${blk(group('family', T('Family')))}</div><p class="note">${eT('Held with others is not spending and not a loan.')}</p>`
-    : `<div class="empty"><b>${eT('No one yet')}</b><p>${eT('Add someone to record money moved to or from them.')}</p><button class="btn sm" data-act="add-person">${eT('Add person')}</button></div>`;
+    : `<div class="empty"><b>${eT('No one yet')}</b><p>${eT('Add someone to record money moved to or from them.')}</p></div>`;
   return `${topBar(eT('Friends & family'), false, toolBtn('add-person', 'plus', T('Add person')))}<main>${body}</main>${navBar('people')}`;
 }
 
