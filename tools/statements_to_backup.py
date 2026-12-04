@@ -10,7 +10,8 @@ Reads
     <in>/statement-numbers.json kept by the converter: the number in each statement's entry ids, so adding an older or
                                 newer statement never renumbers entries already imported (which would duplicate them)
     <in>/D360/*.pdf             account statements, SAR
-    <in>/SAB/*.pdf              credit card statements, SAR
+    <in>/SAB/*.pdf              credit card statements and current account statements, SAR (told apart by their heading)
+    <in>/account-ids.json       optional: {"sab-account": "<id>"} joins a bank's entries to an account the app already has
     <in>/SNB/*.xls              account statements, SAR
 Writes
     <out>/splitbook-all.json    one backup the app can import: an account for each bank, card, deposit and cash, with the
@@ -35,7 +36,7 @@ EXPENSE_CATS = [
     ('🍽️', r'SWIGGY|ZOMATO|RESTAURANT|HOTEL|CAFE|COFFEE|BAKERY|FOOD|HUNGERSTATION|JAHEZ|MRSOOL|MCDONALD|\bKFC\b|STARBUCKS|SHAWARMA|BURGER|PIZZA'),
     ('🚗', r'UBER|CAREEM|\bOLA\b|RAPIDO|PETROL|FUEL|METRO|IRCTC|FASTAG|ALDREES|SASCO|GAS STATION|PARKING'),
     ('✈️', r'AIRLINE|AIRWAYS|SAUDIA\b|FLYNAS|INDIGO|MAKEMYTRIP|GOIBIBO|TRAVEL'),
-    ('💡', r'ELECTRIC|AIRTEL|\bJIO\b|\bSTC\b|MOBILY|\bZAIN\b|BROADBAND|RECHARGE|BILLPAY|BILL PAY|SADAD'),
+    ('💡', r'ELECTRIC|AIRTEL|\bJIO\b|\bSTC|SAUDITELECOM|MOBILY|\bZAIN\b|BROADBAND|RECHARGE|BILLPAY|BILL PAY|SADAD'),
     ('🏥', r'PHARM|HOSPITAL|MEDICAL|CLINIC|NAHDI|DAWAA'),
     ('🔁', r'NETFLIX|SPOTIFY|SUBSCRIPTION|^ACH D'),
     ('🛒', r'AMAZON|FLIPKART|BIGBASKET|BLINKIT|ZEPTO|PANDA|DANUBE|OTHAIM|LULU|TAMIMI|BAQALA|GROCER|MARKET|MART\b|STORE|^POS \d'),                            # "^POS <card no>" is HDFC's card purchase
@@ -294,6 +295,105 @@ def sab_statement(path):
                           instalments=instalments, netted=netted))
 
 
+# ───────────────────────── SAB (.pdf, current account; the card statements above are a different layout) ─────────────────────────
+SAB_MONTHS = {m: n for n, m in enumerate('JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split(), 1)}
+
+
+def sab_is_account(path):
+    import pdfplumber
+    with pdfplumber.open(path) as pdf:
+        return 'Account Statement' in (pdf.pages[0].extract_text() or '') and 'CURRENTACCOUNT' in (pdf.pages[0].extract_text() or '').replace(' ', '')
+
+
+def sab_describe(kind, lines):
+    """A card purchase names the merchant on the line before "MADA CARD NO"; other kinds are told by what the narrative says."""
+    squashed = ''.join(lines).upper().replace(' ', '')
+    at = next((i for i, l in enumerate(lines) if re.match(r'MADA\s*CARD', l.upper())), None)
+    if at:
+        merchant = lines[at - 1].split('×')[0].strip(' ×')
+        if merchant:
+            return label(merchant)
+    if 'INCOMINGINSTANTPAYMENT' in squashed:
+        return 'Incoming transfer'
+    if 'VISACREDIT' in squashed or 'OWNCARD' in squashed:
+        return 'Transfer to Visa card'
+    if 'CASHBACK' in squashed:
+        return 'Visa cashback moved'
+    return label(kind + ' ' + (lines[0] if lines else ''))
+
+
+def sab_account_statement(path):
+    """The columns are told apart by where each amount is printed: money out, money in, then the running balance (not on every row).
+    A date has no year, so it is taken from the period the statement covers."""
+    import pdfplumber
+    rows, period, summary = [], None, None
+    with pdfplumber.open(path) as pdf:
+        first = pdf.pages[0].extract_text() or ''
+        start = re.search(r'From\s+(\d\d)/(\d\d)/(\d{4})', first)
+        end = re.search(r'\bTo\s+(\d\d)/(\d\d)/(\d{4})', first)
+        found = re.search(r'CURRENTACCOUNT\s*SAR\s+(\d+)\s+(\d+)\s+([\d,]+\.\d\d)\s+([\d,]+\.\d\d)\s+(-?[\d,]+\.\d\d)', first)
+        if not (start and end and found):
+            fail(f'{path.name}: not a SAB current account statement (period or summary line not found)')
+        period = (date(int(start.group(3)), int(start.group(2)), int(start.group(1))), date(int(end.group(3)), int(end.group(2)), int(end.group(1))))
+        summary = dict(debit_count=int(found.group(1)), credit_count=int(found.group(2)), debits=minor(found.group(3)), credits=minor(found.group(4)),
+                       closing=minor(found.group(5)))
+
+        def day(text):
+            month, number = SAB_MONTHS[text[2:]], int(text[:2])
+            options = [d for d in (date(y, month, number) for y in {period[0].year, period[1].year})
+                       if period[0] - timedelta(days=31) <= d <= period[1] + timedelta(days=31)]
+            if len(options) != 1:
+                fail(f'{path.name}: cannot tell the year of {text}')
+            return options[0]
+
+        for number, page in enumerate(pdf.pages, 1):
+            words = page.extract_words(x_tolerance=3, y_tolerance=2)
+            header = next((w for w in words if w['text'] == 'Withdrawals'), None)
+            if header is None:
+                continue
+            footer = min([w['top'] for w in words if w['text'] == 'Please' and w['x0'] < 40 and w['top'] > header['top']] or [page.height])
+            lines = []
+            for w in sorted(words, key=lambda w: (w['top'], w['x0'])):
+                if not header['top'] + 6 <= w['top'] < footer:
+                    continue
+                line = next((x for x in lines if abs(x[0] - w['top']) < 3), None)
+                if line:
+                    line[1].append(w)
+                else:
+                    lines.append((w['top'], [w]))
+            block = None                                     # a transaction: its dated line, the narrative lines, then the line that carries the amounts
+            for top, line in sorted(lines, key=lambda x: x[0]):
+                line.sort(key=lambda w: w['x0'])
+                if line[0]['x0'] < 60 and re.fullmatch(r'\d\d[A-Z]{3}', line[0]['text']):
+                    if block and not block['done']:
+                        fail(f'{path.name} page {number}: a transaction has no amount')
+                    block = dict(day=day(line[0]['text']), kind=' '.join(w['text'] for w in line if 85 <= w['x0'] < 195), lines=[], out=0, into=0, balance=None,
+                                 done=False, at=round(top))
+                    rows.append(block)
+                elif block is None or block['done']:
+                    continue                                 # the Arabic date, or the closing words after the last transaction
+                amounts = [w for w in line if re.fullmatch(r'\d[\d,]*\.\d\d', w['text']) and w['x0'] >= 330]
+                text = ' '.join(w['text'] for w in line if 195 <= w['x0'] < 330 and w not in amounts)
+                if text:
+                    block['lines'].append(text)
+                for w in amounts:
+                    column = 'out' if w['x0'] < 420 else 'into' if w['x0'] < 490 else 'balance'
+                    if block[column] or (column == 'balance' and block['balance'] is not None):
+                        fail(f'{path.name} page {number}, line at {block["at"]}: two amounts in one column')
+                    block[column] = minor(w['text'])
+                if amounts:
+                    block['done'] = True
+            if block and not block['done']:
+                fail(f'{path.name} page {number}: the last transaction has no amount')
+    result = []
+    for n, b in enumerate(rows):
+        narration = ' · '.join([b['kind']] + b['lines'])
+        result.append(row(f'entry {n + 1} ({b["day"].isoformat()})', b['day'], narration, b['out'], b['into'], sab_describe(b['kind'], b['lines']), b['balance']))
+    opening = summary['closing'] - summary['credits'] + summary['debits']
+    return reconcile(dict(file=path.name, rows=result, opening=opening, closing=summary['closing'], debits=summary['debits'], credits=summary['credits'],
+                          counts=(summary['debit_count'], summary['credit_count'])))
+
+
 # ───────────────────────── SNB (.xls, account, newest row first, no summary box) ─────────────────────────
 SNB_HEADER = ['Date', 'Transaction type', 'Description', 'Amount', 'Balance']
 
@@ -409,11 +509,15 @@ def load_accounts(source):
     if (hdfc / 'FD.xls').exists():
         deposits = hdfc_deposits(hdfc / 'FD.xls')
     for bank, name, slug, card, pattern, reader in (('d360', 'D360', 'account', False, '*.pdf', d360_statement),
-                                                    ('sab', 'SAB card', 'card', True, '*.pdf', sab_statement),
                                                     ('snb', 'SNB', 'account', False, '*.xls', snb_statement)):
         statements = [reader(path) for path in sorted((source / bank.upper()).glob(pattern))]
         if statements:
             accounts.append(dict(bank=bank, name=name, slug=slug, currency='SAR', card=card, statements=chain(name, statements)))
+    pdfs = sorted((source / 'SAB').glob('*.pdf'))              # card statements and account statements come in one folder
+    for is_account, name, slug, card, reader in ((False, 'SAB card', 'card', True, sab_statement), (True, 'SAB', 'account', False, sab_account_statement)):
+        statements = [reader(path) for path in pdfs if sab_is_account(path) == is_account]
+        if statements:
+            accounts.append(dict(bank='sab', name=name, slug=slug, currency='SAR', card=card, statements=chain(name, statements)))
     canara = []
     for path in sorted((source / 'CANARA').glob('*.[cC][sS][vV]')):
         if path.read_text(encoding='utf-8-sig').strip():
@@ -440,7 +544,7 @@ def number(account_id, statements, numbers):
     return [known[s['file']] for s in statements]
 
 
-def build(accounts, deposits, numbers):
+def build(accounts, deposits, numbers, ids=None):
     me = 'all-me'
     rows_in = lambda c: sum(len(s['rows']) for a in accounts if a['currency'] == c for s in a['statements'])
     base = max(sorted({a['currency'] for a in accounts}), key=rows_in)        # the currency used most leads in the app
@@ -457,6 +561,7 @@ def build(accounts, deposits, numbers):
     for source in accounts:
         statements = source['statements']
         account_id = f"{source['bank']}-{source['slug']}"
+        account_id = (ids or {}).get(account_id, account_id)       # an account the app already holds keeps its id, so the entries join it
         name = f"HDFC {source['name']}" if source['bank'] == 'hdfc' else source['name']
         opening = statements[0]['opening']
         first = min(r['date'] for r in statements[0]['rows'])
@@ -589,7 +694,9 @@ def main(source, target):
         fail(f'no statements found under {source}')
     numbers_file = source / 'statement-numbers.json'
     numbers = json.loads(numbers_file.read_text(encoding='utf-8')) if numbers_file.exists() else {}
-    backup, expected = build(accounts, deposits, numbers)   # everything is read and checked before a file is written
+    ids_file = source / 'account-ids.json'
+    ids = json.loads(ids_file.read_text(encoding='utf-8')) if ids_file.exists() else {}
+    backup, expected = build(accounts, deposits, numbers, ids)   # everything is read and checked before a file is written
     ledger_file = source / 'cash-ledger.json'
     with_cash = apply_ledger(backup, json.loads(ledger_file.read_text(encoding='utf-8'))) if ledger_file.exists() else None
     out.mkdir(parents=True, exist_ok=True)
