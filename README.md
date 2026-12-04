@@ -103,7 +103,7 @@ Put statements in a folder per bank:
 |---|---|---|---|
 | `sample_data/HDFC/` | `<ACCOUNT>_<period>.xls`, optionally `FD.xls` | INR | running balance, and the summary where the sheet has one |
 | `sample_data/D360/` | account statement `.pdf` | SAR | running balance and account summary |
-| `sample_data/SAB/` | credit card statements `.pdf` | SAR | summary box; each month follows the last |
+| `sample_data/SAB/` | credit card or current account statements `.pdf` (told apart by their heading) | SAR | summary box (and, for the account, every running balance and the debit and credit counts); each statement follows the last |
 | `sample_data/CANARA/` | account statements `.csv` | INR | running balance only (no summary) |
 | `sample_data/SNB/` | account statements `.xls` | SAR | running balance only (no summary) |
 
