@@ -55,6 +55,15 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   eq(await p.evaluate(() => { const e = live('entries').find(x => x.asset); return [e.type, e.accountId, e.amount, e.asset.qty, e.asset.fee, e.cat]; }), ['expense', 'bank', 1929190, 15, 2440, '🧾'], 'it is spending, with the shares and the fee on the entry');
   ok(/average cost/i.test(await p.innerText('#gview')), 'the sheet shows the average cost');
 
+  console.log('Finding, changing and removing the key');
+  await p.click('#gview [data-x=close]'); await p.click('.top [data-act=settings]'); await p.waitForSelector('[data-x=prices]');
+  ok(/Stock price key/.test(await p.innerText('[data-x=prices]')) && /Key saved/.test(await p.innerText('[data-x=prices]')), 'Settings has a Prices row that says the key is saved');
+  await p.click('[data-x=prices]'); await p.waitForSelector('#gprices'); ok(!!(await p.$('#gprices [data-x=forget]')) && !!(await p.$('#gprices [data-x=save]')), 'it offers to replace the key and to remove it');
+  await p.fill('#i-key', 'KEY456'); await p.click('#gprices [data-x=save]'); await p.waitForSelector('[data-x=lang]'); eq(await p.evaluate(() => localStorage.getItem('sb.avkey')), 'KEY456', 'a new key replaces the old one, and Settings comes back');
+  await p.click('[data-x=prices]'); await p.click('#gprices [data-x=forget]'); await p.waitForSelector('[data-x=lang]'); eq(await p.evaluate(() => localStorage.getItem('sb.avkey')), null, 'the key can be removed'); ok(/Key needed/.test(await p.innerText('[data-x=prices]')), 'and Settings says a key is needed');
+  await p.click('[data-x=prices]'); await p.fill('#i-key', 'KEY123'); await p.click('#gprices [data-x=save]'); await p.waitForSelector('[data-x=lang]'); await p.click('.overlay [data-x=close]');
+  await p.evaluate(id => assetSheet(id), await p.evaluate(() => assetList().find(a => a.group === 'stocks').id)); await p.waitForSelector('#gview'); ok(/Key saved/.test(await p.innerText('#gview [data-x=inv-prices]')), 'a stock’s page has the way to its prices too'); await p.click('#gview [data-x=inv-prices]'); await p.waitForSelector('#gprices'); await p.click('#gprices [data-x=close]'); await p.waitForSelector('#gview');
+
   console.log('Buying more, then selling');
   await p.click('#gview [data-x=buy]'); await p.fill('#g-qty', '25'); await p.fill('#g-px', '1190');
   ok(/29,750\.00/.test(await p.innerText('#g-sum')), 'the total follows the price you really paid'); await save(); await p.waitForSelector('#gview');

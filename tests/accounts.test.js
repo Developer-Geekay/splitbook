@@ -93,10 +93,10 @@ const totals = () => ({ sarIn: 0, ...Object.fromEntries(['SAR', 'INR'].flatMap(c
   eq(await p.evaluate(() => [location.hash, S.ui.acc, document.querySelectorAll('.tx').length > 0]), ['#transactions', 'snb', true], 'tapping an account lists its transactions');
   await p.click('.nav [data-v=accounts]'); await p.click('[data-act=edit-account][data-id=snb]'); await p.click('[data-x=adel]'); ok(/has entries/i.test(await p.innerText('#toast')), 'an account with entries cannot be deleted');
   await p.click('.overlay [data-x=close]'); await p.click('.nav [data-v=transactions]');
-  await p.click('[data-act=filter]'); await p.click('[data-x=facc][data-v=snb]'); await p.waitForSelector('.tag.on');
+  await p.click('[data-act=filter]'); await p.click('[data-x=facc][data-v=snb]'); await p.click('#flt [data-x=fapply]'); await p.waitForSelector('.tag.on');
   eq(await p.evaluate(() => [S.ui.acc, !!document.querySelector('.overlay'), [...document.querySelectorAll('main .tx')].every(t => /SNB/.test(t.textContent))]), ['snb', false, true], 'the Filter sheet shows one account’s transactions');
   await p.click('.tag.on'); eq(await p.evaluate(() => S.ui.acc), null, 'its tag clears the filter');
-  await p.click('[data-act=filter]'); await p.click('[data-x=fcur][data-v=INR]'); eq(await p.evaluate(() => [viewCurrency(), [...document.querySelectorAll('[data-x=facc]')].map(b => b.dataset.v).includes('snb')]), ['INR', false], 'changing currency offers that currency’s accounts');
+  await p.click('[data-act=filter]'); await p.click('[data-x=fcur][data-v=INR]'); eq(await p.evaluate(() => [viewCurrency(), [...document.querySelectorAll('[data-x=facc]')].map(b => b.dataset.v).includes('snb')]), ['SAR', false], 'choosing a currency offers that currency’s accounts, and changes nothing until Apply');
   await p.click('[data-x=fcur][data-v=SAR]'); await p.click('.overlay [data-x=close]'); await p.click('.nav [data-v=accounts]');
   await p.evaluate(() => settingsSheet()); eq(await p.locator('[data-x=pcur]').count(), 0, 'with several currencies there is no switch-everything setting');
   await p.click('.overlay [data-x=close]'); eq(await p.evaluate(() => { changeCurrency('my-money', 'USD'); return currencies().sort(); }), ['INR', 'SAR'], 'and nothing can relabel every account');

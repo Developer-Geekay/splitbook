@@ -23,7 +23,7 @@ const shown = () => [...document.querySelectorAll('main .tx b:first-child')].map
   eq(all, ['firstday', 'inSecond', 'january', 'lastmonth', 'older', 'today'], 'unfiltered, every entry is listed');
   const expect = await p.evaluate(() => { const es = live('entries'), today = isoDay(Date.now()), month = today.slice(0, 7), last = addMonths(month, -1), year = today.slice(0, 4);
     const ids = f => es.filter(f).map(e => e.desc).sort(); return { month: ids(e => e.date.startsWith(month)), last: ids(e => e.date.startsWith(last)), year: ids(e => e.date.startsWith(year)) }; });
-  const pick = async k => { await p.click('.toolbar [data-act=filter]'); await p.click(`#franges [data-v="${k}"]`); };
+  const pick = async k => { await p.click('.toolbar [data-act=filter]'); await p.click(`#franges [data-v="${k}"]`); if (k !== 'custom') await p.click('#flt [data-x=fapply]'); };
 
   console.log('Ready-made periods');
   for (const [k, name] of [['month', 'This month'], ['last', 'Last month'], ['year', 'This year']]) {
@@ -43,7 +43,7 @@ const shown = () => [...document.querySelectorAll('main .tx b:first-child')].map
   await pick(''); eq(await p.evaluate(shown), all, '“All time” clears it too');
 
   console.log('With an account, and leaving the screen');
-  await pick('month'); await p.click('.toolbar [data-act=filter]'); await p.click('[data-x=facc][data-v=second]'); eq(await p.evaluate(shown), ['inSecond'], 'dates and account work together');
+  await pick('month'); await p.click('.toolbar [data-act=filter]'); await p.click('[data-x=facc][data-v=second]'); await p.click('#flt [data-x=fapply]'); eq(await p.evaluate(shown), ['inSecond'], 'dates and account work together');
   eq(await p.locator('.toolbar .tag.on').count(), 2, 'both are shown');
   await p.click('.nav [data-v=home]'); await p.waitForSelector('.nav [data-v=home].on'); await p.click('.nav [data-v=transactions]'); await p.waitForSelector('.nav [data-v=transactions].on'); eq([await p.evaluate(shown), await p.locator('[data-act=clear-range]').count()], [all, 0], 'coming back starts unfiltered');
   await pick('month'); await p.click('.tx >> nth=0'); await p.click('[data-x=close]'); eq(await p.locator('[data-act=clear-range]').count(), 1, 'opening an entry keeps the filter');

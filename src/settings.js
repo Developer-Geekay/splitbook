@@ -24,6 +24,7 @@ function settingsSheet() {
     <div class="addrow"><input id="myname" value="${esc((m || {}).name || '')}"><button class="btn" data-x="savename">${eT("Save")}</button></div>
     ${canInstall() ? `<div class="lbl">${eT("Install")}</div><div class="btns two"><button class="btn" data-x="install">${eT("Install app")}</button></div>` : ''}
     ${personalBook() && currencies().length === 1 ? `<div class="lbl">${eT("My money currency")}</div><button class="curbtn" data-x="pcur"><b>${esc(curTitle(personalBook().currency))}</b><small>${esc(curName(personalBook().currency))}</small>${icon('next')}</button>` : ''}
+    <div class="lbl">${eT('Prices')}</div><button class="curbtn" data-x="prices"><b>${eT('Stock price key')}</b><small>${stockKey() ? eT('Key saved') : eT('Key needed')}</small>${icon('next')}</button>
     <div class="lbl">${eT('App updates')}</div>
     <div class="btns two"><button class="btn" data-x="upd-check">${eT('Check for updates')}</button><button class="btn" data-x="upd-reset">${eT('Reset app cache')}</button></div>
     <div class="lbl">${eT("Backup")}</div><div class="btns two"><button class="btn" data-x="export">${eT("Export")}</button><button class="btn" data-x="import">${eT("Import")}</button></div>
@@ -34,6 +35,7 @@ function settingsSheet() {
     const x = e.target.closest('[data-x]')?.dataset.x; if (!x) return;
     if (x === 'close') closeSheet();
     else if (x === 'install') { closeSheet(); installSheet(true); }
+    else if (x === 'prices') { closeSheet(); pricesSheet(() => settingsSheet()); }
     else if (x === 'lang') { const c = await pickLanguage(); if (c && c !== LANG) { setLang(c); settingsSheet(); toast(T('Language changed')); } }
     else if (x === 'pcur') { const c = await pickCurrency(personalBook().currency); if (c && c !== personalBook().currency) { changeCurrency(PERSONAL_ID, c); toast(T('Currency updated')); settingsSheet(); } }
     else if (x === 'in') { closeSheet(); await signIn(); }

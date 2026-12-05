@@ -58,7 +58,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   ok(/↔ Dilip/.test(await p.innerText('[data-act=clear-with]')), 'a tag shows who the list is filtered to');
   ok((await p.innerText('main .tx')).includes('Dilip'), 'each row names the person');
   await p.click('[data-act=clear-with]'); await p.waitForFunction(() => !document.querySelector('.person-card'));
-  await p.click('[data-act=filter]'); await p.click('[data-x=fwith]:has-text("Dilip")'); await p.waitForSelector('.person-card'); ok(true, 'the Filter sheet has a With row too');
+  await p.click('[data-act=filter]'); await p.click('[data-x=fwith]:has-text("Dilip")'); await p.click('#flt [data-x=fapply]'); await p.waitForSelector('.person-card'); ok(true, 'the Filter sheet has a With row too');
   await p.click('.nav [data-v=home]'); await p.click('.nav [data-v=transactions]'); await p.waitForSelector('main .tx');
   ok(!(await p.$('.person-card')), 'the filter is cleared when you move to another screen');
 
