@@ -5,8 +5,8 @@
    Money paid for an asset left your hand that day, so it is an ordinary expense in My money, pointing to the asset with
    `asset`; money it brings back (a sale, interest) is income. What the asset is worth is tracked here and counts in net
    worth. `cost` and `qty` on the record are what was bought without an entry.
-   Gold and mutual funds are priced per unit and can follow a public market price; shares are priced by hand; everything
-   else has one value that you type. */
+   Gold, mutual funds and shares are priced per unit and can follow a public market price (shares need a free key, see
+   invest.js); everything else has one value that you type. */
 const ASSET_LABEL = g => ({ gold: T('Gold'), stocks: T('Stocks'), mf: T('Mutual funds'), bonds: T('Bonds'), pf: T('PF'), land: T('Land'), house: T('House'), vehicle: T('Vehicle'), others: T('Others') })[g] || T('Others');
 const KARATS = [24, 22, 18, 14];
 const isPriced = g => g === 'gold' || g === 'mf' || g === 'stocks';
@@ -30,10 +30,13 @@ function assetMoves() {                                          // asset id →
    Fetched only for assets that ask for it. Only a currency or a fund number is sent, never what you hold. The last price
    is kept on this device, so it still shows offline. */
 const GOLD_API = 'https://api.gold-api.com/price/XAU', FUND_API = 'https://api.mfapi.in/mf/';
+/* mfapi.in leaves the CORS header off answers it serves from its own cache, so a browser refuses them (it happens for popular funds).
+   A throwaway query word makes each request a fresh one, and a date window keeps the answer small. */
+const fundUrl = (code, from, to) => `${FUND_API}${encodeURIComponent(code)}?startDate=${from}&endDate=${to}&_=${Math.random().toString(36).slice(2, 10)}`;
 const TROY_OUNCE = 31.1034768;
 const USD_PEG = { SAR: 3.75, AED: 3.6725, QAR: 3.64, BHD: 0.376, OMR: 0.3845 };     // currencies the gold service does not quote
 const PRICE_FRESH = 3600e3, PRICE_RETRY = 300e3, PRICE_WAIT = 8000;
-const priceKey = a => a.group === 'gold' ? 'gold:' + a.currency : a.group === 'mf' && a.code && a.currency === 'INR' ? 'mf:' + a.code : '';
+const priceKey = a => a.group === 'gold' ? 'gold:' + a.currency : a.group === 'mf' && a.code && a.currency === 'INR' ? 'mf:' + a.code : a.group === 'stocks' && a.code && stockKey() ? 'st:' + a.code : '';
 const priceCache = () => jget('sb.prices', {});
 let priceTried = {};
 const priceFlight = {};                                          // one request per price, however many ask
@@ -51,7 +54,8 @@ async function fetchPrice(key) {
       const peg = USD_PEG[what], d = await getJson(what === 'USD' || peg ? GOLD_API : GOLD_API + '/' + encodeURIComponent(what)), ounce = +d.price * (peg || 1);
       return ounce > 0 ? { price: ounce / TROY_OUNCE, at: now(), asOf: isoDay(Date.now()) } : null;
     }
-    const d = await getJson(FUND_API + encodeURIComponent(what) + '/latest'), last = d.data && d.data[0], nav = last && +last.nav, m = last && /^(\d\d)-(\d\d)-(\d{4})$/.exec(last.date);
+    if (kind === 'st') return await fetchStockPrice(what);
+    const d = await getJson(fundUrl(what, addDays(isoDay(Date.now()), -12), isoDay(Date.now()))), last = d.data && d.data[0], nav = last && +last.nav, m = last && /^(\d\d)-(\d\d)-(\d{4})$/.exec(last.date);
     return nav > 0 ? { price: nav, at: now(), asOf: m ? `${m[3]}-${m[2]}-${m[1]}` : isoDay(Date.now()) } : null;
   } catch { return null; }
 }
@@ -82,8 +86,13 @@ function assetReport() {
   const all = assetMoves();
   return assetList().map(a => {
     const moves = all.get(a.id) || [];
-    let bought = a.cost, received = 0, qty = a.qty;
-    for (const e of moves) { const q = e.asset.qty || 0; if (e.type === 'expense') { bought += assetValueOf(e); qty += q; } else { received += assetValueOf(e); qty -= q; } }
+    let bought = a.cost, received = 0, qty = a.qty + (a.adj || 0), interest = 0, buyQty = a.qty, buyCost = a.cost, soldQty = 0;
+    for (const e of moves) {
+      const q = e.asset.qty || 0;
+      if (e.asset.int) { interest += assetValueOf(e); continue; }          // interest is a return on the money, not money taken out of it
+      if (e.type === 'expense') { bought += assetValueOf(e); qty += q; buyQty += q; buyCost += assetValueOf(e); } else { received += assetValueOf(e); qty -= q; soldQty += q; }
+    }
+    const avg = buyQty > 0 ? buyCost / buyQty : 0;                       // average cost of one unit, fees included
     qty = Math.max(0, Math.round(qty * 10000) / 10000);
     const basis = Math.max(0, bought - received);
     let value = basis, atCost = true, unit = null;
@@ -94,7 +103,7 @@ function assetReport() {
     } else if (a.valueAt) {                                       // the typed value, plus what went in or came out since
       value = Math.max(0, moves.filter(e => e.createdAt > a.valueAt).reduce((s, e) => s + (e.type === 'expense' ? 1 : -1) * assetValueOf(e), a.value)); atCost = false;
     }
-    return { a, id: a.id, group: a.group, name: a.name, currency: a.currency, moves, bought, received, qty, value, atCost, unit, sold: !!a.soldOn, gain: value + received - bought };
+    return { a, id: a.id, group: a.group, name: a.name, currency: a.currency, moves, bought, received, interest, qty, value, atCost, unit, avg, realised: soldQty ? Math.round(received - soldQty * avg) : 0, sold: !!a.soldOn, gain: value + received + interest - bought };
   }).sort((x, y) => (x.sold - y.sold) || x.group.localeCompare(y.group) || x.name.localeCompare(y.name));
 }
 const assetsValue = cur => assetReport().filter(r => r.currency === cur).reduce((s, r) => s + r.value, 0);
@@ -102,16 +111,21 @@ const assetsValue = cur => assetReport().filter(r => r.currency === cur).reduce(
 /* ───────────────────────── on the Money screen ───────────────────────── */
 const gainText = r => r.atCost ? T('At cost') : (r.gain >= 0 ? '+' : '−') + fmt(Math.abs(r.gain), r.currency);
 function assetRow(r) {
-  const line = [ASSET_LABEL(r.group), !r.sold && r.qty && isPriced(r.group) && qtyText(r.a, r.qty)].filter(Boolean).join(' · ');
-  return `<button class="mrow link-row owe asset" data-act="open-asset" data-id="${esc(r.id)}"><span class="tx-ico sm">${icon(r.group === 'house' || r.group === 'land' ? 'bank' : r.group === 'pf' ? 'lock' : 'trend')}</span>
+  const line = investLine(r) || [ASSET_LABEL(r.group), !r.sold && r.qty && isPriced(r.group) && qtyText(r.a, r.qty)].filter(Boolean).join(' · ');
+  return `<button class="mrow link-row owe asset" data-act="open-asset" data-id="${esc(r.id)}"><span class="tx-ico sm">${icon(r.group === 'house' || r.group === 'land' ? 'bank' : r.group === 'pf' || r.group === 'bonds' ? 'lock' : r.group === 'mf' ? (r.a.sip ? 'repeat' : 'chart') : 'trend')}</span>
     <div class="grow"><b>${esc(r.name)}</b><br><small class="muted">${esc(line)}</small></div>
     <span>${r.sold ? `<small class="muted">${eT('Sold')}</small>` : `${fmt(r.value, r.currency)}<br><small class="${r.atCost ? 'muted' : r.gain >= 0 ? 'pos' : 'neg'}">${esc(gainText(r))}</small>`}</span></button>`;
 }
+const isInvestment = g => g === 'stocks' || g === 'mf' || g === 'bonds';
 function assetSection() {
   const all = assetReport(), held = all.filter(r => !r.sold), sold = all.filter(r => r.sold);
-  const totals = [...new Set(held.map(r => r.currency))].map(c => fmt(held.filter(r => r.currency === c).reduce((s, r) => s + r.value, 0), c));
-  return `<div class="sec-row"><h2>${eT('Assets')}${totals.length ? ` <small class="muted">${totals.map(esc).join(' · ')}</small>` : ''}</h2><button class="link" data-act="add-asset" aria-label="${eT('Add asset')}">${icon('plus')}${eT('Add')}</button></div>
-    ${held.length ? `<div class="card pad">${held.map(assetRow).join('')}</div>` : sold.length ? '' : emptyNote(T('Nothing recorded'))}
+  const part = (rows, title, add) => {
+    const totals = [...new Set(rows.map(r => r.currency))].map(c => fmt(rows.filter(r => r.currency === c).reduce((s, r) => s + r.value, 0), c));
+    return `<div class="sec-row"><h2>${title}${totals.length ? ` <small class="muted">${totals.map(esc).join(' · ')}</small>` : ''}</h2>${add ? `<button class="link" data-act="add-asset" aria-label="${eT('Add asset')}">${icon('plus')}${eT('Add')}</button>` : ''}</div>
+      ${rows.length ? `<div class="card pad">${rows.map(assetRow).join('')}</div>` : sold.length ? '' : emptyNote(T('Nothing recorded'))}`;
+  };
+  const inv = held.filter(r => isInvestment(r.group)), other = held.filter(r => !isInvestment(r.group));
+  return (inv.length ? part(inv, eT('Investments'), true) : '') + (other.length || !inv.length ? part(other, eT('Assets'), !inv.length) : '') + `
     ${sold.length ? `<details class="settled"><summary>${eT('Sold')} · ${sold.length}</summary><div class="card pad">${sold.map(assetRow).join('')}</div></details>` : ''}`;
 }
 
@@ -121,13 +135,14 @@ function assetSheet(id) {
   const draw = () => {
     const r = assetReport().find(x => x.id === id); if (!r) return closeSheet();
     const a = r.a, priced = isPriced(r.group), u = r.unit;
-    const priceLine = !priced || r.sold ? '' : u ? `${fmt(Math.round(u.price * factor(a.currency)), a.currency)} ${a.group === 'gold' ? T('per gram') : T('per unit')} · ${u.market ? T('market price, {date}', { date: shortDate(u.asOf) }) : T('your price, {date}', { date: shortDate(u.asOf) })}` : T('No price yet');
-    const history = r.moves.map(e => `<button class="mrow link-row mv" data-x="mv" data-v="${esc(e.id)}"><div class="grow"><b>${esc(e.desc)}</b><br><small class="muted">${esc([shortDate(e.date), accountName(accountOf(e)), e.type === 'income' ? T('Income') : T('Expense'), e.asset.qty && fmtQty(e.asset.qty)].filter(Boolean).join(' · '))}</small></div><span class="${e.type === 'income' ? 'pos' : 'neg'}">${fmt(assetValueOf(e), a.currency)}</span></button>`).join('');
+    const priceLine = !priced || r.sold ? '' : u ? `${fmt(Math.round(u.price * factor(a.currency)), a.currency)} ${a.group === 'gold' ? T('per gram') : a.group === 'stocks' ? T('per share') : T('per unit')} · ${u.market ? T('market price, {date}', { date: shortDate(u.asOf) }) : T('your price, {date}', { date: shortDate(u.asOf) })}` : T('No price yet');
+    const history = r.moves.map(e => `<button class="mrow link-row mv" data-x="mv" data-v="${esc(e.id)}"><div class="grow"><b>${esc(e.desc)}</b><br><small class="muted">${esc([shortDate(e.date), accountName(accountOf(e)), e.type === 'income' ? T('Income') : T('Expense'), e.asset.qty && (e.asset.est ? '≈' : '') + fmtQty(e.asset.qty)].filter(Boolean).join(' · '))}</small></div><span class="${e.type === 'income' ? 'pos' : 'neg'}">${fmt(assetValueOf(e), a.currency)}</span></button>`).join('');
     root.innerHTML = `<div class="sh-head"><h2>${esc(a.name)}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
       <p class="note">${[ASSET_LABEL(a.group), priced && r.qty && qtyText(a, r.qty), a.boughtOn && fullDate(a.boughtOn), a.soldOn && T('Sold {date}', { date: fullDate(a.soldOn) }), a.note].filter(Boolean).map(esc).join(' · ')}</p>
-      <div class="loan"><div class="loan-n"><div><small>${eT('Invested')}</small><b>${fmt(r.bought, a.currency)}</b></div>${r.received ? `<div><small>${eT('Received')}</small><b>${fmt(r.received, a.currency)}</b></div>` : ''}${r.sold ? '' : `<div><small>${eT('Value now')}</small><b>${fmt(r.value, a.currency)}</b></div>`}<div><small>${eT('Gain')}</small><b class="${r.atCost ? '' : r.gain >= 0 ? 'pos' : 'neg'}">${esc(r.atCost ? '—' : gainText(r))}</b></div></div>
-        ${priceLine ? `<p class="note" id="price">${esc(priceLine)}</p>` : ''}${u && u.market && a.group === 'gold' ? `<p class="note">${eT('International market price. Shop prices add duty, tax and making charges.')}</p>` : ''}</div>
-      ${r.sold ? '' : `<button class="cta" data-x="buy">${priced ? eT('Buy more') : eT('Add money')}</button>
+      <div class="loan"><div class="loan-n"><div><small>${eT('Invested')}</small><b>${fmt(r.bought, a.currency)}</b></div>${r.received ? `<div><small>${eT('Received')}</small><b>${fmt(r.received, a.currency)}</b></div>` : ''}${r.interest ? `<div><small>${eT('Interest received')}</small><b class="pos">${fmt(r.interest, a.currency)}</b></div>` : ''}${r.sold ? '' : `<div><small>${eT('Value now')}</small><b>${fmt(r.value, a.currency)}</b></div>`}<div><small>${eT('Gain')}</small><b class="${r.atCost ? '' : r.gain >= 0 ? 'pos' : 'neg'}">${esc(r.atCost ? '—' : gainText(r))}</b></div></div>
+        ${priceLine ? `<p class="note" id="price">${esc(priceLine)}</p>` : ''}${u && u.market && a.group === 'gold' ? `<p class="note">${eT('International market price. Shop prices add duty, tax and making charges.')}</p>` : ''}${r.realised && priced ? `<p class="note">${eT('Gain on what was sold')}: <b class="${r.realised >= 0 ? 'pos' : 'neg'}">${(r.realised >= 0 ? '+' : '−') + fmt(Math.abs(r.realised), a.currency)}</b></p>` : ''}</div>
+      ${investExtras(r)}
+      ${r.sold ? '' : investActions(r) || `<button class="cta" data-x="buy">${priced ? eT('Buy more') : eT('Add money')}</button>
       <div class="btns two"><button class="btn" data-x="value">${priced ? eT('Set price') : eT('Update value')}</button><button class="btn" data-x="sell">${priced ? eT('Sell') : eT('Money received')}</button></div>`}
       ${history ? `<div class="lbl">${eT('Payments')}</div><div class="card pad" id="gmoves">${history}</div>` : ''}
       <div class="btns two"><button class="btn" data-x="link">${eT('Link recorded entries')}</button></div>
@@ -145,6 +160,7 @@ function assetSheet(id) {
     else if (x === 'link') assetLink(id);
     else if (x === 'edit') assetForm(id);
     else if (x === 'del') deleteAsset(id);
+    else if (x.startsWith('inv-')) investClick(id, x, t);
   });
 }
 async function deleteAsset(id) {
@@ -153,29 +169,39 @@ async function deleteAsset(id) {
   const old = { ...a }; del('assets', id); closeSheet(); toast(T('Deleted'), () => { put('assets', old); toast(T('Restored')); });
 }
 
-const assetEntry = ({ asset, account, income, amount, value, qty, desc, date, id, createdAt, note = '' }) => ({ id: id || uid(), bookId: PERSONAL_ID, type: income ? 'income' : 'expense', desc, accountId: account, amount,
-  paidBy: me().id, split: income ? {} : { [me().id]: amount }, method: 'equal', date, cat: income ? '📈' : '🧾', note, createdAt: createdAt || now(), asset: { id: asset, ...(qty ? { qty } : {}), ...(value ? { value } : {}) } });
+const assetEntry = ({ asset, account, income, amount, value, qty, desc, date, id, createdAt, note = '', fee = 0, est = false, sip = '', int = '' }) => ({ id: id || uid(), bookId: PERSONAL_ID, type: income ? 'income' : 'expense', desc, accountId: account, amount,
+  paidBy: me().id, split: income ? {} : { [me().id]: amount }, method: 'equal', date, cat: income ? '📈' : '🧾', note, createdAt: createdAt || now(), asset: { id: asset, ...(qty ? { qty } : {}), ...(value ? { value } : {}), ...(fee ? { fee } : {}), ...(est ? { est: true } : {}), ...(sip ? { sip } : {}), ...(int ? { int } : {}) } });
 
 /* Buying or paying in, selling or receiving. Also edits one already recorded. */
-function assetMove(id, kind, entryId) {
+function assetMove(id, kind, entryId, pre = {}) {
   const a = assetById(id); if (!a) return;
-  const r = assetReport().find(x => x.id === id), ex = entryId && S.doc.entries[entryId], priced = isPriced(a.group);
+  const r = assetReport().find(x => x.id === id), ex = entryId && S.doc.entries[entryId], priced = isPriced(a.group), stock = a.group === 'stocks';
   if (ex) kind = ex.type === 'income' ? 'sell' : 'buy';
   const buy = kind === 'buy', cur = a.currency;
   const choices = () => inViewFirst(accountList(), cur);
   let last = null; try { last = localStorage.getItem('sb.acc'); } catch {}
   let accId = ex ? accountOf(ex).id : [r.moves[0] && accountOf(r.moves[0]).id, choices().some(x => x.id === last && x.currency === cur) && last].find(x => choices().some(c => c.id === x)) || (choices().find(c => c.currency === cur) || choices()[0]).id;
   const account = () => accountList().find(x => x.id === accId) || mainAccount(cur);
-  const F = { amount: ex ? toInput(assetValueOf(ex), cur) : '', other: ex && account().currency !== cur ? toInput(ex.amount, account().currency) : '', qty: ex && ex.asset.qty ? fmtQty(ex.asset.qty) : '', date: ex ? ex.date : isoDay(Date.now()), all: false };
+  const F = { amount: ex ? toInput(assetValueOf(ex), cur) : pre.amount ? toInput(pre.amount, cur) : '', other: ex && account().currency !== cur ? toInput(ex.amount, account().currency) : '', qty: ex && ex.asset.qty ? fmtQty(ex.asset.qty) : '', date: ex ? ex.date : isoDay(Date.now()), all: !!pre.all,
+    fee: ex && ex.asset.fee ? toInput(ex.asset.fee, cur) : '', px: '' };
+  if (stock) {
+    if (ex && ex.asset.qty) F.px = String(Math.round((assetValueOf(ex) + (ex.type === 'income' ? ex.asset.fee || 0 : -(ex.asset.fee || 0))) / factor(cur) / ex.asset.qty * 10000) / 10000);
+    else if (r.unit) F.px = String(Math.round(r.unit.price * 10000) / 10000);                     // the price in use, to be changed to what was really paid or got
+  }
+  const total = () => { const q = readQty(F.qty), px = toNumber(F.px, 4) || 0, fee = parseMoney(F.fee, cur), gross = Math.round(q * px * factor(cur)); return { q, px, fee, gross, net: buy ? gross + fee : Math.max(0, gross - fee) }; };
   const title = ex ? T('Edit payment') : buy ? (priced ? T('Buy more') : T('Add money')) : priced ? T('Sell') : T('Money received');
   const o = openSheet('<div id="gmove"></div>'), root = $('#gmove', o);
-  const pull = () => { root.querySelectorAll('input[id^="g-"]').forEach(i => { F[i.id.slice(2)] = i.type === 'checkbox' ? i.checked : i.value; }); };
+  const pull = () => { root.querySelectorAll('input[id^="g-"]').forEach(i => { F[i.id.slice(2)] = i.type === 'checkbox' ? i.checked : i.value; }); if (stock) F.amount = toInput(total().net, cur); };
+  const sumHtml = () => { const t = total(); if (!stock || !t.q) return '';
+    const gain = !buy ? t.net - Math.round(t.q * r.avg) : 0;
+    return `<div class="sum"><div><span>${esc(fmtQty(t.q))} × ${esc(fmt(Math.round(t.px * factor(cur)), cur))}</span><span>${esc(fmt(t.gross, cur))}</span></div><div><span>${eT('Fees and taxes')}</span><span>${t.fee ? (buy ? '' : '− ') + esc(fmt(t.fee, cur)) : '—'}</span></div><div><span>${buy ? eT('You pay') : eT('You receive')}</span><span>${esc(fmt(t.net, cur))}</span></div>${!buy && r.avg ? `<div><span><small>${eT('Cost of these shares (average {price})', { price: fmt(Math.round(r.avg), cur) })}</small></span><span><small>${esc(fmt(Math.round(t.q * r.avg), cur))}</small></span></div><div><span>${eT('Gain')}</span><span class="${gain >= 0 ? 'pos' : 'neg'}">${gain >= 0 ? '+' : '−'}${esc(fmt(Math.abs(gain), cur))}</span></div>` : ''}</div>`; };
   function draw() {
     const acc = accId ? account() : null, abroad = acc && acc.currency !== cur;
     root.innerHTML = `<div class="sh-head"><h2>${esc(title)}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
       <p class="note">${esc(a.name)}</p>
-      ${priced ? `<label class="field"><span>${esc(qtyLabel(a.group))}</span><input id="g-qty" inputmode="decimal" autocomplete="off" value="${esc(F.qty)}" placeholder="0"></label>` : ''}
-      <label class="field"><span>${eT('Amount')} (${esc(cur)})</span><input id="g-amount" inputmode="decimal" autocomplete="off" value="${esc(F.amount)}" placeholder="0"></label>
+      ${priced ? `<label class="field"><span>${esc(qtyLabel(a.group))}</span><input id="g-qty" inputmode="decimal" autocomplete="off" value="${esc(F.qty)}" placeholder="${buy && !ex && a.group === 'mf' && a.code ? eT('Optional') : '0'}"></label>` : ''}
+      ${stock ? `<div class="row2"><label class="field"><span>${esc(unitPriceLabel(a.group))} (${esc(cur)})</span><input id="g-px" inputmode="decimal" autocomplete="off" value="${esc(F.px)}" placeholder="0"></label><label class="field"><span>${eT('Fees and taxes')} (${esc(cur)})</span><input id="g-fee" inputmode="decimal" autocomplete="off" value="${esc(F.fee)}" placeholder="${eT('Optional')}"></label></div><div id="g-sum">${sumHtml()}</div>`
+        : `<label class="field"><span>${eT('Amount')} (${esc(cur)})</span><input id="g-amount" inputmode="decimal" autocomplete="off" value="${esc(F.amount)}" placeholder="0"></label>${buy && !ex && a.group === 'mf' && a.code ? `<p class="note">${eT('Units are worked out from the price of the day when left empty.')}</p>` : ''}`}
       <div class="lbl">${buy ? eT('Paid from') : eT('Received in')}</div><div class="pcs scroll" id="accs">${payerChips(choices(), accId, buy && !ex)}</div>
       ${acc ? `<p class="note">${buy ? eT('It is added to your spending.') : eT('It is added to your income.')}</p>` : ''}
       ${abroad ? `<label class="field"><span>${buy ? eT('Amount paid') : eT('Amount received')} (${esc(acc.currency)})</span><input id="g-other" inputmode="decimal" autocomplete="off" value="${esc(F.other)}" placeholder="0"></label>` : ''}
@@ -186,9 +212,15 @@ function assetMove(id, kind, entryId) {
     keepChosenInSight(root);
   }
   const back = () => { closeSheet(); assetSheet(id); };
-  function save() {
-    const acc = accId ? account() : null, abroad = acc && acc.currency !== cur, value = parseMoney(F.amount, cur), amount = abroad ? parseMoney(F.other, acc.currency) : value, qty = priced ? readQty(F.qty) : 0;
+  async function save() {
+    const acc = accId ? account() : null, abroad = acc && acc.currency !== cur, value = stock ? total().net : parseMoney(F.amount, cur), amount = abroad ? parseMoney(F.other, acc.currency) : value;
+    let qty = priced ? readQty(F.qty) : 0, est = false;
     const say = (msg, key) => { toast(msg); const i = $('#g-' + key, root); if (i) i.focus(); };
+    if (stock && priced && !(toNumber(F.px, 4) > 0)) return say(T('Enter an amount'), 'px');
+    if (priced && buy && !qty && !ex && a.group === 'mf' && a.code && value > 0) {                // units left empty: price of that day
+      const nav = (await navOn(a.code, F.date)) || (r.unit && r.unit.price);
+      if (nav > 0) { qty = Math.round(value / factor(cur) / nav * 10000) / 10000; est = qty > 0; }
+    }
     if (priced && buy && !qty) return say(T('Enter the quantity'), 'qty');
     if (value <= 0 && !(F.all && !buy)) return say(T('Enter an amount'), 'amount');
     if (abroad && amount <= 0 && value > 0) return say(T('Enter an amount'), 'other');
@@ -200,7 +232,7 @@ function assetMove(id, kind, entryId) {
       if (!acc) put('assets', { ...a, cost: a.cost + value, qty: Math.round((a.qty + qty) * 10000) / 10000 });      // paid without an entry
       else if (value > 0) {
         const entry = assetEntry({ asset: id, account: storeAccount(acc).id, income: !buy, amount, value: abroad ? value : 0, qty, date: F.date, id: ex && ex.id, createdAt: ex && ex.createdAt, note: ex ? ex.note : '',
-          desc: ex ? ex.desc : T(buy ? 'Bought {name}' : 'Received from {name}', { name: a.name }) });
+          desc: ex ? ex.desc : T(buy ? 'Bought {name}' : 'Received from {name}', { name: a.name }), fee: stock ? total().fee : 0, est });
         made = entry.id; put('entries', { ...(ex && ex.receipts ? { receipts: ex.receipts } : {}), ...entry });
       }
       if (closes) put('assets', { ...assetById(id), soldOn: F.date });
@@ -208,6 +240,7 @@ function assetMove(id, kind, entryId) {
     buzz(); back(); toast(T('Saved'), ex ? undefined : () => { batchPuts(() => { if (made) del('entries', made); put('assets', before); }); if ($('#gview')) assetSheet(id); });
   }
   root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') { e.preventDefault(); pull(); save(); } });
+  root.addEventListener('input', e => { if (stock && /^g-(qty|px|fee)$/.test(e.target.id)) { pull(); const s = $('#g-sum', root); if (s) s.innerHTML = sumHtml(); } });
   root.addEventListener('click', e => {
     const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x; pull();
     if (x === 'close') back();
@@ -272,11 +305,11 @@ function assetLink(id) {
   });
 }
 
-function assetForm(id) {
+function assetForm(id, group) {
   const ex = assetById(id), today = isoDay(Date.now()), cur0 = ex ? ex.currency : viewCurrency();
   const untouched = !!ex && !assetMoves().has(ex.id);
   const F = ex ? { group: ex.group, name: ex.name, currency: ex.currency, qty: ex.qty ? fmtQty(ex.qty) : '', karat: ex.karat, code: ex.code, live: ex.live, cost: ex.cost ? toInput(ex.cost, ex.currency) : '', date: ex.boughtOn, note: ex.note, accId: '', value: '', price: '', find: '' }
-    : { group: 'gold', name: '', currency: cur0, qty: '', karat: 22, code: '', live: true, cost: '', date: today, note: '', accId: mainAccount(cur0).id, value: '', price: '', find: '' };
+    : { group: group || 'gold', name: '', currency: cur0, qty: '', karat: 22, code: '', live: true, cost: '', date: today, note: '', accId: mainAccount(cur0).id, value: '', price: '', find: '' };
   const o = openSheet('<div id="gform"></div>'), root = $('#gform', o);
   let funds = null;
   const account = () => F.accId ? accountList().find(a => a.id === F.accId) : null;
@@ -289,7 +322,7 @@ function assetForm(id) {
     const cur = currency(), g = F.group, priced = isPriced(g), market = g === 'gold' || (g === 'mf' && cur === 'INR');
     const money_ = fresh => fresh || untouched;
     root.innerHTML = `<div class="sh-head"><h2>${ex ? eT('Edit') : eT('Add asset')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
-      <div class="pcs" id="g-groups">${['gold', 'stocks', 'mf', 'bonds', 'pf', 'land', 'house', 'vehicle', 'others'].map(k => `<button class="pc ${g === k ? 'on' : ''}" data-x="group" data-v="${k}" aria-pressed="${g === k}">${esc(ASSET_LABEL(k))}</button>`).join('')}</div>
+      <div class="pcs" id="g-groups">${(ex ? ['gold', 'stocks', 'mf', 'bonds', 'pf', 'land', 'house', 'vehicle', 'others'] : ['gold', 'pf', 'land', 'house', 'vehicle', 'others']).map(k => `<button class="pc ${g === k ? 'on' : ''}" data-x="group" data-v="${k}" aria-pressed="${g === k}">${esc(ASSET_LABEL(k))}</button>`).join('')}</div>
       ${g === 'mf' ? `<div class="addrow"><input id="g-find" value="${esc(F.find)}" placeholder="${eT('Search funds by name')}" autocomplete="off"><button class="btn" data-x="find">${eT('Search')}</button></div><div id="gfunds">${fundList()}</div>${F.code ? `<p class="note">${eT('Fund number {n}', { n: F.code })}</p>` : ''}` : ''}
       ${field('name', eT('Name'), 'maxlength="80" autocomplete="off"')}
       ${g === 'gold' ? `<div class="lbl">${eT('Purity')}</div><div class="pcs" id="g-karats">${KARATS.map(k => `<button class="pc ${+F.karat === k ? 'on' : ''}" data-x="karat" data-v="${k}" aria-pressed="${+F.karat === k}">${k}K</button>`).join('')}</div>` : ''}
@@ -320,8 +353,8 @@ function assetForm(id) {
     if (changes && priced && !qty) return say(T('Enter the quantity'), 'qty');
     if (cost < 0 || (acc && cost <= 0)) return say(T('Enter an amount'), 'cost');
     const typedPrice = !ex && priced && F.price.trim() ? toNumber(F.price, 4) : 0, typedValue = !ex && !priced && F.value.trim() ? parseMoney(F.value, cur) : null;
-    const rec = { ...(ex || { price: 0, priceAt: 0, value: 0, valueAt: 0, soldOn: '', createdAt: now() }), id: ex ? ex.id : uid(), name, group: g, currency: cur, karat: g === 'gold' ? +F.karat : 24, code: g === 'mf' ? F.code : '',
-      live: (g === 'gold' || (g === 'mf' && cur === 'INR')) && !!F.live, boughtOn: F.date, note: F.note.trim(), qty: acc ? 0 : qty, cost: acc ? 0 : cost };
+    const rec = { ...(ex || { price: 0, priceAt: 0, value: 0, valueAt: 0, soldOn: '', createdAt: now() }), id: ex ? ex.id : uid(), name, group: g, currency: cur, karat: g === 'gold' ? +F.karat : 24, code: g === 'mf' ? F.code : g === 'stocks' && ex ? ex.code : '',
+      live: g === 'stocks' ? !!(ex && ex.live) : (g === 'gold' || (g === 'mf' && cur === 'INR')) && !!F.live, boughtOn: F.date, note: F.note.trim(), qty: acc ? 0 : qty, cost: acc ? 0 : cost };
     if (typedPrice > 0) { rec.price = typedPrice; rec.priceAt = now(); }
     if (typedValue !== null) { rec.value = typedValue; rec.valueAt = now(); }
     batchPuts(() => {

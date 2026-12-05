@@ -54,7 +54,7 @@ document.addEventListener('click', e => {
   else if (a === 'add-account') accountSheet();
   else if (a === 'cash-count') cashSheet(d.id);
   else if (a === 'month') { S.ui.month = addMonths(d.m, +d.v); render(); }
-  else if (a === 'add-asset') assetForm();
+  else if (a === 'add-asset') addAssetSheet();
   else if (a === 'open-asset') assetSheet(d.id);
   else if (a === 'add-sub') subForm();
   else if (a === 'open-sub') subSheet(d.id);

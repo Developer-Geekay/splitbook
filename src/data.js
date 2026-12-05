@@ -88,6 +88,23 @@ const dayOf = ms => { const d = new Date(ms); return (isNaN(d) ? new Date(0) : d
 const cleanMap = (o, fn) => Object.fromEntries(Object.entries(isObj(o) ? o : {}).filter(([k]) => safeId(k)).map(([k, v]) => [k, fn(v)]));
 const ENTRY_TYPES = ['expense', 'income', 'settle', 'transfer'], METHODS = ['equal', 'exact', 'percent', 'shares'], REPEATS = ['weekly', 'monthly', 'yearly'];
 const OWE_GROUPS = { lent: ['friends', 'family', 'others'], borrowed: ['friends', 'family', 'loan', 'emi', 'others'] };
+/* A fund bought on a schedule, and a bond's terms. Amounts are in minor units. */
+function cleanSip(s) {
+  if (!isObj(s)) return null;
+  const whole = v => Math.max(0, Math.round(cleanNum(v))), amount = whole(s.amount);
+  if (!amount || !isDay(s.start)) return null;
+  const byType = s.byType === 'pct' ? 'pct' : 'amt';
+  return { amount, freq: ['w', 'm', 'q'].includes(s.freq) ? s.freq : 'm', start: s.start, accId: safeId(s.accId) ? s.accId : '', mode: s.mode === 'auto' ? 'auto' : 'match',
+    every: Math.min(120, whole(s.every)), byType, by: byType === 'pct' ? Math.min(100, Math.round(Math.max(0, cleanNum(s.by)) * 100) / 100) : whole(s.by), cap: whole(s.cap),
+    end: isDay(s.end) ? s.end : '', pausedOn: isDay(s.pausedOn) ? s.pausedOn : '', skip: Array.isArray(s.skip) ? [...new Set(s.skip.filter(isDay))].slice(0, 400) : [] };
+}
+function cleanBond(b) {
+  if (!isObj(b)) return null;
+  const whole = v => Math.max(0, Math.round(cleanNum(v))), count = Math.round(Math.max(0, cleanNum(b.count)) * 10000) / 10000, face = whole(b.face);
+  if (!count || !face) return null;
+  return { count, face, rate: Math.min(100, Math.round(Math.max(0, cleanNum(b.rate)) * 1000) / 1000), freq: ['y', 'h', 'q', 'm'].includes(b.freq) ? b.freq : 'y', next: isDay(b.next) ? b.next : '',
+    maturity: isDay(b.maturity) ? b.maturity : '', kind: ['corporate', 'government', 'gold', 'taxfree', 'other'].includes(b.kind) ? b.kind : 'other', remind: b.remind !== false };
+}
 /* A person or loan kept among the accounts (see owing.js). */
 function cleanOwing(w) {
   if (!isObj(w) || !Object.prototype.hasOwnProperty.call(OWE_GROUPS, w.side)) return undefined;
@@ -135,9 +152,13 @@ function cleanRecord(coll, id, r) {
     const num = v => Math.max(0, cleanNum(v)), whole = v => Math.round(num(v));
     o.name = cleanStr(o.name, 80, '?'); if (!/^[A-Z]{3}$/.test(o.currency)) o.currency = 'INR';
     if (!['gold', 'stocks', 'mf', 'bonds', 'pf', 'land', 'house', 'vehicle', 'others'].includes(o.group)) o.group = 'others';
-    o.qty = Math.round(num(o.qty) * 10000) / 10000; o.karat = [24, 22, 18, 14].includes(o.karat) ? o.karat : 24; o.code = /^\d{1,12}$/.test(o.code) ? String(o.code) : '';
+    o.qty = Math.round(num(o.qty) * 10000) / 10000; o.karat = [24, 22, 18, 14].includes(o.karat) ? o.karat : 24;
+    o.code = (o.group === 'stocks' ? /^[A-Za-z0-9.\-]{1,24}$/ : /^\d{1,12}$/).test(o.code) ? String(o.code) : '';          // a fund number, or a share symbol
+    if (o.adj !== undefined) o.adj = Math.round(cleanNum(o.adj) * 10000) / 10000;                  // units added or taken off to match a statement (may be negative)
     o.cost = whole(o.cost); o.value = whole(o.value); o.price = num(o.price); o.priceAt = whole(o.priceAt); o.valueAt = whole(o.valueAt); o.live = o.live === true;
     o.boughtOn = isDay(o.boughtOn) ? o.boughtOn : ''; o.soldOn = isDay(o.soldOn) ? o.soldOn : ''; o.note = cleanStr(o.note, 300);
+    if (o.sip !== undefined) { const s = cleanSip(o.sip); if (s) o.sip = s; else delete o.sip; }
+    if (o.bond !== undefined) { const b = cleanBond(o.bond); if (b) o.bond = b; else delete o.bond; }
     return o;
   }
   if (!safeId(o.bookId)) return null;
@@ -149,8 +170,9 @@ function cleanRecord(coll, id, r) {
   else { delete o.with; delete o.dir; delete o.purpose; }
   if (o.sub !== undefined && !(safeId(o.sub) && o.type === 'expense')) delete o.sub;      // the subscription an expense paid
   if (o.asset !== undefined) {                     // the asset an expense paid into, or an income came from
-    const w = o.asset, whole = v => Math.max(0, Math.round(cleanNum(v))), value = isObj(w) ? whole(w.value) : 0, qty = isObj(w) ? Math.max(0, cleanNum(w.qty)) : 0;
-    if (isObj(w) && safeId(w.id) && (o.type === 'expense' || o.type === 'income')) o.asset = { id: w.id, ...(qty ? { qty } : {}), ...(value ? { value } : {}) }; else delete o.asset;
+    const w = o.asset, whole = v => Math.max(0, Math.round(cleanNum(v))), value = isObj(w) ? whole(w.value) : 0, qty = isObj(w) ? Math.max(0, cleanNum(w.qty)) : 0, fee = isObj(w) ? whole(w.fee) : 0;
+    if (isObj(w) && safeId(w.id) && (o.type === 'expense' || o.type === 'income')) o.asset = { id: w.id, ...(qty ? { qty } : {}), ...(value ? { value } : {}), ...(fee ? { fee } : {}),
+      ...(w.est === true ? { est: true } : {}), ...(isDay(w.sip) ? { sip: w.sip } : {}), ...(isDay(w.int) ? { int: w.int } : {}) }; else delete o.asset;
   }
   if (o.owe !== undefined) {                       // the person or loan an income or expense belongs to
     const w = o.owe, value = isObj(w) ? Math.max(0, Math.round(cleanNum(w.value))) : 0;

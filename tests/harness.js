@@ -40,13 +40,24 @@ async function newDevice(browser, appUrl, drive, opts = {}) {
     return r.fulfill({ status: 404, body: '' });
   });
   /* the price services are faked: `drive.prices` holds what they answer; without it they are unreachable */
-  await ctx.route(/https:\/\/api\.(gold-api\.com|mfapi\.in)\//, r => {
+  await ctx.route(/https:\/\/(api\.(gold-api\.com|mfapi\.in)|www\.alphavantage\.co)\//, r => {
     const u = new URL(r.request().url()), P = drive.prices; drive.asked = [...(drive.asked || []), u.pathname + u.search];
     if (!P) return r.abort();
     const json = body => r.fulfill({ json: body, headers: { 'Access-Control-Allow-Origin': '*' } });
+    if (u.hostname === 'www.alphavantage.co') {                     // share prices: need the right key, answer with what drive.prices.stocks holds
+      const S = P.stocks || {}, fn = u.searchParams.get('function'), sym = u.searchParams.get('symbol');
+      if (u.searchParams.get('apikey') !== S.key) return json({ Information: 'Please use a valid API key.' });
+      if (fn === 'SYMBOL_SEARCH') return json({ bestMatches: (S.search || []).map(m => ({ '1. symbol': m.symbol, '2. name': m.name, '4. region': m.region, '8. currency': m.currency })) });
+      const q = (S.quote || {})[sym]; return json(q ? { 'Global Quote': { '01. symbol': sym, '05. price': String(q.price), '07. latest trading day': q.day || '2026-12-04', '10. change percent': (q.change || 0) + '%' } } : { 'Global Quote': {} });
+    }
     if (u.hostname === 'api.gold-api.com') { const cur = u.pathname.split('/')[3] || 'USD'; return P.gold[cur] ? json({ price: P.gold[cur], currency: cur }) : r.fulfill({ status: 404, body: '' }); }
     if (u.pathname === '/mf/search') return json(P.search || []);
-    const code = u.pathname.split('/')[2]; return P.nav[code] ? json({ data: [{ date: '27-11-2026', nav: String(P.nav[code]) }] }) : r.fulfill({ status: 404, body: '' });
+    const code = u.pathname.split('/')[2];
+    if (P.history && P.history[code]) {                                                                                  // every day's price, newest first; a window of days when asked for
+      const from = u.searchParams.get('startDate'), to = u.searchParams.get('endDate'), iso = x => x.date.split('-').reverse().join('-');
+      return json({ data: P.history[code].filter(x => (!from || iso(x) >= from) && (!to || iso(x) <= to)) });
+    }
+    return P.nav[code] ? json({ data: [{ date: '27-11-2026', nav: String(P.nav[code]) }] }) : r.fulfill({ status: 404, body: '' });
   });
   const p = await ctx.newPage(); p.errors = []; p.dialogs = [];
   p.on('pageerror', e => p.errors.push(e.message)); p.on('dialog', d => { p.dialogs.push(d.message()); d.dismiss(); });

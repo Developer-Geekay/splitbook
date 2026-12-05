@@ -28,7 +28,7 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   eq(drive.asked || [], [], 'with no assets nothing is fetched');
 
   console.log('Buying gold');
-  await p.click('.nav [data-v=accounts]'); await p.click('[data-act=add-asset]');
+  await p.click('.nav [data-v=accounts]'); await p.click('[data-act=add-asset]'); await p.click('.overlay [data-x=gold]');
   await save(); ok(/enter a name/i.test(await toast()), 'a name is needed');
   await p.fill('#g-name', 'Bracelet'); await save(); ok(/quantity/i.test(await toast()), 'and the grams');
   await p.fill('#g-qty', '10'); await save(); ok(/enter an amount/i.test(await toast()), 'and what was paid');
@@ -65,11 +65,12 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   await p.click('#toast button'); eq(await p.evaluate(asset, 'Bracelet').then(a => [a.qty, a.sold]), [6, false], 'undo brings it back'); await close();
 
   console.log('Linking what is already recorded: a monthly investment');
-  await p.click('[data-act=add-asset]'); await p.click('#g-groups [data-v=mf]'); await p.fill('#g-find', 'ex'); await p.click('.overlay [data-x=find]'); ok(/three letters/i.test(await toast()), 'a search needs three letters');
-  await p.fill('#g-find', 'example'); await p.click('.overlay [data-x=find]'); await p.click('[data-x=fund][data-v="148946"]');
-  eq(await p.inputValue('#g-name'), 'Example Index Fund - Direct - Growth', 'choosing a fund fills its name');
+  await p.click('[data-act=add-asset]'); await p.click('.overlay [data-x=fund]'); await p.fill('#i-q', 'ex'); await p.click('.overlay [data-x=find]'); ok(/three letters/i.test(await toast()), 'a search needs three letters');
+  await p.fill('#i-q', 'example'); await p.click('.overlay [data-x=find]'); await p.click('[data-x=pick][data-v="148946"]');
+  ok(/Example Index Fund - Direct - Growth/.test(await p.innerText('#gfund .loan')), 'choosing a fund shows its name');
   const beforeFund = await p.evaluate(books);
-  await p.fill('#g-name', 'Index fund'); await p.click('.overlay [data-x=acc][data-v=""]'); await p.fill('#g-qty', '100'); await p.fill('#g-cost', '2000'); await save(); await p.waitForSelector('#gview');
+  await p.click('.overlay [data-x=acc][data-v=""]'); await p.fill('#i-units', '100'); await p.fill('#i-amt', '2000'); await save(); await p.waitForSelector('#gview');
+  await p.evaluate(() => { const a = assetList().find(x => x.code === '148946'); put('assets', { ...a, name: 'Index fund' }); }); await p.evaluate(() => assetSheet(assetList().find(a => a.name === 'Index fund').id)); await p.waitForSelector('#gview');
   await p.waitForFunction(() => assetReport().find(r => r.name === 'Index fund').unit);
   eq(await p.evaluate(books).then(x => [x.n, x.out, x.bank]), [beforeFund.n, beforeFund.out, beforeFund.bank], 'added without an entry');
   eq(await p.evaluate(asset, 'Index fund').then(a => [a.value, a.in]), [255000, 200000], 'valued at the fund price');
@@ -84,7 +85,7 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   eq(await p.evaluate(() => [insightsData().dups.length, insightsData().outliers.length, transferSuggestions().length]), [0, 0, 0], 'they raise no warnings or transfer suggestions');
 
   console.log('Valued by hand: PF');
-  await p.evaluate(() => { location.hash = 'accounts'; }); await p.click('[data-act=add-asset]'); await p.click('#g-groups [data-v=pf]'); await p.fill('#g-name', 'Provident fund'); await p.click('.overlay [data-x=acc][data-v=""]'); await p.fill('#g-cost', '500000'); await p.fill('#g-value', '560000'); await save(); await p.waitForSelector('#gview');
+  await p.evaluate(() => { location.hash = 'accounts'; }); await p.click('[data-act=add-asset]'); await p.click('.overlay [data-x=pf]'); await p.fill('#g-name', 'Provident fund'); await p.click('.overlay [data-x=acc][data-v=""]'); await p.fill('#g-cost', '500000'); await p.fill('#g-value', '560000'); await save(); await p.waitForSelector('#gview');
   eq(await p.evaluate(asset, 'Provident fund').then(a => [a.value, a.gain, a.atCost]), [56000000, 6000000, false], 'the typed value, and the gain over what was put in');
   await p.waitForTimeout(5); await p.click('#gview [data-x=buy]'); await p.fill('#g-amount', '5000'); await p.click('.overlay [data-x=acc][data-v=""]'); await save(); await p.waitForSelector('#gview');
   eq(await p.evaluate(asset, 'Provident fund').then(a => a.in), 50500000, 'a salary contribution is added without an entry');
@@ -92,7 +93,7 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   await p.waitForTimeout(5); await p.click('#gview [data-x=buy]'); await p.fill('#g-amount', '1000'); await p.click('.overlay [data-x=acc][data-v=bank]'); await save(); await p.waitForSelector('#gview'); eq((await p.evaluate(asset, 'Provident fund')).value, 60100000, 'money paid in after that adds to the value'); await close();
 
   console.log('Another currency');
-  await p.click('[data-act=add-asset]'); await p.fill('#g-name', 'Ring'); await p.click('#g-karats [data-v="24"]'); await p.click('.overlay [data-x=acc][data-v=""]'); await p.click('.overlay [data-x=cur]'); await p.fill('#cq', 'SAR'); await p.press('#cq', 'Enter');
+  await p.click('[data-act=add-asset]'); await p.click('.overlay [data-x=gold]'); await p.fill('#g-name', 'Ring'); await p.click('#g-karats [data-v="24"]'); await p.click('.overlay [data-x=acc][data-v=""]'); await p.click('.overlay [data-x=cur]'); await p.fill('#cq', 'SAR'); await p.press('#cq', 'Enter');
   await p.fill('#g-qty', '20'); await p.fill('#g-cost', '8000'); await save(); await p.waitForFunction(() => { const r = assetReport().find(x => x.name === 'Ring'); return r && r.unit; });
   eq(await p.evaluate(asset, 'Ring').then(a => a.value), 750000, 'riyals follow the dollar peg: 20 g at 3.75 a dollar'); ok(drive.asked.includes('/price/XAU'), 'asked in dollars'); await close();
   ok(await p.evaluate(() => { const t = document.querySelector('#worth').innerText; return /SAR/.test(t) && /Assets/.test(t); }), 'the net worth card shows assets per currency');
@@ -127,7 +128,7 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
     const check = async name => { await n.waitForTimeout(40); const r = await n.evaluate(layoutDetect); if (r.length) badL.push(`${lang}/${name}: ${r.join('; ')}`); };
     for (const id of ['g', 'l', 's']) { await n.evaluate(id => assetSheet(id), id); await check('view ' + id); await n.evaluate(() => closeSheet()); }
     await n.evaluate(() => assetMove('g', 'sell')); await check('sell'); await n.evaluate(() => { closeSheet(); assetPrice('g'); }); await check('price'); await n.evaluate(() => { closeSheet(); assetLink('g'); }); await check('link');
-    await n.evaluate(() => { closeSheet(); assetForm(); }); await check('add'); await n.click('#g-groups [data-v=mf]'); await n.fill('#g-find', 'long'); await n.click('.overlay [data-x=find]'); await n.waitForSelector('[data-x=fund]'); await check('add fund'); await n.evaluate(() => { closeSheet(); assetForm('l'); }); await check('edit'); await n.evaluate(() => closeSheet());
+    await n.evaluate(() => { closeSheet(); assetForm(); }); await check('add'); await n.evaluate(() => { closeSheet(); fundForm(); }); await n.fill('#i-q', 'long'); await n.click('.overlay [data-x=find]'); await n.waitForSelector('[data-x=pick]'); await check('add fund'); await n.evaluate(() => { closeSheet(); assetForm('l'); }); await check('edit'); await n.evaluate(() => closeSheet());
   }
   ok(!badL.length, '320px: screens and forms fit, in six languages' + badL.map(x => '\n      ' + x).join(''));
 

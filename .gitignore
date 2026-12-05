@@ -3,3 +3,5 @@ node_modules/
 .DS_Store
 # bank statements and the test data generated from them: personal financial data, never commit
 sample_data/
+
+__pycache__/

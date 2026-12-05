@@ -229,7 +229,7 @@ function homeView() {
   const name = (m && m.name !== 'Me' && m.name) || '';
   return `${topBar(name ? esc(name) : 'SplitBook')}
     <main><div class="toolbar head">${curSwitch()}${toolBtn('new-book', 'plus', T('New book'), T('New shared book'))}</div>${hero}
-      <div class="flow"><section class="blk attn"><div id="syncnote">${syncNote()}</div>${dueBanner()}${subBanner()}${billBanner()}</section>
+      <div class="flow"><section class="blk attn"><div id="syncnote">${syncNote()}</div>${dueBanner()}${subBanner()}${billBanner()}${investBanner()}</section>
       ${blk(`<div class="sec-row"><h2>${eT('Recent transactions')}</h2>${recent.length ? `<button class="link" data-act="nav" data-v="transactions">${eT('See all')}${icon('next')}</button>` : ''}</div>
       ${recent.length ? recent.map(e => anyRow(e, entryCur(e) || cur)).join('') : emptyNote(T('No transactions yet'))}`)}
       ${books.length ? blk(`<div class="sec-row"><h2>${eT("Shared books")}</h2><button class="link" data-act="nav" data-v="books">${eT('See all')}${icon('next')}</button></div>${owedCard(books)}<div class="list">${books.slice(0, HOME_BOOKS).map(bookCard).join('')}</div>`) : ''}</div></main>${navBar('home')}`;
