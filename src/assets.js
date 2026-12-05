@@ -340,7 +340,7 @@ function assetForm(id, group) {
   async function findFunds() {
     const text = F.find.trim(); if (text.length < 3) return toast(T('Type at least three letters'));
     if (!navigator.onLine) return toast(T('You are offline'));
-    try { const d = await getJson(FUND_API + 'search?q=' + encodeURIComponent(text)); funds = (Array.isArray(d) ? d : []).map(f => ({ code: String(f.schemeCode), name: String(f.schemeName) })).filter(f => /^\d{1,12}$/.test(f.code)); }
+    try { funds = await searchFunds(text); }
     catch { return toast(T('Could not fetch the list')); }
     const box = $('#gfunds', root); if (box) box.innerHTML = fundList();
   }

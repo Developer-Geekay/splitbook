@@ -51,7 +51,7 @@ async function newDevice(browser, appUrl, drive, opts = {}) {
       const q = (S.quote || {})[sym]; return json(q ? { 'Global Quote': { '01. symbol': sym, '05. price': String(q.price), '07. latest trading day': q.day || '2026-12-04', '10. change percent': (q.change || 0) + '%' } } : { 'Global Quote': {} });
     }
     if (u.hostname === 'api.gold-api.com') { const cur = u.pathname.split('/')[3] || 'USD'; return P.gold[cur] ? json({ price: P.gold[cur], currency: cur }) : r.fulfill({ status: 404, body: '' }); }
-    if (u.pathname === '/mf/search') return json(P.search || []);
+    if (u.pathname === '/mf/search') { const words = (u.searchParams.get('q') || '').toLowerCase().split(/\s+/).filter(Boolean); return json((P.search || []).filter(f => words.every(w => f.schemeName.toLowerCase().includes(w)))); }      // like the real one: every word must be in the name
     const code = u.pathname.split('/')[2];
     if (P.history && P.history[code]) {                                                                                  // every day's price, newest first; a window of days when asked for
       const from = u.searchParams.get('startDate'), to = u.searchParams.get('endDate'), iso = x => x.date.split('-').reverse().join('-');

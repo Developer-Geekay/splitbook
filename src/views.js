@@ -251,22 +251,35 @@ function rangeLabel(range) {
   if (range.kind === 'year') return days[0].slice(0, 4);
   return range.from && range.to ? (range.from === range.to ? fullDate(range.from) : fullDate(range.from) + ' – ' + fullDate(range.to)) : range.from ? T('From {date}', { date: fullDate(range.from) }) : T('Until {date}', { date: fullDate(range.to) });
 }
+/* Free text and an amount range for the Transactions screen. Words must all be found in the description, note, account, category, who paid, the amount or the date. */
+const txFiltered = () => !!(S.ui.q || S.ui.min || S.ui.max);
+function txMatches(e) {
+  if (S.ui.min && e.amount < S.ui.min) return false;
+  if (S.ui.max && e.amount > S.ui.max) return false;
+  if (!S.ui.q) return true;
+  const cur = entryCur(e), to = e.toAccountId && accountById(e.toAccountId), b = S.doc.books[e.bookId];
+  const text = [entryText(e), e.bookId === PERSONAL_ID ? accountName(accountOf(e)) : b && b.name, to && accountName(to), catName(e.cat), pname(e.paidBy), e.with && pname(e.with), cur && toInput(e.amount, cur), fmt(e.amount, cur || 'INR'), e.date, fullDate(e.date)].filter(Boolean).join(' ').toLowerCase();
+  return S.ui.q.toLowerCase().split(/\s+/).filter(Boolean).every(w => text.includes(w));
+}
+const amountTag = cur => S.ui.min && S.ui.max ? fmt(S.ui.min, cur) + ' – ' + fmt(S.ui.max, cur) : S.ui.min ? T('from {amt}', { amt: fmt(S.ui.min, cur) }) : T('up to {amt}', { amt: fmt(S.ui.max, cur) });
 function transactionsView() {
   const only = accountById(S.ui.acc), cur = only ? only.currency : viewCurrency(), offered = currencies();
   const days = rangeDays(S.ui.range);
   const who = S.ui.with && person(S.ui.with) && !person(S.ui.with).deleted ? S.ui.with : null;
-  const list = live('entries').filter(e => !days || (e.date >= days[0] && e.date <= days[1])).filter(e => !who || e.with === who).filter(e => e.bookId === PERSONAL_ID ? (only ? touchesAcc(e, only.id) : touchesCur(e, cur))
+  const list = live('entries').filter(e => !days || (e.date >= days[0] && e.date <= days[1])).filter(e => !who || e.with === who).filter(txMatches).filter(e => e.bookId === PERSONAL_ID ? (only ? touchesAcc(e, only.id) : touchesCur(e, cur))
     : !only && (entryCur(e) === cur || !offered.includes(entryCur(e)))).sort(newestFirst);    // a book in a currency without its own tab shows in every one
   /* What is being shown, with one button to change it. */
-  const choice = currencies().length > 1 || accountList().length > 1 || live('entries').length > 0 || !!days || !!who;
+  const choice = currencies().length > 1 || accountList().length > 1 || live('entries').length > 0 || !!days || !!who || txFiltered();
   const showing = (currencies().length > 1 ? `<span class="tag">${esc(cur)}</span>` : '') + (only
     ? `<button class="tag on" data-act="filter-acc" data-v="" aria-label="${eT('Clear')}: ${esc(accountName(only))}">${typeIcon(only.type)}<span>${esc(accountName(only))}</span>${icon('close')}</button>`
     : accountList().length > 1 ? `<span class="tag">${eT('All accounts')}</span>` : '')
     + (who ? `<button class="tag on" data-act="clear-with" aria-label="${eT('Clear')}: ${esc(pname(who))}"><span>↔ ${esc(pname(who))}</span>${icon('close')}</button>` : '')
+    + (S.ui.q ? `<button class="tag on" data-act="clear-q" aria-label="${eT('Clear')}: ${esc(S.ui.q)}"><span>${icon('search')} “${esc(S.ui.q)}”</span>${icon('close')}</button>` : '')
+    + (S.ui.min || S.ui.max ? `<button class="tag on" data-act="clear-amt" aria-label="${eT('Clear')}: ${esc(amountTag(cur))}"><span>${esc(amountTag(cur))}</span>${icon('close')}</button>` : '')
     + (days ? `<button class="tag on" data-act="clear-range" aria-label="${eT('Clear')}: ${esc(rangeLabel(S.ui.range))}"><span>${esc(rangeLabel(S.ui.range))}</span>${icon('close')}</button>` : '');
   const bar = choice ? `<div class="toolbar"><div class="tags">${showing}</div>${toolBtn('filter', 'filter', T('Filter'))}</div>` : '';
-  const extra = only || days || who ? '' : transferBanner() + recurringBlock(personalBook());
-  return `${topBar(eT('Transactions'))}<main class="txpage"><div class="txmain">${bar}${who ? personCard(who, list, cur) : ''}${extra}${list.length ? dayList(list, e => anyRow(e, cur)) : emptyNote(days ? T('No transactions in these dates') : T('No transactions yet'))}</div>${who ? '' : txSummary(list, cur, only, days)}</main>${navBar('transactions')}`;
+  const extra = only || days || who || txFiltered() ? '' : transferBanner() + recurringBlock(personalBook());
+  return `${topBar(eT('Transactions'))}<main class="txpage"><div class="txmain">${bar}${who ? personCard(who, list, cur) : ''}${extra}${list.length ? dayList(list, e => anyRow(e, cur)) : emptyNote(txFiltered() ? T('Nothing matches this search') : days ? T('No transactions in these dates') : T('No transactions yet'))}</div>${who ? '' : txSummary(list, cur, only, days)}</main>${navBar('transactions')}`;
 }
 /* What the entries shown come to: income, spending, and where the spending went. Wide screens only. */
 function txSummary(list, cur, only, days) {
@@ -291,6 +304,9 @@ function filterSheet() {
     const only = accountById(S.ui.acc), cur = only ? only.currency : viewCurrency(), curs = currencies();
     const chip = (id, label, ico) => `<button class="pc ${(only ? only.id : '') === id ? 'on' : ''}" data-x="facc" data-v="${esc(id)}" aria-pressed="${(only ? only.id : '') === id}">${ico}<span class="pn">${esc(label)}</span></button>`;
     root.innerHTML = `<div class="sh-head"><h2>${eT('Filter')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
+      <label class="field"><span>${eT('Search')}</span><input id="fq" value="${esc(S.ui.q || '')}" placeholder="${eT('Description, note, account or amount')}" autocomplete="off" autocapitalize="off"></label>
+      <div class="lbl">${eT('Amount')}</div><div class="row2"><label class="field"><span>${eT('From')}</span><input id="fmin" inputmode="decimal" autocomplete="off" value="${esc(S.ui.min ? toInput(S.ui.min, cur) : '')}" placeholder="0"></label><label class="field"><span>${eT('To')}</span><input id="fmax" inputmode="decimal" autocomplete="off" value="${esc(S.ui.max ? toInput(S.ui.max, cur) : '')}" placeholder="${eT('No limit')}"></label></div>
+      <button class="cta" data-x="fsearch" style="margin-top:10px">${eT('Search')}</button>
       ${curs.length > 1 ? `<div class="lbl">${eT('Currency')}</div><div class="pcs">${curs.map(c => `<button class="pc ${c === cur ? 'on' : ''}" data-x="fcur" data-v="${c}" aria-pressed="${c === cur}">${c}</button>`).join('')}</div>` : ''}
       <div class="lbl">${eT('Accounts')}</div><div class="pcs">${chip('', T('All'), '')}${accountList().filter(a => a.currency === cur).map(a => chip(a.id, accountName(a), typeIcon(a.type))).join('')}</div>
       ${hasPersonTransfers() ? `<div class="lbl">${eT('With')}</div><div class="pcs">${[['', T('All')], ...Object.keys(heldWith().per).filter(i => person(i) && !person(i).deleted).map(i => [i, pname(i)])].map(([i, l]) => `<button class="pc ${(S.ui.with || '') === i ? 'on' : ''}" data-x="fwith" data-v="${esc(i)}" aria-pressed="${(S.ui.with || '') === i}"><span class="pn">${esc(i ? '↔ ' + l : l)}</span></button>`).join('')}</div>` : ''}
@@ -299,12 +315,18 @@ function filterSheet() {
   };
   const show = range => { S.ui.range = range; S.ui.limit = 40; closeSheet(); render(); window.scrollTo(0, 0); };
   draw();
+  root.addEventListener('keydown', e => { if (e.key === 'Enter' && ['fq', 'fmin', 'fmax'].includes(e.target.id)) { e.preventDefault(); $('[data-x=fsearch]', root).click(); } });
   root.addEventListener('click', e => {
     const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x, v = t.dataset.v;
     if (x === 'close') closeSheet();
     else if (x === 'fcur') { setViewCurrency(v); draw(); }
     else if (x === 'facc') { S.ui.acc = v || null; S.ui.limit = 40; closeSheet(); render(); }
     else if (x === 'fwith') { S.ui.with = v || null; S.ui.limit = 40; closeSheet(); render(); }
+    else if (x === 'fsearch') {
+      const only = accountById(S.ui.acc), cur = only ? only.currency : viewCurrency(); let lo = parseMoney($('#fmin', root).value, cur), hi = parseMoney($('#fmax', root).value, cur);
+      if (lo && hi && lo > hi) [lo, hi] = [hi, lo];
+      S.ui.q = $('#fq', root).value.trim(); S.ui.min = lo || null; S.ui.max = hi || null; S.ui.limit = 40; closeSheet(); render(); window.scrollTo(0, 0);
+    }
     else if (x === 'frange') { if (v === 'custom') { own = true; draw(); } else show(v ? { kind: v } : null); }
     else if (x === 'fapply') {
       let from = $('#ff', root).value, to = $('#ft', root).value;

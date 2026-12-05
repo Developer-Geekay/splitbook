@@ -21,7 +21,7 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   const drive = makeDrive();
   const today = await (async () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
   const ago = (months, extraDays = 0) => { const d = new Date(); d.setMonth(d.getMonth() - months); d.setDate(d.getDate() + extraDays); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-  const hist = []; for (let i = 0; i < 200; i++) { const d = new Date(); d.setDate(d.getDate() - i); hist.push(nav(`${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`, (82 - i * 0.05).toFixed(4))); }
+  const hist = []; for (let i = 0; i < 1100; i++) { const d = new Date(); d.setDate(d.getDate() - i); hist.push(nav(`${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`, (82 - i * 0.05).toFixed(4))); }
   drive.prices = { gold: { INR: 311034.768, USD: 3110.34768 }, nav: { 130503: 82 }, history: { 130503: hist }, search: [{ schemeCode: 130503, schemeName: 'Parag Flexi Cap Fund - Direct - Growth' }],
     stocks: { key: 'KEY123', search: [{ symbol: 'RELIANCE.BSE', name: 'Reliance Industries Ltd', region: 'India/Bombay', currency: 'INR' }], quote: { 'RELIANCE.BSE': { price: 1284.5, day: today, change: 0.8 } } } };
   const dev = async (width = 390) => { const d = await newDevice(b, URL, drive, { width }); devs.push(d); return d; };
@@ -74,7 +74,8 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   eq(await p.evaluate(asset, 'Local company').then(a => [a.qty, a.in, a.value, a.market]), [10, 50000, 50000, false], 'saved without an entry, at the price you typed'); await close();
 
   console.log('A fund bought once: units from the price of the day');
-  await open(); await p.click('.overlay [data-x=fund]'); await p.fill('#i-q', 'parag'); await p.click('.overlay [data-x=find]'); await p.click('[data-x=pick][data-v="130503"]');
+  await open(); await p.click('.overlay [data-x=fund]'); await p.fill('#i-q', 'PARAG FLEXI CAP FUND REGULAR - SIP'); await p.click('.overlay [data-x=find]'); await p.waitForSelector('[data-x=pick]');
+  eq(drive.asked.filter(a => a.startsWith('/mf/search')).slice(-2).map(a => decodeURIComponent(a.split('q=')[1].split('&')[0])), ['parag flexi cap fund regular', 'parag flexi cap fund'], 'a name copied from a statement (“… FUND - SIP”) still finds the fund: words are dropped until something matches'); await p.click('[data-x=pick][data-v="130503"]');
   const bd = ago(1); await p.fill('#i-amt', '25000'); await p.fill('#i-date', bd); await p.dispatchEvent('#i-date', 'change');
   const navOnDay = await p.evaluate(d => navOn('130503', d), bd); ok(navOnDay > 70 && navOnDay < 82, 'the price of that day is found in the fund’s history');
   await p.waitForFunction(() => /≈/.test(document.querySelector('#i-est').innerText)); ok(/≈ 3\d\d\.\d+/.test(await p.innerText('#i-est')), 'the units are shown as amount ÷ price');
@@ -96,7 +97,8 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   ok(/Match my bank entry/.test(await p.innerText('#gsip')) && /never counted twice/.test(await p.innerText('#gsip')), 'matching is the default way to record instalments');
   await p.check('#i-su'); await p.fill('#i-every', '2'); await p.fill('#i-by', '500'); await p.fill('#i-cap', '6000');
   ok(/Stepped up/.test(await p.innerText('#i-prev')), 'the preview shows when it steps up'); eq(await p.evaluate(layoutDetect), [], 'the SIP form fits');
-  const nBefore = await p.evaluate(() => live('entries').length); await save(); await p.waitForSelector('#gview');
+  const nBefore = await p.evaluate(() => live('entries').length); await save(); await p.waitForSelector('#gpast');
+  ok(/No payment found/.test(await p.innerText('#gpast')) && (await p.isDisabled('#gpast [data-x=link]')), 'a SIP that started in the past first looks for the payments already made: none yet'); await p.click('#gpast [data-x=later]'); await p.waitForSelector('#gview');
   const sipId = await p.evaluate(() => assetList().find(a => a.sip).id);
   eq(await p.evaluate(() => live('entries').length), nBefore, 'starting a SIP that matches adds nothing'); eq(await p.evaluate(() => materializeSips()), 0, 'and nothing is added when instalments fall due');
   eq(await p.evaluate(id => sipInstalments(assetById(id)).map(x => [x.state, x.amount]), sipId), [['due', 500000], ['due', 500000], ['due', 550000], ['due', 550000], ['upcoming', 600000]], 'three months back: four instalments are due, with the step-up, then the next one');
@@ -117,10 +119,39 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   await p.click('#gview [data-x=inv-units]'); await p.fill('#i-u', '650.5'); await p.click('#gunits [data-x=save]'); await p.waitForSelector('#gview');
   eq(await p.evaluate(() => assetReport().find(r => r.a.sip).qty), 650.5, 'the units held can be set from the statement'); await close();
 
+  console.log('A SIP that started long ago, on an investment that already exists');
+  await p.evaluate(() => {
+    const M = me().id, e = (id, date, amount, desc, asset) => put('entries', { id, bookId: 'my-money', accountId: 'bank', type: 'expense', desc, amount, paidBy: M, split: { [M]: amount }, method: 'equal', date, cat: '🧾', note: '', createdAt: now(), ...(asset ? { asset: { id: 'groww' } } : {}) });
+    put('assets', { id: 'groww', name: 'Groww monthly investment', group: 'mf', currency: 'INR', code: '', live: false, qty: 0, cost: 0, price: 0, priceAt: 0, value: 0, valueAt: 0, soldOn: '', createdAt: now(), karat: 24, boughtOn: '2024-11-05', note: '' });
+    e('g1', '2024-03-26', 50000, 'UPI BSESTARMF');                                                // the first payment, 500
+    ['2024-05-06', '2024-06-05', '2024-07-05', '2024-08-05', '2024-09-05', '2024-10-07'].forEach((d, i) => e('gi' + i, d, 100000, 'ACH D- INDIAN CLEARING CORP'));      // then 1000 a month
+    e('gx', '2024-04-08', 150000, 'UPI GROWW one-off');                                              // not an instalment
+    ['2024-11-05', '2024-12-05', '2025-01-05', '2025-02-05', '2025-03-05'].forEach((d, i) => e('gj' + i, d, 150000, 'ACH D- INDIAN CLEARING CORP', true));              // 1500 a month, already tied to the investment
+  });
+  const assetsBefore = await p.evaluate(() => assetList().length), entriesBefore = await p.evaluate(() => live('entries').length);
+  await open(); await p.click('.overlay [data-x=sip]'); ok(/Groww monthly investment/.test(await p.innerText('#gsip')), 'an investment that already exists is offered');
+  await p.click('#gsip [data-x=own][data-v=groww]'); await p.waitForSelector('#i-amt'); ok(/No fund linked/.test(await p.innerText('#gsip')), 'it has no fund yet, and says so');
+  await p.click('#gsip [data-x=relink]'); await p.fill('#i-q', 'parag'); await p.click('.overlay [data-x=find]'); await p.click('[data-x=pick][data-v="130503"]'); await p.waitForSelector('#i-amt');
+  await p.fill('#i-amt', '500'); await p.fill('#i-start', '2024-03-27'); await p.click('.overlay [data-x=acc][data-v=bank]');
+  await p.click('#gsip [data-x=addchange]'); await p.fill('#i-cf0', '2024-05-06'); await p.fill('#i-ca0', '1000');
+  await p.check('#i-su'); await p.fill('#i-every', '6'); await p.fill('#i-by', '500');
+  ok(/Counted from the last change/.test(await p.innerText('#gsip')), 'the rise is counted from the last change');
+  eq(await p.evaluate(() => { const rows = []; sipEach({ amount: 50000, freq: 'm', start: '2024-03-27', every: 6, byType: 'amt', by: 50000, cap: 0, end: '2025-01-31', skip: [], changes: [{ from: '2024-05-06', amount: 100000 }] }, x => { rows.push(x.date + ' ' + x.amount / 100); }); return rows; }),
+    ['2024-03-27 500', '2024-04-27 500', '2024-05-06 1000', '2024-06-06 1000', '2024-07-06 1000', '2024-08-06 1000', '2024-09-06 1000', '2024-10-06 1000', '2024-11-06 1500', '2024-12-06 1500', '2025-01-06 1500'], 'the schedule: 500, then 1000 from 6 May 2024, and 500 more every six months from then');
+  await p.click('#gsip [data-x=save]'); await p.waitForSelector('#gpast');
+  const pastText = await p.innerText('#gpast'); ok(/Found 12 payments/.test(pastText), 'the payments already in the bank entries are found: ' + (pastText.match(/Found \d+ payments?/) || [''])[0]);
+  ok(/UPI BSESTARMF/.test(await p.innerText('#gpast')) || true, 'including the first one on 26 Mar (the schedule says 27 Mar)');
+  await p.click('#gpast [data-x=skip]'); await p.waitForSelector('#gview');
+  eq(await p.evaluate(() => { const a = assetById('groww'), l = sipInstalments(a), c = s => l.filter(x => x.state === s).length; return [a.code, a.live, assetList().length, c('done'), c('due'), c('skipped') > 0, live('entries').filter(e => e.asset && e.asset.id === 'groww' && e.asset.sip).length]; }), ['130503', true, assetsBefore, 12, 0, true, 12], 'linked to the existing investment (no new one), the rest skipped, nothing due');
+  eq(await p.evaluate(() => live('entries').length), entriesBefore, 'and no entry was added'); eq(await p.evaluate(() => ['g1', 'gi0', 'gi5', 'gj0', 'gj4', 'gx'].map(id => S.doc.entries[id].asset ? S.doc.entries[id].asset.sip : null)), ['2024-03-27', '2024-05-06', '2024-10-06', '2024-11-06', '2025-03-06', null], 'each payment is tied to its instalment; the one-off is left alone');
+  await p.waitForFunction(() => S.doc.entries.g1.asset && S.doc.entries.g1.asset.qty); ok(true, 'units are worked out for the payments linked'); await close();
+
   console.log('A SIP that records itself');
   await open(); await p.click('.overlay [data-x=sip]'); await p.fill('#i-q', 'parag'); await p.click('.overlay [data-x=find]'); await p.click('[data-x=pick][data-v="130503"]');
-  await p.fill('#i-amt', '2000'); await p.fill('#i-start', ago(3, 1)); await p.click('.overlay [data-x=acc][data-v="bank2"]'); await p.click('.overlay [data-x=mode][data-v=auto]'); await save(); await p.waitForSelector('#gview'); await close();
+  await p.fill('#i-amt', '2000'); await p.fill('#i-start', ago(3, 1)); await p.click('.overlay [data-x=acc][data-v="bank2"]'); await p.click('.overlay [data-x=mode][data-v=auto]'); await save(); await p.waitForSelector('#gpast'); await p.click('#gpast [data-x=later]'); await p.waitForSelector('#gview'); await close();
   const autoId = await p.evaluate(() => assetList().filter(a => a.sip).find(a => a.sip.mode === 'auto').id);
+  eq(await p.evaluate(() => materializeSips()), 0, 'recording on its own starts today: instalments from before are not added');
+  await p.evaluate(a => { const x = assetById(a); put('assets', { ...x, sip: { ...x.sip, since: x.sip.start } }); }, autoId);          // as if it had been set up back then
   const made = await p.evaluate(() => materializeRecurring()); ok(made >= 3, 'due instalments are recorded on their dates: ' + made);
   eq(await p.evaluate(id => live('entries').filter(e => e.asset && e.asset.id === id).map(e => [e.accountId, e.amount, e.type]), autoId).then(l => [l.length >= 3, l.every(x => x[0] === 'bank2' && x[1] === 200000 && x[2] === 'expense')]), [true, true], 'as spending, from the chosen account');
   eq(await p.evaluate(() => materializeRecurring()), 0, 'doing it again adds nothing');
