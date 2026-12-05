@@ -96,7 +96,9 @@ function cleanSip(s) {
   const byType = s.byType === 'pct' ? 'pct' : 'amt';
   return { amount, freq: ['w', 'm', 'q'].includes(s.freq) ? s.freq : 'm', start: s.start, accId: safeId(s.accId) ? s.accId : '', mode: s.mode === 'auto' ? 'auto' : 'match',
     every: Math.min(120, whole(s.every)), byType, by: byType === 'pct' ? Math.min(100, Math.round(Math.max(0, cleanNum(s.by)) * 100) / 100) : whole(s.by), cap: whole(s.cap),
-    end: isDay(s.end) ? s.end : '', pausedOn: isDay(s.pausedOn) ? s.pausedOn : '', skip: Array.isArray(s.skip) ? [...new Set(s.skip.filter(isDay))].slice(0, 400) : [] };
+    end: isDay(s.end) ? s.end : '', pausedOn: isDay(s.pausedOn) ? s.pausedOn : '', skip: Array.isArray(s.skip) ? [...new Set(s.skip.filter(isDay))].slice(0, 400) : [],
+    since: isDay(s.since) ? s.since : '',
+    changes: Array.isArray(s.changes) ? [...new Map(s.changes.filter(c => isObj(c) && isDay(c.from) && c.from > s.start && whole(c.amount) > 0).map(c => [c.from, { from: c.from, amount: whole(c.amount) }])).values()].sort((x, y) => x.from < y.from ? -1 : 1).slice(0, 40) : [] };
 }
 function cleanBond(b) {
   if (!isObj(b)) return null;

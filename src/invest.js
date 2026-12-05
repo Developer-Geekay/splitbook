@@ -19,6 +19,17 @@ async function searchStocks(text) {                                     // [{ sy
   return (d.bestMatches || []).map(m => ({ symbol: String(m['1. symbol']), name: String(m['2. name']), region: String(m['4. region']), currency: String(m['8. currency']) }))
     .filter(m => /^[A-Za-z0-9.\-]{1,24}$/.test(m.symbol) && /^[A-Z]{3}$/.test(m.currency));
 }
+/* Fund search. The service matches the words you type, so a name copied from a statement (“… FUND - SIP”) finds nothing:
+   noise words are dropped, and if nothing matches, the last word is dropped, and so on (down to two words). */
+async function searchFunds(text) {
+  const words = text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter(w => w && w !== 'sip');
+  for (let n = words.length; n >= Math.min(2, words.length) && n > 0; n--) {
+    const d = await getJson(FUND_API + 'search?q=' + encodeURIComponent(words.slice(0, n).join(' ')) + '&_=' + Math.random().toString(36).slice(2, 10));       // the throwaway word: see fundUrl
+    const list = (Array.isArray(d) ? d : []).map(f => ({ code: String(f.schemeCode), name: String(f.schemeName) })).filter(f => /^\d{1,12}$/.test(f.code));
+    if (list.length) return list;
+  }
+  return [];
+}
 /* The price of a fund on the day a payment was made (or the last day before it, up to ten days back); 0 when it is not known.
    Only a small window of days is asked for, and each answer is kept for this visit. */
 const navKept = {};
@@ -191,7 +202,7 @@ function fundForm(assetId) {
   async function find() {
     keep(); const text = F.q.trim(); if (text.length < 3) return toast(T('Type at least three letters'));
     if (!navigator.onLine) return toast(T('You are offline'));
-    try { const d = await getJson(FUND_API + 'search?q=' + encodeURIComponent(text)); F.found = (Array.isArray(d) ? d : []).map(f => ({ code: String(f.schemeCode), name: String(f.schemeName) })).filter(f => /^\d{1,12}$/.test(f.code)); }
+    try { F.found = await searchFunds(text); }
     catch { return toast(T('Could not fetch the list')); }
     draw();
   }
@@ -226,25 +237,37 @@ function fundForm(assetId) {
 }
 
 /* ───────────────────────── SIP: the schedule ─────────────────────────
-   The amount can rise every N months by a fixed amount or a percentage, up to a limit. */
+   The amount can change on a date (a new amount, counted from that date), and rise every N months by a fixed amount or a
+   percentage, up to a limit. The rise is counted from the last change, or from the start when there is none. */
 const sipDate = (s, i) => s.freq === 'w' ? addDays(s.start, 7 * i) : monthsLater(s.start, (s.freq === 'q' ? 3 : 1) * i);
-function sipAmount(s, i) {
+function sipAmount(s, i) {                                              // the amount of the i-th instalment counted from s.start, with s.amount as the first
   if (!s.every) return s.amount;
   const months = s.freq === 'w' ? i * 7 / 30.4375 : i * (s.freq === 'q' ? 3 : 1), steps = Math.floor(months / s.every + 1e-9);
   let amount = s.amount; for (let k = 0; k < steps; k++) amount = s.byType === 'pct' ? Math.round(amount * (1 + s.by / 100)) : amount + s.by;
   return s.cap ? Math.min(amount, Math.max(s.cap, s.amount)) : amount;
 }
+const sipStages = s => [{ from: s.start, amount: s.amount }, ...(s.changes || []).filter(c => c.from > s.start).sort((a, b) => a.from < b.from ? -1 : 1)];
+/* Calls fn({ date, amount }) for every instalment in date order, until fn says false. Each change starts a new run of dates from its own day. */
+function sipEach(s, fn) {
+  const stages = sipStages(s);
+  for (let k = 0; k < stages.length; k++) {
+    const st = stages[k], next = stages[k + 1], last = !next, run = { ...s, start: st.from, amount: st.amount, every: last ? s.every : 0 };
+    for (let i = 0; i < 800; i++) {
+      const date = sipDate(run, i); if (next && date >= next.from) break; if (s.end && date > s.end) return;
+      if (fn({ date, amount: sipAmount(run, i) }) === false) return;
+    }
+  }
+}
 /* Every instalment up to the next one that is still to come. state: done (a payment is linked), skipped, paused, due, upcoming. */
 function sipInstalments(a) {
   const s = a.sip; if (!s) return [];
-  const today = isoDay(Date.now()), linked = new Map(), out = []; let ahead = false;
+  const today = isoDay(Date.now()), linked = new Map(), out = []; let ahead = false, n = 0;
   for (const e of assetMoves().get(a.id) || []) if (e.asset.sip) linked.set(e.asset.sip, e);
-  for (let i = 0; i < 800; i++) {
-    const date = sipDate(s, i); if (s.end && date > s.end) break;
+  sipEach(s, ({ date, amount }) => {
     const entry = linked.get(date), state = entry ? 'done' : s.skip.includes(date) ? 'skipped' : s.pausedOn && date > s.pausedOn ? 'paused' : date > today ? 'upcoming' : 'due';
-    if (state === 'upcoming' || state === 'paused') { if (ahead) break; ahead = true; }
-    out.push({ i, date, amount: sipAmount(s, i), state, entry });
-  }
+    if (state === 'upcoming' || state === 'paused') { if (ahead) return false; ahead = true; }
+    out.push({ i: n++, date, amount, state, entry });
+  });
   return out;
 }
 const sipNext = a => sipInstalments(a).find(x => x.state === 'due' || x.state === 'upcoming');
@@ -256,7 +279,7 @@ const sipEntryFor = (a, inst) => ({ id: 'sip~' + a.id + '~' + inst.date, bookId:
 function materializeSips() {
   let n = 0;
   for (const a of assetList().filter(x => x.sip && x.sip.mode === 'auto' && !x.soldOn)) {
-    for (const inst of sipInstalments(a).filter(x => x.state === 'due')) {
+    for (const inst of sipInstalments(a).filter(x => x.state === 'due' && (!a.sip.since || x.date >= a.sip.since))) {
       const e = sipEntryFor(a, inst); if (S.doc.entries[e.id]) continue;
       if (!accountById(e.accountId)) e.accountId = storeAccount(mainAccount(a.currency)).id;
       S.doc.entries[e.id] = e; n++;
@@ -282,33 +305,42 @@ async function fillUnits() {
 /* ───────────────────────── SIP: start or change one ───────────────────────── */
 function sipForm(assetId) {
   const ex = assetId && assetById(assetId), s0 = ex && ex.sip;
-  const F = { q: '', found: null, code: ex ? ex.code : '', name: ex ? ex.name : '', amt: s0 ? toInput(s0.amount, 'INR') : '', start: s0 ? s0.start : isoDay(Date.now()), freq: s0 ? s0.freq : 'm', accId: s0 ? s0.accId : '', mode: s0 ? s0.mode : 'match',
-    su: s0 ? !!s0.every : false, every: s0 && s0.every ? String(s0.every) : '12', byType: s0 ? s0.byType : 'amt', by: s0 && s0.every ? (s0.byType === 'pct' ? String(s0.by) : toInput(s0.by, 'INR')) : '', cap: s0 && s0.cap ? toInput(s0.cap, 'INR') : '', end: s0 ? s0.end : '', endOn: !!(s0 && s0.end) };
+  const F = { q: '', found: null, search: !ex && !assetId, code: ex ? ex.code : '', name: ex ? ex.name : '', amt: s0 ? toInput(s0.amount, 'INR') : '', start: s0 ? s0.start : isoDay(Date.now()), freq: s0 ? s0.freq : 'm', accId: s0 ? s0.accId : '', mode: s0 ? s0.mode : 'match',
+    su: s0 ? !!s0.every : false, every: s0 && s0.every ? String(s0.every) : '12', byType: s0 ? s0.byType : 'amt', by: s0 && s0.every ? (s0.byType === 'pct' ? String(s0.by) : toInput(s0.by, 'INR')) : '', cap: s0 && s0.cap ? toInput(s0.cap, 'INR') : '', end: s0 ? s0.end : '', endOn: !!(s0 && s0.end),
+    changes: s0 ? s0.changes.map(c => ({ from: c.from, amt: toInput(c.amount, 'INR') })) : [] };
   const o = openSheet('<div id="gsip"></div>'), root = $('#gsip', o);
-  const keep = () => { const g = grab(root); for (const k of ['q', 'amt', 'start', 'every', 'by', 'cap', 'end']) if (k in g) F[k] = g[k]; if ('su' in g) F.su = g.su; };
+  const keep = () => { const g = grab(root); for (const k of ['q', 'amt', 'start', 'every', 'by', 'cap', 'end']) if (k in g) F[k] = g[k]; if ('su' in g) F.su = g.su; F.changes.forEach((c, i) => { if ('cf' + i in g) c.from = g['cf' + i]; if ('ca' + i in g) c.amt = g['ca' + i]; }); };
   const build = () => ({ amount: parseMoney(F.amt, 'INR'), freq: F.freq, start: F.start, accId: F.accId, mode: F.mode, every: F.su ? Math.max(1, Math.round(toNumber(F.every) || 0)) : 0, byType: F.byType,
-    by: F.byType === 'pct' ? toNumber(F.by, 2) || 0 : parseMoney(F.by, 'INR'), cap: F.su ? parseMoney(F.cap, 'INR') : 0, end: F.endOn ? F.end : '', pausedOn: s0 ? s0.pausedOn : '', skip: s0 ? s0.skip : [] });
+    by: F.byType === 'pct' ? toNumber(F.by, 2) || 0 : parseMoney(F.by, 'INR'), cap: F.su ? parseMoney(F.cap, 'INR') : 0, end: F.endOn ? F.end : '', pausedOn: s0 ? s0.pausedOn : '', skip: s0 ? s0.skip : [],
+    since: F.mode === 'auto' ? (s0 && s0.mode === 'auto' && s0.since) || isoDay(Date.now()) : '',        // recording on its own starts the day it is set up: earlier payments are matched, not added
+    changes: F.changes.filter(c => isDay(c.from) && parseMoney(c.amt, 'INR') > 0).map(c => ({ from: c.from, amount: parseMoney(c.amt, 'INR') })).sort((a, b) => a.from < b.from ? -1 : 1) });
   const preview = () => {
     const s = build(); if (!s.amount || !isDay(s.start)) return '';
-    const rows = []; let total = 0, last = 0;
-    for (let i = 0; i < 18; i++) { const d = sipDate(s, i); if (s.end && d > s.end) break; const m = sipAmount(s, i); total += m; if (i < 6 || (i >= 10 && i < 14)) rows.push(`<div class="step ${m > last && i ? 'up' : ''}"><i>·</i><div><b>${esc(fullDate(d))}</b>${m > last && i ? `<br><small class="muted">${eT('Stepped up')}</small>` : ''}</div><b>${esc(fmt(m, 'INR'))}</b></div>`); last = m; }
+    const rows = []; let last = 0, i = 0;
+    sipEach(s, ({ date, amount }) => { if (i < 14) rows.push(`<div class="step ${amount !== last && i ? 'up' : ''}"><i>·</i><div><b>${esc(fullDate(date))}</b>${amount > last && i ? `<br><small class="muted">${eT('Stepped up')}</small>` : ''}</div><b>${esc(fmt(amount, 'INR'))}</b></div>`); last = amount; return ++i < 14; });
     return `<div class="lbl" style="margin-top:14px">${eT('Next instalments')}</div><div class="card pad">${rows.join('')}</div>`;
   };
   function draw() {
-    if (!F.code) {
-      root.innerHTML = `${closeHead(eT('Start an SIP'), true)}<div class="addrow"><input id="i-q" value="${esc(F.q)}" placeholder="${eT('Search funds by name')}" autocomplete="off"><button class="btn" data-x="find">${icon('search')} ${eT('Search')}</button></div>
+    if (F.search) {
+      const mine = assetList().filter(a => a.group === 'mf' && !a.sip && !a.soldOn && a.currency === 'INR');
+      root.innerHTML = `${closeHead(eT('Start an SIP'), true)}${mine.length && !F.found ? `<div class="lbl">${eT('Your investments')}</div><div class="card pad">${mine.slice(0, 6).map(a => `<button class="mrow link-row" data-x="own" data-v="${esc(a.id)}"><span class="tx-ico sm">${icon('chart')}</span><div class="grow"><b>${esc(a.name)}</b></div></button>`).join('')}</div><div class="lbl" style="margin-top:14px">${eT('Or find a fund')}</div>` : ''}
+        <div class="addrow"><input id="i-q" value="${esc(F.q)}" placeholder="${eT('Search funds by name')}" autocomplete="off"><button class="btn" data-x="find">${icon('search')} ${eT('Search')}</button></div>
         <div id="gfunds">${F.found === null ? '' : F.found.length ? `<div class="card pad">${F.found.slice(0, 8).map(f => `<button class="mrow link-row" data-x="pick" data-v="${esc(f.code)}"><div class="grow">${esc(f.name)}</div></button>`).join('')}</div>` : `<p class="note">${eT('No match')}</p>`}</div>`;
       return;
     }
     const accs = inAccounts('INR'); if (F.accId && !accs.some(a => a.id === F.accId)) F.accId = ''; if (!F.accId && accs.length) F.accId = pickAccount('INR');
-    root.innerHTML = `${closeHead(ex && ex.sip ? eT('Edit SIP') : eT('Start an SIP'), !ex)}<div class="loan"><b>${esc(F.name)}</b></div>
+    const noteChange = F.changes.length ? eT('Counted from the last change') : '';
+    root.innerHTML = `${closeHead(ex && ex.sip ? eT('Edit SIP') : eT('Start an SIP'), !ex || !ex.sip)}<div class="loan"><div class="pickhead"><div class="grow"><b>${esc(F.name)}</b>${F.code ? '' : `<p class="note" style="margin:6px 0 0">${eT('No fund linked, so no prices or units.')}</p>`}</div><button class="link" data-x="relink">${F.code ? eT('Change') : eT('Link a fund')}</button></div></div>
       <div class="row2">${numberH('amt', `${eT('Instalment')} (INR)`, F.amt)}${fieldH('start', eT('First instalment'), F.start, 'type="date"')}</div>
+      <div class="lbl" style="margin-top:14px">${eT('Amount changes')}</div>
+      ${F.changes.map((c, i) => `<div class="row2" style="align-items:end">${fieldH('cf' + i, eT('From'), c.from, 'type="date"')}${numberH('ca' + i, `${eT('New instalment')} (INR)`, c.amt)}<button class="iconbtn" data-x="delchange" data-v="${i}" aria-label="${eT('Delete')}">${icon('trash')}</button></div>`).join('')}
+      <button class="btn" data-x="addchange" style="margin-top:8px">${icon('plus')} ${eT('Add a change')}</button><p class="note">${eT('When the amount you pay changed on a date, add it. The new amount runs from that date.')}</p>
       <div class="lbl" style="margin-top:14px">${eT('Every')}</div><div class="pcs">${[['m', T('Month')], ['w', T('Week')], ['q', T('Quarter')]].map(([k, l]) => `<button class="pc ${F.freq === k ? 'on' : ''}" data-x="freq" data-v="${k}" style="padding-left:14px">${esc(l)}</button>`).join('')}</div>
       <div class="lbl" style="margin-top:14px">${eT('How is each instalment recorded?')}</div>
       <div class="seg2 full"><button class="${F.mode === 'match' ? 'on' : ''}" data-x="mode" data-v="match">${eT('Match my bank entry')}</button><button class="${F.mode === 'auto' ? 'on' : ''}" data-x="mode" data-v="auto">${eT('Add it for me')}</button></div>
       <p class="note">${F.mode === 'match' ? eT('Nothing is added. When the debit shows up in your bank statement, you link it to the instalment, so it is never counted twice.') : eT('Each instalment is added as a payment on its date. Use this when you do not import bank statements.')}</p>
       <div class="lbl" style="margin-top:14px">${eT('Paid from')}</div>${chipsFor('INR', F.accId)}
-      <div class="card pad" style="margin-top:14px"><label class="togrow check"><input id="i-su" type="checkbox" ${F.su ? 'checked' : ''}><span><b>${eT('Raise the instalment over time')}</b><br><small class="muted">${eT('Your fund house steps it up on a schedule')}</small></span></label>
+      <div class="card pad" style="margin-top:14px"><label class="togrow check"><input id="i-su" type="checkbox" ${F.su ? 'checked' : ''}><span><b>${eT('Raise the instalment over time')}</b><br><small class="muted">${eT('Your fund house steps it up on a schedule')}${noteChange ? ' · ' + noteChange : ''}</small></span></label>
         ${F.su ? `<div class="row2">${numberH('every', eT('Every (months)'), F.every, '12')}${numberH('by', F.byType === 'pct' ? eT('Raise by (%)') : `${eT('Raise by')} (INR)`, F.by)}</div>
           <div class="seg2 full" style="margin-top:10px"><button class="${F.byType === 'amt' ? 'on' : ''}" data-x="bytype" data-v="amt">${eT('A fixed amount')}</button><button class="${F.byType === 'pct' ? 'on' : ''}" data-x="bytype" data-v="pct">${eT('A percentage')}</button></div>
           ${numberH('cap', `${eT('Up to')} (INR)`, F.cap, T('No limit'))}` : ''}</div>
@@ -320,7 +352,7 @@ function sipForm(assetId) {
   async function find() {
     keep(); const text = F.q.trim(); if (text.length < 3) return toast(T('Type at least three letters'));
     if (!navigator.onLine) return toast(T('You are offline'));
-    try { const d = await getJson(FUND_API + 'search?q=' + encodeURIComponent(text)); F.found = (Array.isArray(d) ? d : []).map(f => ({ code: String(f.schemeCode), name: String(f.schemeName) })).filter(f => /^\d{1,12}$/.test(f.code)); }
+    try { F.found = await searchFunds(text); }
     catch { return toast(T('Could not fetch the list')); }
     draw();
   }
@@ -328,20 +360,27 @@ function sipForm(assetId) {
     keep(); const s = build(), say = (m, k) => { toast(m); const i = $('#i-' + k, root); if (i) i.focus(); };
     if (s.amount <= 0) return say(T('Enter an amount'), 'amt');
     if (!isDay(s.start)) return say(T('Enter a date'), 'start');
+    const bad = F.changes.findIndex(c => !isDay(c.from) || !(parseMoney(c.amt, 'INR') > 0) || c.from <= s.start);
+    if (bad >= 0) return say(T('Enter a date'), 'cf' + bad);
     if (F.su && !(s.by > 0)) return say(T('Enter an amount'), 'by');
     if (F.endOn && !isDay(F.end)) return say(T('Enter a date'), 'end');
-    const rec = ex ? { ...ex, sip: s } : newAsset({ name: F.name.slice(0, 80), group: 'mf', currency: 'INR', code: F.code, live: true, boughtOn: s.start, sip: s });
-    put('assets', rec); closeSheet(); assetSheet(rec.id); toast(T('Saved')); refreshPrices();
+    const rec = ex ? { ...ex, sip: s, ...(F.code && F.code !== ex.code ? { code: F.code, live: true } : {}) } : newAsset({ name: F.name.slice(0, 80), group: 'mf', currency: 'INR', code: F.code, live: !!F.code, boughtOn: s.start, sip: s });
+    put('assets', rec); closeSheet(); refreshPrices();
+    if (sipInstalments(rec).some(x => x.state === 'due')) sipPastSheet(rec.id, true); else { assetSheet(rec.id); toast(T('Saved')); }                // payments already made: see which are in the bank entries
   }
-  root.addEventListener('input', e => { if (['i-amt', 'i-start', 'i-every', 'i-by', 'i-cap', 'i-end'].includes(e.target.id)) { keep(); const p = $('#i-prev', root); if (p) p.innerHTML = preview(); } });
+  root.addEventListener('input', e => { if (/^i-(amt|start|every|by|cap|end|cf\d+|ca\d+)$/.test(e.target.id)) { keep(); const p = $('#i-prev', root); if (p) p.innerHTML = preview(); } });
   root.addEventListener('change', e => { if (e.target.id === 'i-su') { keep(); F.su = e.target.checked; draw(); } else if (e.target.id === 'i-endon') { keep(); F.endOn = e.target.checked; if (F.endOn && !F.end) F.end = monthsLater(F.start, 12); draw(); } });
   root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'i-q') { e.preventDefault(); find(); } });
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x; if (F.code || x === 'find') keep();
+    const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x; if (!F.search || x === 'find') keep();
     if (x === 'close') closeSheet();
-    else if (x === 'back') { if (F.code && !ex) { F.code = ''; F.name = ''; draw(); } else { closeSheet(); addAssetSheet(); } }
+    else if (x === 'back') { if (F.search && (F.code || ex)) { F.search = false; draw(); } else if (F.code && !ex) { F.search = true; F.code = ''; F.name = ''; draw(); } else { closeSheet(); if (ex) assetSheet(ex.id); else addAssetSheet(); } }
     else if (x === 'find') find();
-    else if (x === 'pick') { const f = F.found.find(y => y.code === t.dataset.v); F.code = f.code; F.name = f.name; draw(); }
+    else if (x === 'own') { closeSheet(); sipForm(t.dataset.v); }
+    else if (x === 'relink') { F.search = true; F.found = null; draw(); }
+    else if (x === 'pick') { const f = F.found.find(y => y.code === t.dataset.v); F.code = f.code; if (!ex) F.name = f.name; F.search = false; draw(); }
+    else if (x === 'addchange') { F.changes.push({ from: '', amt: '' }); draw(); }
+    else if (x === 'delchange') { F.changes.splice(+t.dataset.v, 1); draw(); }
     else if (x === 'freq') { F.freq = t.dataset.v; draw(); }
     else if (x === 'mode') { F.mode = t.dataset.v; draw(); }
     else if (x === 'bytype') { F.byType = t.dataset.v; draw(); }
@@ -349,7 +388,42 @@ function sipForm(assetId) {
     else if (x === 'save') save();
   });
   draw();
-  setTimeout(() => { const i = $('#i-q', root) || $('#i-amt', root); i && !ex && i.focus(); }, 60);
+  setTimeout(() => { const i = $('#i-q', root) || (!ex && $('#i-amt', root)); i && i.focus(); }, 60);
+}
+
+/* ───────────────────────── SIP: payments already made ─────────────────────────
+   An instalment that is due and has no payment yet: look for a bank entry of that amount around its date (an entry already tied to
+   this investment, without an instalment, counts too). Nothing changes until you link. */
+function sipPastMatches(a) {
+  const due = sipInstalments(a).filter(x => x.state === 'due'), taken = new Set();
+  const pool = bookEntries(PERSONAL_ID).filter(e => e.type === 'expense' && !e.owe && !e.repeat && !subOf(e) && entryCur(e) === a.currency && (!assetOf(e) || (e.asset.id === a.id && !e.asset.sip)));
+  return due.map(x => {
+    const hit = pool.filter(e => !taken.has(e.id) && e.amount === x.amount && Math.abs(daysBetween(e.date, x.date)) <= 5).sort((p, q) => Math.abs(daysBetween(p.date, x.date)) - Math.abs(daysBetween(q.date, x.date)))[0];
+    if (hit) taken.add(hit.id);
+    return { ...x, hit };
+  });
+}
+function sipPastSheet(id, fresh) {
+  const a = assetById(id); if (!a || !a.sip) return;
+  const o = openSheet('<div id="gpast"></div>'), root = $('#gpast', o), rows = sipPastMatches(a), found = rows.filter(r => r.hit);
+  root.innerHTML = `${closeHead(eT('Past payments'), false)}<p class="note">${esc(a.name)} · ${esc(Tn(found.length, 'Found {n} payment in your bank entries', 'Found {n} payments in your bank entries'))} · ${esc(T('{n} instalments were due', { n: rows.length }))}</p>
+    <div class="card pad">${rows.slice(-40).map(r => `<div class="step"><i class="${r.hit ? 'ok' : ''}">${r.hit ? '✓' : '·'}</i><div><b>${esc(fullDate(r.date))} · ${esc(fmt(r.amount, a.currency))}</b><br><small class="muted">${r.hit ? esc([r.hit.desc, fullDate(r.hit.date), accountName(accountOf(r.hit))].join(' · ')) : esc(T('No payment found'))}</small></div><span class="tag ${r.hit ? 'brand' : ''}">${r.hit ? eT('Found') : ''}</span></div>`).join('') || `<p class="note">${eT('Nothing is due.')}</p>`}</div>
+    ${rows.length > 40 ? `<p class="note">${esc(T('Showing the last 40 of {n}.', { n: rows.length }))}</p>` : ''}
+    <button class="cta" data-x="link" ${found.length ? '' : 'disabled'} style="margin-top:12px">${esc(Tn(found.length, 'Link {n} payment', 'Link {n} payments'))}</button>
+    <div class="btns two"><button class="btn" data-x="skip" ${rows.length > found.length ? '' : 'disabled'}>${eT('Link, and skip the rest')}</button><button class="btn" data-x="later">${eT('Decide later')}</button></div>`;
+  const done = msg => { closeSheet(); assetSheet(id); if (msg) toast(msg); };
+  root.addEventListener('click', e => {
+    const t = e.target.closest('[data-x]'); if (!t || t.disabled) return; const x = t.dataset.x;
+    if (x === 'close' || x === 'later') done();
+    else if (x === 'link') {
+      batchPuts(() => found.forEach(r => put('entries', { ...r.hit, asset: { ...(r.hit.asset || {}), id, sip: r.date } })));
+      fillUnits(); done(Tn(found.length, '{n} payment linked', '{n} payments linked'));
+    } else if (x === 'skip') {
+      const skip = [...new Set([...a.sip.skip, ...rows.filter(r => !r.hit).map(r => r.date)])];
+      batchPuts(() => { put('assets', { ...a, sip: { ...a.sip, skip } }); found.forEach(r => put('entries', { ...r.hit, asset: { ...(r.hit.asset || {}), id, sip: r.date } })); });
+      fillUnits(); done(T('Saved'));
+    }
+  });
 }
 
 /* ───────────────────────── SIP: matching an instalment, units held ───────────────────────── */
@@ -499,13 +573,13 @@ function investExtras(r) {
   }
   if (a.group === 'mf' && a.sip) {
     const s = a.sip, list = sipInstalments(a), next = list.find(x => x.state === 'due' || x.state === 'upcoming'), shown = list.slice(-7).reverse();
-    const nextStep = s.every && next ? sipAmount(s, next.i + 1) : 0;
     return `<div class="card pad" style="margin-bottom:12px"><div class="srow"><span>${eT('Instalment')}</span><b>${esc(fmt(next ? next.amount : s.amount, a.currency))} · ${esc(sipFreqText(s))}</b></div>
         <div class="srow"><span>${eT('Next')}</span><b>${s.pausedOn ? eT('Paused') : next ? esc(fullDate(next.date)) : '—'}</b></div>
         ${s.every ? `<div class="srow"><span>${eT('Step-up')}</span><b>${esc(sipStepText(s, a.currency))}</b></div>` : ''}
         <div class="srow"><span>${eT('Recorded by')}</span><b>${s.mode === 'auto' ? eT('the app, on the date') : eT('matching bank entries')}</b></div></div>
       ${s.pausedOn ? `<div class="btns two"><button class="btn" data-x="inv-resume">${eT('Resume')}</button><button class="btn" data-x="inv-units">${eT('I hold … units')}</button></div>`
         : `<div class="btns two"><button class="btn" data-x="inv-skip"${next ? '' : ' disabled'}>${eT('Skip next')}</button><button class="btn" data-x="inv-pause">${eT('Pause')}</button></div><div class="btns two"><button class="btn" data-x="inv-units">${eT('I hold … units')}</button><button class="btn" data-x="inv-sip">${icon('edit')} ${eT('Edit SIP')}</button></div>`}
+      ${list.some(x => x.state === 'due') ? `<div class="btns two"><button class="btn" data-x="inv-past">${eT('Find past payments')}</button></div>` : ''}
       <div class="lbl">${eT('Instalments')}</div><div class="card pad">${shown.map(x => { const [c, m] = stateMark[x.state], e = x.entry;
         return `<button class="step" ${x.state === 'due' ? `data-x="inv-match" data-v="${x.date}"` : ''}><i class="${c}">${m}</i><div><b>${esc(fullDate(x.date))} · ${esc(fmt(e ? assetValueOf(e) : x.amount, a.currency))}</b><br><small class="muted">${esc(x.state === 'done' ? [e.asset.qty && (e.asset.est ? '≈' : '') + T('{n} units', { n: fmtQty(e.asset.qty) }), accountName(accountOf(e))].filter(Boolean).join(' · ') : x.state === 'due' ? T('Due. Tap to match a bank entry') : x.state === 'skipped' ? T('Skipped') : x.state === 'paused' ? T('Paused') : T('Coming up'))}</small></div><span class="tag ${x.state === 'due' ? 'brand' : ''}">${esc(x.state === 'done' ? T('Recorded') : x.state === 'due' ? T('Match') : x.state === 'skipped' ? T('Skipped') : '')}</span></button>`; }).join('')}</div>
       <div class="btns two" style="margin-top:12px"><button class="btn danger" data-x="inv-stop">${eT('Stop SIP')}</button></div>`;
@@ -536,6 +610,7 @@ async function investClick(id, x, t) {
   else if (x === 'inv-sip') { closeSheet(); sipForm(id); }
   else if (x === 'inv-units') { closeSheet(); unitsSheet(id); }
   else if (x === 'inv-match') { closeSheet(); sipMatchSheet(id, t.dataset.v); }
+  else if (x === 'inv-past') { closeSheet(); sipPastSheet(id); }
   else if (x === 'inv-skip') {
     const n = sipNext(a); if (!n) return;
     if (await askConfirm({ title: T('Skip {date}?', { date: fullDate(n.date) }), message: T('No instalment is expected then. The schedule carries on, and the step-up still follows the dates.'), ok: T('Skip') })) { put('assets', { ...a, sip: { ...a.sip, skip: [...a.sip.skip, n.date] } }); again(); toast(T('Skipped')); }
