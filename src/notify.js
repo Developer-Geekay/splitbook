@@ -31,6 +31,10 @@ function alertCandidates() {
     out.push({ key: 'loan:' + b.id + ':' + r.lender + ':' + r.borrower + ':' + r.due + ':' + (r.overdue ? today : 'soon'), title: loanTitle(r, m), body: fmt(r.out + r.intDebt, b.currency) + ' · ' + b.name });
   }
   if (nPref('bills')) out.push(...subAlerts());
+  if (nPref('bills')) for (const x of investDue()) {                       // a SIP instalment to match, or bond interest, due around now
+    if (x.date < yest || x.date > tom) continue;
+    out.push({ key: 'inv:' + x.a.id + ':' + x.kind + ':' + x.date, title: x.kind === 'sip' ? T('SIP due {date}', { date: fullDate(x.date) }) : T('Interest due {date}', { date: fullDate(x.date) }), body: x.a.name + ' · ' + fmt(x.amount, x.a.currency) });
+  }
   if (nPref('loans')) for (const r of owingReport()) {
     if (!r.due || r.daysLeft > 2) continue;
     out.push({ key: 'owe:' + r.id + ':' + r.due + ':' + (r.overdue ? today : 'soon'), title: owingTitle(r), body: fmt(r.emi ? Math.min(r.emi.amount, r.outstanding) : r.outstanding, r.currency) });

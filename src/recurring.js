@@ -42,6 +42,7 @@ function materializeRecurring() {
       delete c.repeat; delete c.repeatFrom; S.doc.entries[id] = c; n++;   // old updatedAt: any real edit elsewhere wins the merge
     }
   }
+  n += materializeSips();                                          // SIP instalments that are recorded automatically
   if (n) { markDirty(); persist(); render(); }
   return n;
 }
