@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
-const { skipSetup, appSource, more, pick } = require('./harness');
+const { openSettings, skipSetup, appSource, more, pick } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 
@@ -51,7 +51,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   ok(/1,500/.test(await p.innerText('#app')) && !/1,500\.00/.test(await p.innerText('#app')), 'shown without decimals');
 
   console.log('Book settings and the currency a new book starts in');
-  eq(await p.evaluate(() => [document.querySelectorAll('.top [data-act=edit-book]').length, document.querySelectorAll('.top [data-act=settings]').length]), [1, 0], 'the gear on a shared book opens that book’s settings');
+  eq(await p.evaluate(() => [document.querySelectorAll('.top [data-act=edit-book]').length, document.querySelectorAll('.top [data-act=settings]').length]), [1, 0], 'the gear on a shared book opens that book’s settings (the bell is for the app)');
   await p.click('.top [data-act=edit-book]'); ok(/Edit book/.test(await p.innerText('.sheet')) && !!(await p.$('.sheet [data-x=del]')) && !!(await p.$('.sheet [data-x=cur]')), 'name, symbol, currency, people and Delete are there'); await p.click('.sheet [data-x=close]');
   const starts = await p.evaluate(() => { localStorage.setItem('sb.cur', 'CHF'); const shown = viewCurrency(); bookSheet(); const text = document.querySelector('.sheet [data-x=cur] b').textContent; closeSheet(); return [shown, text.endsWith(shown)]; });
   eq(starts[1], true, 'a new book starts in the currency being shown (' + starts[0] + '), not one remembered from before');
@@ -87,8 +87,8 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   eq(await p.evaluate(() => live('entries').find(e => e.desc === 'Streaming' && e.repeat).repeat), 'weekly', 'choice is saved');
 
   console.log('My money currency from Settings');
-  await p.click('.iconbtn[data-act=settings]'); await p.click('[data-x=pcur]'); await p.fill('#cq', 'USD'); await p.click('.cur-row[data-v=USD]');
-  await p.waitForSelector('.curbtn:has-text("USD")');
+  await openSettings(p, 'common'); await p.click('[data-act=set-pcur]'); await p.fill('#cq', 'USD'); await p.click('.cur-row[data-v=USD]');
+  await p.waitForFunction(() => /USD/.test(document.querySelector('.settings').innerText));
   eq(await p.evaluate(() => personalBook().currency), 'USD', 'My money switched to USD');
   ok(/\$/.test(await p.evaluate(() => fmt(1, 'USD'))) && !errors.length, 'no JS errors');
   eq(dialogs, [], 'no native dialogs appeared at any point');

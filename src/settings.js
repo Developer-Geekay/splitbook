@@ -1,4 +1,4 @@
-/* SplitBook – Settings sheet and backup import. */
+/* SplitBook – The Settings page, and backup import. */
 'use strict';
 
 /* ---- settings ---- */
@@ -10,55 +10,94 @@ function applyAccent() {
   if (bar) bar.content = ACCENT_BAR[a] || ACCENT_BAR.indigo;
 }
 function setAccent(a) { S.meta.accent = a; persist(); applyAccent(); }
-function settingsSheet() {
-  const u = S.meta.user, st = statusInfo(), m = me();
-  const o = openSheet(`<div class="sh-head"><h2>${eT("Settings")}</h2><button class="iconbtn" data-x="close" aria-label="${eT("Close")}">${icon('close')}</button></div>
-    <div class="card pad acct">${S.meta.wasSignedIn ? `<div class="acct-row">${u && u.picture ? `<img class="av" src="${esc(u.picture)}" alt="" referrerpolicy="no-referrer">` : `<span class="av">${icon('cloud')}</span>`}
-      <div><b>${esc((u && (u.name || u.email)) || T('Signed in'))}</b><small>${esc((u && u.email) || '')}</small></div></div>
-      <div class="note"><span class="sync-dot ${st.cls}"></span>${st.text}${S.meta.lastSync ? ' · ' + esc(T('last sync')) + ' ' + new Date(S.meta.lastSync).toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' }) : ''}${S.sync.error ? '<br>' + esc(S.sync.error) : ''}</div>
-      <div class="btns two"><button class="btn primary" data-x="sync">${eT("Sync now")}</button><button class="btn" data-x="out">${eT("Sign out")}</button></div>` :
-    `<b>${icon('cloud')} ${eT("Back up with Google Drive")}</b>
-      ${clientId() ? `<button class="cta" data-x="in">${eT("Continue with Google")}</button>` : `<p class="note">${eT("Google backup isn't enabled for this app yet. Everything still works and is saved on this device")}.</p>`}`}</div>
-    <div class="lbl">${eT('Language')}</div><button class="curbtn" data-x="lang"><b>${esc(langInfo()[1])}</b><small>${esc(langInfo()[2])}</small>${icon('next')}</button>
-    <div class="lbl">${eT("Your name")}</div>
-    <div class="addrow"><input id="myname" value="${esc((m || {}).name || '')}"><button class="btn" data-x="savename">${eT("Save")}</button></div>
-    ${canInstall() ? `<div class="lbl">${eT("Install")}</div><div class="btns two"><button class="btn" data-x="install">${eT("Install app")}</button></div>` : ''}
-    ${personalBook() && currencies().length === 1 ? `<div class="lbl">${eT("My money currency")}</div><button class="curbtn" data-x="pcur"><b>${esc(curTitle(personalBook().currency))}</b><small>${esc(curName(personalBook().currency))}</small>${icon('next')}</button>` : ''}
-    <div class="lbl">${eT('Prices')}</div><button class="curbtn" data-x="prices"><b>${eT('Stock price key')}</b><small>${stockKey() ? eT('Key saved') : eT('Key needed')}</small>${icon('next')}</button>
-    <div class="lbl">${eT('App updates')}</div>
-    <div class="btns two"><button class="btn" data-x="upd-check">${eT('Check for updates')}</button><button class="btn" data-x="upd-reset">${eT('Reset app cache')}</button></div>
-    <div class="lbl">${eT("Backup")}</div><div class="btns two"><button class="btn" data-x="export">${eT("Export")}</button><button class="btn" data-x="import">${eT("Import")}</button></div>
-    ${hasSample() ? `<div class="btns two"><button class="btn" data-x="sample-clear">${eT("Remove sample data")}</button></div>` : ''}
-    <div class="btns two"><button class="btn danger" data-x="erase">${icon('trash')} ${eT('Erase all data')}</button></div>
-    <p class="note legal"><a class="link" href="about.html" target="_blank" rel="noopener">${eT('About SplitBook')}</a> · <a class="link" href="privacy.html" target="_blank" rel="noopener">${eT('Privacy policy')}</a></p>`);
-  o.addEventListener('click', async e => {
-    const x = e.target.closest('[data-x]')?.dataset.x; if (!x) return;
-    if (x === 'close') closeSheet();
-    else if (x === 'install') { closeSheet(); installSheet(true); }
-    else if (x === 'prices') { closeSheet(); pricesSheet(() => settingsSheet()); }
-    else if (x === 'lang') { const c = await pickLanguage(); if (c && c !== LANG) { setLang(c); settingsSheet(); toast(T('Language changed')); } }
-    else if (x === 'pcur') { const c = await pickCurrency(personalBook().currency); if (c && c !== personalBook().currency) { changeCurrency(PERSONAL_ID, c); toast(T('Currency updated')); settingsSheet(); } }
-    else if (x === 'in') { closeSheet(); await signIn(); }
-    else if (x === 'out') { closeSheet(); signOut(); }
-    else if (x === 'sync') {
-      const btn = e.target.closest('[data-x=sync]'); btn.disabled = true; btn.textContent = T('Syncing…');       // stay here until it is done
-      await sync(true);
-      if ($('.overlay') === o) settingsSheet();                                                              // the account card shows the new status
-      toast(S.sync.state === 'err' ? T('Sync failed: {e}', { e: S.sync.error }) : T('Synced ✓'));
-    }
-    else if (x === 'upd-check') { const r = await checkForUpdate(); if (r === 'found') closeSheet(); else toast(r === 'offline' ? T('You are offline') : T("You're on the latest version")); }
-    else if (x === 'upd-reset') { if (await askConfirm({ title: T('Reset app cache?'), message: T('This clears the saved app files and reloads the latest version. Your books and entries are not deleted.'), ok: T('Reset') })) resetAppCache(); }
-    else if (x === 'savename') { const n = $('#myname', o).value.trim(); if (m && n) { put('people', { ...m, name: n }); toast(T('Saved')); } }
-    else if (x === 'sample-clear') { closeSheet(); clearSampleData(); go(''); toast(T('Sample data removed')); }
-    else if (x === 'export') exportBackup();
-    else if (x === 'erase') eraseSheet();
-    else if (x === 'import') {
-      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/json';
-      inp.onchange = async () => { try { importBackup(JSON.parse(await inp.files[0].text())); closeSheet(); toast(T('Imported & merged')); } catch { toast(T('Not a valid SplitBook backup')); } };
-      inp.click();
-    }
-  });
+const THEME_NAMES = () => ({ light: T('Light'), dark: T('Dark'), system: T('System') });
+const theme = () => ['light', 'dark'].includes(S.meta.theme) ? S.meta.theme : 'system';
+function applyTheme() { const root = document.documentElement; if (theme() === 'system') delete root.dataset.theme; else root.dataset.theme = theme(); }
+function setTheme(t) { S.meta.theme = t; persist(); applyTheme(); }
+
+/* ---- the Settings page: four sections that fold, About and Privacy underneath ---- */
+const setRow = (title, sub, end, cls = '') => `<div class="ir ${cls}"><div class="t"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>${end}</div>`;
+const setTog = (act, on, label, off) => `<button class="tog ${on ? 'on' : ''}" data-act="${act}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" ${off ? 'disabled' : ''}></button>`;
+const setLink = (act, title, sub, ico, v = '') => `<button class="ir" data-act="${act}" ${v ? `data-v="${esc(v)}"` : ''}>${ico ? `<span class="tile">${icon(ico)}</span>` : ''}<span class="t"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${icon('next')}</button>`;
+const NOTE_KINDS = () => [['bills', T('Bills and subscriptions'), T('Repeating payments')], ['loans', T('Loans and EMI'), T('Lent, borrowed, instalments')], ['invest', T('SIP and bond interest'), T('Instalments to match, interest due')],
+  ['activity', T('Shared books'), T('When someone adds or pays')], ['reminders', T('My reminders'), T('The ones you set')]];
+function settingsBody(k) {
+  const u = S.meta.user, m = me(), st = statusInfo(), nn = S.meta.notif || {}, pushOn = !!(nn.on && notifGranted());
+  if (k === 'account') {
+    const name = (u && (u.name || u.email)) || T('Signed in'), chip = st.cls === 'err' ? 'err' : st.cls === 'ok' ? '' : 'busy';
+    const when = S.meta.lastSync ? ' · ' + T('last sync') + ' ' + new Date(S.meta.lastSync).toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' }) : '';
+    return (S.meta.wasSignedIn
+      ? `<div class="prof">${u && u.picture ? `<img class="av" src="${esc(u.picture)}" alt="" referrerpolicy="no-referrer">` : `<span class="av">${esc(name[0].toUpperCase())}</span>`}<div class="t"><b>${esc(name)}</b><small>${esc((u && u.email) || '')}</small><span class="sync-chip ${chip}">${esc(st.text + when)}</span></div></div>
+        ${S.sync.error ? `<p class="fhint" style="color:var(--neg)">${esc(S.sync.error)}</p>` : ''}
+        <div class="br" style="margin-top:18px"><button class="bt p" data-act="set-sync">${icon('refresh')} ${eT('Sync now')}</button><button class="bt dg" data-act="set-out">${eT('Sign out')}</button></div>`
+      : `<div class="prof"><span class="av">${icon('cloud')}</span><div class="t"><b>${eT('Back up with Google Drive')}</b><small>${eT('For now your data is only on this device.')}</small></div></div>
+        ${clientId() ? `<button class="bt p block" data-act="set-in" style="margin-top:16px">${eT('Continue with Google')}</button>` : `<p class="fhint">${eT("Google backup isn't enabled for this app yet. Everything still works and is saved on this device")}.</p>`}`)
+      + `<div class="gl">${eT('Your name')}</div><div class="inl"><label class="fl"><input id="myname" value="${esc((m || {}).name || '')}" aria-label="${eT('Your name')}" autocomplete="off"></label><button class="bt" data-act="set-savename">${eT('Save')}</button></div>`;
+  }
+  if (k === 'appearance') {
+    return `<div class="gl">${eT('Theme')}</div><div class="seg2 full" role="radiogroup" aria-label="${eT('Theme')}">${Object.entries(THEME_NAMES()).map(([v, l]) => `<button class="${theme() === v ? 'on' : ''}" data-act="set-theme" data-v="${v}" role="radio" aria-checked="${theme() === v}">${esc(l)}</button>`).join('')}</div>
+      <p class="fhint">${eT('System follows your phone or computer.')}</p>
+      <div class="gl">${eT('Colour')}</div><div class="sws" role="radiogroup" aria-label="${eT('Colour')}">${ACCENTS.map(a => `<button class="${accent() === a ? 'on' : ''}" data-act="set-accent" data-v="${a}" role="radio" aria-checked="${accent() === a}" aria-label="${esc(accentName(a))}"><i class="swatch" data-c="${a}"></i>${icon('check')}</button>`).join('')}</div>
+      <div class="gl">${eT('Language')}</div><div class="il">${setLink('set-lang', langInfo()[1], langInfo()[2], 'tag')}</div>`;
+  }
+  if (k === 'notifications') {
+    const blocked = notifSupported() && Notification.permission === 'denied', lead = leadDays();
+    return `<div class="il">${setRow(T('Push notifications'), blocked ? T('Blocked in this browser. Allow it in the site settings.') : pushOn ? T('On for this device') : T('Off on this device'), setTog('set-n-on', pushOn, T('Push notifications')))}</div>
+      <div class="callout">${icon('alert')}<span>${eT('Push arrives while SplitBook is open, or installed on the phone. When it is fully closed, an exact-time message needs a server that sends it.')} <a class="link" data-act="set-push-info" role="button" tabindex="0">${eT('What this means')}</a></span></div>
+      <div class="cols" style="margin-top:22px"><div><div class="gl">${eT('What you are told about')}</div><div class="il">${NOTE_KINDS().map(([id, t, s]) => setRow(t, s, setTog('set-n-' + id, pushOn && nn[id] !== false, t, !pushOn))).join('')}</div></div>
+        <div><div class="gl">${eT('Remind me')}</div><div class="seg2 full">${[[0, T('On the day')], [1, T('1 day before')], [3, T('3 days before')]].map(([n, l]) => `<button class="${lead === n ? 'on' : ''}" data-act="set-n-lead" data-v="${n}">${esc(l)}</button>`).join('')}</div>
+          <label class="fl" style="margin-top:14px"><span>${eT('Not before')}</span><input id="n-at" type="time" value="${esc(nn.at || '')}"></label><span class="fhint">${eT('Leave it empty to be told at any time.')}</span>
+          <div class="gl">${eT('Try it')}</div><button class="bt i block" data-act="set-n-test" ${pushOn ? '' : 'disabled'}>${icon('bell')} ${eT('Send a test notification')}</button>
+          <div class="il" style="margin-top:12px">${setLink('ntab', T('My reminders'), Tn(remList().length, '{n} reminder · recurring or fixed', '{n} reminders · recurring or fixed'), '', 'reminders')}</div></div></div>`;
+  }
+  return `<div class="cols"><div><div class="gl">${eT('App')}</div><div class="il">${canInstall() ? setLink('set-install', T('Install app'), T('Add SplitBook to your home screen'), 'plus') : ''}${setLink('set-upd-check', T('Check for updates'), T('Looks for a newer version'), 'refresh')}${setLink('set-upd-reset', T('Reset app cache'), T('Reloads the latest files. Your data stays.'), 'repeat')}</div>
+      <div class="gl">${eT('Prices')}</div><div class="il">${setLink('set-prices', T('Stock price key'), stockKey() ? T('Key saved · follows you through Drive') : T('Key needed'), 'lock')}</div>
+      ${personalBook() && currencies().length === 1 ? `<div class="gl">${eT('My money currency')}</div><div class="il">${setLink('set-pcur', curTitle(personalBook().currency), curName(personalBook().currency), 'cash')}</div>` : ''}</div>
+    <div><div class="gl">${eT('Backup')}</div><div class="br" style="margin-top:0"><button class="bt s" data-act="set-export">${icon('file')} ${eT('Export')}</button><button class="bt" data-act="set-import">${eT('Import')}</button></div><p class="fhint">${eT('An exported file leaves out the stock price key.')}</p>
+      ${hasSample() ? `<div class="br one"><button class="bt" data-act="set-sample-clear">${eT('Remove sample data')}</button></div>` : ''}
+      <div class="gl">${eT('Danger zone')}</div><div class="il danger"><button class="ir danger" data-act="set-erase"><span class="tile">${icon('trash')}</span><span class="t"><b>${eT('Erase all data')}</b><small>${eT('Removes everything you saved. You choose whether Google Drive goes too.')}</small></span></button></div></div></div>`;
 }
+function settingsView() {
+  const fold = S.ui.fold === '' ? '' : ['account', 'appearance', 'notifications', 'common'].includes(S.ui.fold) ? S.ui.fold : 'account';
+  const nn = S.meta.notif || {}, pushOn = !!(nn.on && notifGranted()), kinds = NOTE_KINDS().filter(([id]) => nn[id] !== false).length, u = S.meta.user;
+  const sections = [['account', 'user', T('Account'), S.meta.wasSignedIn ? ((u && (u.name || u.email)) || T('Signed in')) + ' · ' + statusInfo().text : T('Local only')],
+    ['appearance', 'sun', T('Appearance'), THEME_NAMES()[theme()] + ' · ' + accentName(accent()) + ' · ' + langInfo()[1]],
+    ['notifications', 'bell', T('Notifications'), (pushOn ? T('Push on') : T('Push off')) + ' · ' + Tn(kinds, '{n} kind on', '{n} kinds on')],
+    ['common', 'gear', T('Common'), T('Updates, prices, backup, erase')]];
+  return `${topBar(eT('Settings'))}<main><div class="settings">${sections.map(([k, ico, t, s]) => `<section class="fold ${fold === k ? 'open' : ''}"><button class="fold-h" data-act="set-fold" data-v="${k}" aria-expanded="${fold === k}"><span class="aico">${icon(ico)}</span><span class="grow"><b>${esc(t)}</b><small>${esc(s)}</small></span>${icon('next')}</button>${fold === k ? `<div class="fold-b">${settingsBody(k)}</div>` : ''}</section>`).join('')}
+    <p class="foot"><a href="about.html" target="_blank" rel="noopener">${eT('About SplitBook')}</a><a href="privacy.html" target="_blank" rel="noopener">${eT('Privacy policy')}</a></p></div></main>${navBar('settings')}`;
+}
+async function settingsAct(x, t, d) {
+  const nn = () => S.meta.notif = S.meta.notif || {};
+  if (x === 'fold') { S.ui.fold = S.ui.fold === d.v ? '' : d.v; render(); }
+  else if (x === 'theme') { setTheme(d.v); render(); }
+  else if (x === 'accent') { setAccent(d.v); render(); }
+  else if (x === 'lang') { const c = await pickLanguage(); if (c && c !== LANG) { setLang(c); toast(T('Language changed')); } }
+  else if (x === 'pcur') { const c = await pickCurrency(personalBook().currency); if (c && c !== personalBook().currency) { changeCurrency(PERSONAL_ID, c); toast(T('Currency updated')); } }
+  else if (x === 'in') await signIn();
+  else if (x === 'out') signOut();
+  else if (x === 'sync') { t.disabled = true; t.textContent = T('Syncing…'); await sync(true); render(); toast(S.sync.state === 'err' ? T('Sync failed: {e}', { e: S.sync.error }) : T('Synced ✓')); }
+  else if (x === 'install') installSheet(true);
+  else if (x === 'prices') pricesSheet(() => render());
+  else if (x === 'upd-check') { const r = await checkForUpdate(); toast(r === 'found' ? T('A new version is ready') : r === 'offline' ? T('You are offline') : T("You're on the latest version")); }
+  else if (x === 'upd-reset') { if (await askConfirm({ title: T('Reset app cache?'), message: T('This clears the saved app files and reloads the latest version. Your books and entries are not deleted.'), ok: T('Reset') })) resetAppCache(); }
+  else if (x === 'savename') { const m = me(), n = ($('#myname') || {}).value.trim(); if (m && n) { put('people', { ...m, name: n }); toast(T('Saved')); } }
+  else if (x === 'sample-clear') { clearSampleData(); toast(T('Sample data removed')); }
+  else if (x === 'export') exportBackup();
+  else if (x === 'erase') eraseSheet();
+  else if (x === 'import') {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/json';
+    inp.onchange = async () => { try { importBackup(JSON.parse(await inp.files[0].text())); toast(T('Imported & merged')); } catch { toast(T('Not a valid SplitBook backup')); } };
+    inp.click();
+  }
+  else if (x === 'push-info') pushInfoSheet();
+  else if (x === 'n-on') { await setNotif(!(nn().on && notifGranted())); render(); }
+  else if (x === 'n-lead') { nn().lead = +d.v; persist(); checkAlerts(true); render(); }
+  else if (x === 'n-test') showNote({ key: 'test:' + now(), title: T('Notifications are on'), body: T('You will be reminded about bills, dues and payments.') });
+  else if (x.startsWith('n-') && ['bills', 'loans', 'invest', 'activity', 'reminders'].includes(x.slice(2))) { const k = x.slice(2); nn()[k] = nn()[k] === false; persist(); checkAlerts(true); render(); }
+}
+document.addEventListener('change', e => { if (e.target && e.target.id === 'n-at') { S.meta.notif = { ...(S.meta.notif || {}), at: e.target.value }; persist(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'myname') { e.preventDefault(); const b = $('[data-act=set-savename]'); b && b.click(); } });
 
 /* ---- erase everything ---- */
 function eraseSheet() {
@@ -120,33 +159,4 @@ function clearSampleData() {
   for (const c of COLL) for (const id of Object.keys(S.doc[c])) if (isSample(id) && !S.doc[c][id].deleted)
     S.doc[c][id] = { id, deleted: true, updatedAt: now(), bookId: S.doc[c][id].bookId };
   touched();
-}
-
-/* ---- appearance and notifications: their own sheets, opened from More ---- */
-function appearanceSheet(fromMore) {
-  const o = openSheet(`<div class="sh-head">${fromMore ? `<button class="iconbtn" data-x="back" aria-label="${eT('Back')}">${icon('back')}</button>` : ''}<h2>${eT('Appearance')}</h2><button class="iconbtn" data-x="close" aria-label="${eT("Close")}">${icon('close')}</button></div>
-    <div class="swatches" id="accents">${ACCENTS.map(a => `<button class="pc ${accent() === a ? 'on' : ''}" data-x="accent" data-v="${a}" aria-pressed="${accent() === a}"><i class="swatch" data-c="${a}"></i> ${esc(accentName(a))}</button>`).join('')}</div>`);
-  o.addEventListener('click', e => {
-    const x = e.target.closest('[data-x]')?.dataset.x; if (!x) return;
-    if (x === 'close') closeSheet();
-    else if (x === 'back') { closeSheet(); moreSheet(); }
-    else if (x === 'accent') {
-      const t = e.target.closest('[data-x]'); setAccent(t.dataset.v);
-      o.querySelectorAll('[data-x=accent]').forEach(b => { const on = b === t; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-    }
-  });
-}
-function notificationsSheet(fromMore) {
-  const o = openSheet(`<div class="sh-head">${fromMore ? `<button class="iconbtn" data-x="back" aria-label="${eT('Back')}">${icon('back')}</button>` : ''}<h2>${eT('Notifications')}</h2><button class="iconbtn" data-x="close" aria-label="${eT("Close")}">${icon('close')}</button></div>
-    <div class="card pad">${[['on', T('Remind me about bills, dues and payments')], ['bills', T('Bills')], ['loans', T('Loans & dues')], ['activity', T('Payments & activity')]].map(([k, t]) => { const nn = S.meta.notif || {}, on = k === 'on' ? nn.on && notifGranted() : nn.on && nn[k] !== false;
-      return `<button class="togrow nrow ${k === 'on' ? '' : 'sub'}" data-x="n-${k}" ${k !== 'on' && !(nn.on && notifGranted()) ? 'disabled' : ''}><div class="grow"><b>${esc(t)}</b></div><span class="switch ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}"><i></i></span></button>`; }).join('')}
-      ${S.meta.notif && S.meta.notif.on && notifGranted() ? `<button class="btn" data-x="n-test">${eT('Send a test notification')}</button>` : ''}</div>`);
-  o.addEventListener('click', async e => {
-    const x = e.target.closest('[data-x]')?.dataset.x; if (!x) return;
-    if (x === 'close') closeSheet();
-    else if (x === 'back') { closeSheet(); moreSheet(); }
-    else if (x === 'n-on') { await setNotif(!(S.meta.notif && S.meta.notif.on && notifGranted())); notificationsSheet(fromMore); }
-    else if (x === 'n-bills' || x === 'n-loans' || x === 'n-activity') { const k = x.slice(2); S.meta.notif = { ...S.meta.notif, [k]: S.meta.notif[k] === false }; persist(); checkAlerts(true); notificationsSheet(fromMore); }
-    else if (x === 'n-test') { showNote({ key: 'test:' + now(), title: T('Notifications are on'), body: T('You will be reminded about bills, dues and payments.') }); }
-  });
 }

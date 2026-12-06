@@ -2,13 +2,14 @@
 'use strict';
 
 /* ───────────────────────── state & persistence ───────────────────────── */
-const emptyDoc = () => ({ v: 1, people: {}, books: {}, accounts: {}, entries: {}, subs: {}, assets: {} });
+const emptyDoc = () => ({ v: 1, people: {}, books: {}, accounts: {}, entries: {}, subs: {}, assets: {}, prefs: {}, reminders: {} });
 const S = {
   doc: jget('sb.doc', null) || emptyDoc(),
   meta: Object.assign({ fileId: null, lastSync: 0, dirty: false, user: null, clientId: '', token: null, tokenExp: 0, wasSignedIn: false, lang: null }, jget('sb.meta', {})),
   ui: { view: 'home', bookId: null, tab: 'entries', limit: 40 },
   sync: { state: 'idle', error: '' }, // idle | busy | err
 };
+if (!S.doc.prefs) S.doc.prefs = {}; if (!S.doc.reminders) S.doc.reminders = {};                                   // a file saved before settings were kept with the data
 LANG = S.meta.lang || detectLang(); try { document.documentElement.lang = LANG; } catch {}
 let storageOk = true;
 function persist() {
@@ -24,8 +25,10 @@ function paintStorageWarning() {
   el.innerHTML = `<span>${icon('alert')}</span><div class="grow"><b>${eT('Couldn’t save on this device')}</b><small>${eT('Storage is full or blocked. Export a backup now, or changes may be lost when you close the app.')}</small></div><button class="btn primary">${eT('Export')}</button>`;
   el.querySelector('button').onclick = exportBackup;
 }
+/* A backup file leaves out the settings that hold a key (prefs): it is for keeping and sharing, and the key follows you through Drive instead. */
+function backupText() { const { prefs, ...rest } = S.doc; return JSON.stringify(rest, null, 2); }
 function exportBackup() {
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S.doc, null, 2)], { type: 'application/json' }));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([backupText()], { type: 'application/json' }));
   a.download = 'splitbook-backup-' + isoDay(Date.now()) + '.json'; a.click();
 }
 
@@ -100,6 +103,15 @@ function cleanSip(s) {
     since: isDay(s.since) ? s.since : '',
     changes: Array.isArray(s.changes) ? [...new Map(s.changes.filter(c => isObj(c) && isDay(c.from) && c.from > s.start && whole(c.amount) > 0).map(c => [c.from, { from: c.from, amount: whole(c.amount) }])).values()].sort((x, y) => x.from < y.from ? -1 : 1).slice(0, 40) : [] };
 }
+/* An EPF kept by member ID (see pf.js). */
+function cleanPf(p) {
+  if (!isObj(p) || p.kind !== 'epf') return null;
+  const whole = v => Math.max(0, Math.round(cleanNum(v))), m = isObj(p.monthly) ? p.monthly : {};
+  const members = (Array.isArray(p.members) ? p.members : []).filter(isObj).slice(0, 30).map(x => ({ id: cleanStr(x.id, 30, '?'), note: cleanStr(x.note, 60), balance: whole(x.balance) }));
+  if (!members.length) return null;
+  return { kind: 'epf', members, employee: whole(p.employee), employer: whole(p.employer), asOf: isDay(p.asOf) ? p.asOf : '', monthly: { employee: whole(m.employee), employer: whole(m.employer) },
+    history: (Array.isArray(p.history) ? p.history : []).filter(h => isObj(h) && isDay(h.on)).slice(-200).map(h => ({ on: h.on, total: whole(h.total), employee: whole(h.employee), employer: whole(h.employer) })) };
+}
 function cleanBond(b) {
   if (!isObj(b)) return null;
   const whole = v => Math.max(0, Math.round(cleanNum(v))), count = Math.round(Math.max(0, cleanNum(b.count)) * 10000) / 10000, face = whole(b.face);
@@ -123,6 +135,19 @@ function cleanRecord(coll, id, r) {
   }
   const o = { ...r, id, updatedAt: cleanNum(r.updatedAt) };
   if (o.createdAt !== undefined) o.createdAt = cleanNum(o.createdAt);
+  if (coll === 'prefs') { const value = cleanStr(o.value, 200).trim(); return value ? { id, value, updatedAt: o.updatedAt, createdAt: o.createdAt || 0 } : null; }
+  if (coll === 'reminders') {
+    const whole = v => Math.max(0, Math.round(cleanNum(v)));
+    o.title = cleanStr(o.title, 80, '?'); o.amount = whole(o.amount); if (!/^[A-Z]{3}$/.test(o.currency)) o.currency = 'INR';
+    o.accountId = safeId(o.accountId) ? o.accountId : ''; o.kind = o.kind === 'fix' ? 'fix' : 'rec';
+    o.every = Math.min(120, Math.max(1, whole(o.every) || 1)); o.unit = ['day', 'week', 'month', 'year'].includes(o.unit) ? o.unit : 'month';
+    if (!isDay(o.start)) return null;
+    o.ends = ['never', 'date', 'count'].includes(o.ends) ? o.ends : 'never'; o.endDate = isDay(o.endDate) ? o.endDate : ''; o.count = Math.min(999, Math.max(1, whole(o.count) || 1));
+    o.time = /^([01]\d|2[0-3]):[0-5]\d$/.test(o.time) ? o.time : '09:00'; o.lead = [0, 1, 3].includes(o.lead) ? o.lead : 1; o.push = o.push !== false;
+    o.note = cleanStr(o.note, 300); o.pausedOn = isDay(o.pausedOn) ? o.pausedOn : '';
+    o.done = Array.isArray(o.done) ? [...new Set(o.done.filter(isDay))].sort().slice(-400) : [];
+    return o;
+  }
   if (coll === 'people') { o.name = cleanStr(o.name, 200, '?'); if (o.group !== undefined && !['friends', 'family'].includes(o.group)) delete o.group; return o; }
   if (coll === 'books') {
     o.name = cleanStr(o.name, 200, '?'); o.emoji = cleanStr(o.emoji, 16, '📒');
@@ -161,6 +186,7 @@ function cleanRecord(coll, id, r) {
     o.boughtOn = isDay(o.boughtOn) ? o.boughtOn : ''; o.soldOn = isDay(o.soldOn) ? o.soldOn : ''; o.note = cleanStr(o.note, 300);
     if (o.sip !== undefined) { const s = cleanSip(o.sip); if (s) o.sip = s; else delete o.sip; }
     if (o.bond !== undefined) { const b = cleanBond(o.bond); if (b) o.bond = b; else delete o.bond; }
+    if (o.pf !== undefined) { const p = cleanPf(o.pf); if (p && o.group === 'pf') o.pf = p; else delete o.pf; }
     return o;
   }
   if (!safeId(o.bookId)) return null;

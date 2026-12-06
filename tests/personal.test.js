@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
-const { skipSetup, addDemoData, more, pick } = require('./harness');
+const { openSettings, skipSetup, addDemoData, more, pick } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 
@@ -133,7 +133,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   ok(sd.inc >= 3 && sd.exp >= 20 && sd.books === 6, `sample data: ${sd.inc} income + ${sd.exp} personal expense entries, 6 shared books`);
   await p.evaluate(() => clearSampleData());
   eq(await p.evaluate(() => [!!personalBook(), live('entries').filter(e => isSample(e.id)).length]), [true, 0], 'removing samples keeps My money and your own entries');
-  await p.click('.iconbtn[data-act=settings]'); await p.click('[data-x=pcur]'); await p.fill('#cq', 'EUR'); await p.click('.cur-row[data-v=EUR]');
+  await openSettings(p, 'common'); await p.click('[data-act=set-pcur]'); await p.fill('#cq', 'EUR'); await p.click('.cur-row[data-v=EUR]');
   ok(/€/.test(await p.innerText('#app')), 'My money currency can be changed in Settings');
   ok(all.every(d => d.errors.length === 0), 'no JS errors on any device');
   ok(all.every(d => d.dialogs.length === 0), 'no native alert/confirm/prompt dialogs were ever shown');

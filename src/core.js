@@ -22,7 +22,7 @@ const detectLang = () => { const w = (navigator.languages && navigator.languages
 function T(k, v) { const d = LANG !== 'en' && window.I18N && window.I18N[LANG]; const s = (d && d[k]) || k; return v ? s.replace(/\{(\w+)\}/g, (m, n) => (n in v ? v[n] : m)) : s; }
 const eT = (k, v) => esc(T(k, v)), hT = T, Tn = (n, one, many, v) => T(n === 1 ? one : many, { ...v, n });
 const LOC = () => LANG === 'en' ? 'en-IN' : langInfo()[3] + '-u-nu-latn';   // dates: the app's language, never the device's
-const COLL = ['people', 'books', 'accounts', 'entries', 'subs', 'assets'];
+const COLL = ['people', 'books', 'accounts', 'entries', 'subs', 'assets', 'prefs', 'reminders'];          // prefs: settings that follow you (the price key), one record each, newest wins
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AUD', 'CAD', 'JPY', 'SGD', 'AED', 'CHF', 'CNY', 'BRL', 'ZAR', 'MXN'];
 const SCOPE = 'openid email profile https://www.googleapis.com/auth/drive.appdata';
 const FILE_NAME = 'splitbook-data.json';

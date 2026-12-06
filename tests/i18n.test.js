@@ -4,7 +4,7 @@ const assert = require('assert');
 const fs = require('fs');
 const acorn = require('acorn'), walk = require('acorn-walk');
 const { start } = require('./serve');
-const { makeDrive, newDevice, addIndicFonts, layoutDetect, appSource, more, pick, attach, closeAttach } = require('./harness');
+const { openSettings, makeDrive, newDevice, addIndicFonts, layoutDetect, appSource, more, pick, attach, closeAttach } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 const LANGS = ['hi', 'bn', 'mr', 'te', 'ta'], NAMES = { hi: 'Hindi', bn: 'Bengali', mr: 'Marathi', te: 'Telugu', ta: 'Tamil' };
@@ -16,7 +16,7 @@ function appKeys() {
   walk.simple(ast, { VariableDeclarator(n) {                      // strings that reach T() indirectly (arrays / lookup tables)
     if (n.id.type !== 'Identifier' || !n.init) return;
     if (n.id.name === 'VOICE_EXAMPLES') n.init.elements.forEach(lit);
-    if (n.id.name === 'ERR') n.init.properties.forEach(pr => lit(pr.value));
+    if (n.id.name === 'ERR' || n.id.name === 'NOTE_ACT') n.init.properties.forEach(pr => lit(pr.value));
     if (n.id.name === 'PURPOSES' || n.id.name === 'GROUPS') n.init.elements.forEach(el => lit(el.elements[1]));
   } });
   walk.simple(ast, { CallExpression(n) { const c = n.callee; if (c.type !== 'Identifier') return; if (['T', 'eT', 'hT'].includes(c.name)) lit(n.arguments[0]); if (c.name === 'Tn') { lit(n.arguments[1]); lit(n.arguments[2]); } } });
@@ -52,9 +52,9 @@ const collect = () => { const at = [...document.querySelectorAll('[placeholder],
   ok((await p.$$('.setup .lg')).length === 6, 'the first-run setup page offers all six languages as one-tap tiles');
   await p.click('.setup .lg[data-v=hi]'); await p.waitForFunction(() => LANG === 'hi'); ok(/स्वागत|आपका पैसा/.test(await p.innerText('#app')), 'tapping हिन्दी switches the whole screen at once');
   await p.click('[data-act=setup-done]'); await p.waitForSelector('.nav'); await p.reload(); await p.waitForSelector('.nav'); eq(await p.evaluate(() => LANG), 'hi', 'the choice survives a reload');
-  await p.click('.top .iconbtn[data-act=settings]'); ok(/भाषा/.test(await p.innerText('.sheet')), 'Settings has a Language row');
-  await p.click('[data-x=lang]'); const rows = await p.$$eval('.layer .cur-row b', e => e.map(x => x.textContent)); eq(rows, ['English', 'हिन्दी', 'বাংলা', 'मराठी', 'తెలుగు', 'தமிழ்'], 'the picker lists each language in its own script');
-  await p.click('.layer .cur-row[data-v=te]'); await p.waitForFunction(() => LANG === 'te'); ok(/[ఀ-౿]/.test(await p.innerText('.sheet')), 'picking తెలుగు updates the open Settings sheet');
+  await openSettings(p, 'appearance'); ok(/भाषा/.test(await p.innerText('.settings')), 'Settings has a Language row');
+  await p.click('[data-act=set-lang]'); const rows = await p.$$eval('.layer .cur-row b', e => e.map(x => x.textContent)); eq(rows, ['English', 'हिन्दी', 'বাংলা', 'मराठी', 'తెలుగు', 'தமிழ்'], 'the picker lists each language in its own script');
+  await p.click('.layer .cur-row[data-v=te]'); await p.waitForFunction(() => LANG === 'te'); ok(/[ఀ-౿]/.test(await p.innerText('.settings')), 'picking తెలుగు updates the open Settings page');
   await p.keyboard.press('Escape'); await p.evaluate(() => setLang('en')); eq(await p.evaluate(() => document.documentElement.lang), 'en', 'switching back to English works');
 
   console.log('Numbers and dates follow the language');
@@ -97,8 +97,8 @@ const collect = () => { const at = [...document.querySelectorAll('[placeholder],
     await pg.click('#savebtn'); await g('validation toast'); await closeAll();
     await pg.click('[data-act=tab][data-tab=members]'); await pg.click('[data-act=edit-book]'); await g('edit book'); await pg.click('[data-x=cur]'); await g('currency picker'); await pg.fill('#cq', 'zzzz'); await g('currency no match'); await closeAll();
     await pg.click('[data-act=edit-book]'); await pg.click('[data-x=del]'); await g('confirm delete'); await closeAll(); await nav('home');
-    await pg.click('.top .iconbtn[data-act=settings]'); await g('settings'); await pg.click('[data-x=lang]'); await g('language picker'); await closeAll();
-    await pg.evaluate(() => { S.meta.wasSignedIn = true; S.meta.user = { name: 'आशा', email: 'a@b.c' }; S.meta.lastSync = Date.now(); persist(); settingsSheet(); }); await g('settings signed in'); await closeAll(); await pg.evaluate(() => { S.meta.wasSignedIn = false; persist(); });
+    await openSettings(pg, 'appearance'); await g('settings'); await pg.click('[data-act=set-lang]'); await g('language picker'); await closeAll(); await pg.evaluate(() => { location.hash = ''; });
+    await pg.evaluate(() => { S.meta.wasSignedIn = true; S.meta.user = { name: 'आशा', email: 'a@b.c' }; S.meta.lastSync = Date.now(); persist(); }); await openSettings(pg, 'account'); await g('settings signed in'); await closeAll(); await pg.evaluate(() => { location.hash = ''; }); await pg.evaluate(() => { S.meta.wasSignedIn = false; persist(); });
     await pg.evaluate(() => installSheet(true)); await g('install sheet'); await closeAll();
     await pg.evaluate(() => { S.sync = { state: 'err', error: 'x' }; paintStatus(); }); await g('sync status'); await pg.evaluate(() => { S.sync = { state: 'idle', error: '' }; });
   };
@@ -130,10 +130,10 @@ const collect = () => { const at = [...document.querySelectorAll('[placeholder],
     await pick(pg, 'pickcat', '💸'); await chk('loan'); await pg.click('[data-x=type][data-v=settle]'); await chk('payment'); await pg.click('[data-x=close]');
     await pg.click('[data-act=tab][data-tab=members]'); await pg.click('[data-act=edit-book]'); await chk('edit book'); await pg.click('[data-x=cur]'); await chk('currency picker'); await pg.keyboard.press('Escape'); await pg.click('[data-x=close]');
     await pg.click('[data-act=edit-book]'); await pg.click('[data-x=del]'); await chk('confirm'); await pg.click('.dlg [data-x=no]'); await pg.click('[data-x=close]'); await pg.evaluate(() => { location.hash = ''; }); await pg.waitForSelector('.nav');
-    await pg.click('.top .iconbtn[data-act=settings]'); await chk('settings'); await pg.click('[data-x=lang]'); await chk('language picker'); await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape');
+    await openSettings(pg, 'appearance'); await pg.click('[data-act=set-lang]'); await chk('language picker'); await pg.keyboard.press('Escape'); await pg.evaluate(() => { location.hash = ''; });
     await pg.evaluate(() => installSheet(true)); await chk('install'); await pg.keyboard.press('Escape');
     // pages (not sheets): nothing may scroll sideways
-    const wide = []; for (const h of ['', 'books', 'book/g', 'transactions', 'accounts', 'insights']) { await pg.evaluate(h => { location.hash = h; }, h); await pg.waitForTimeout(80); if (await pg.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) wide.push(h || 'home'); }
+    const wide = []; for (const h of ['', 'books', 'book/g', 'transactions', 'accounts', 'insights', 'settings/appearance', 'settings/notifications', 'notifications', 'people']) { await pg.evaluate(h => { location.hash = h; }, h); await pg.waitForTimeout(80); if (await pg.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) wide.push(h || 'home'); }
     if (wide.length) bad.pages = wide;
     eq(bad, {}, `${NAMES[l]}: forms, pickers, dialogs and pages are clean`);
   }

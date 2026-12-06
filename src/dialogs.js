@@ -108,7 +108,13 @@ function route() {
   const hash = location.hash.slice(1), m = hash.match(/^book\/(.+)$/), from = S.ui.view;
   S.ui.bookId = null;
   if (m && from !== 'book') S.ui.fromList = from === 'books';              // Back returns to the list a book was opened from
-  if (['transactions', 'accounts', 'insights', 'books', 'subscriptions', 'people'].includes(hash)) S.ui.view = hash;
+  const page = hash.match(/^(notifications|settings)(?:\/(\w+))?$/);
+  if (page) {
+    S.ui.view = page[1];
+    if (page[1] === 'notifications') S.ui.ntab = ['done', 'reminders'].includes(page[2]) ? page[2] : 'due';
+    else if (['account', 'appearance', 'notifications', 'common'].includes(page[2])) S.ui.fold = page[2];
+  }
+  else if (['transactions', 'accounts', 'insights', 'books', 'subscriptions', 'people'].includes(hash)) S.ui.view = hash;
   else if (m && S.doc.books[m[1]] && !S.doc.books[m[1]].deleted) { S.ui.view = 'book'; S.ui.bookId = m[1]; }
   else S.ui.view = 'home';
   window.scrollTo(0, 0); render();

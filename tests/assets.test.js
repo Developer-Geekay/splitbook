@@ -85,7 +85,7 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   eq(await p.evaluate(() => [insightsData().dups.length, insightsData().outliers.length, transferSuggestions().length]), [0, 0, 0], 'they raise no warnings or transfer suggestions');
 
   console.log('Valued by hand: PF');
-  await p.evaluate(() => { location.hash = 'accounts'; }); await p.click('[data-act=add-asset]'); await p.click('.overlay [data-x=pf]'); await p.fill('#g-name', 'Provident fund'); await p.click('.overlay [data-x=acc][data-v=""]'); await p.fill('#g-cost', '500000'); await p.fill('#g-value', '560000'); await save(); await p.waitForSelector('#gview');
+  await p.evaluate(() => { location.hash = 'accounts'; }); await p.click('[data-act=add-asset]'); await p.click('.overlay [data-x=pf]'); await p.click('.overlay [data-x=other]'); await p.fill('#g-name', 'Provident fund'); await p.click('.overlay [data-x=acc][data-v=""]'); await p.fill('#g-cost', '500000'); await p.fill('#g-value', '560000'); await save(); await p.waitForSelector('#gview');
   eq(await p.evaluate(asset, 'Provident fund').then(a => [a.value, a.gain, a.atCost]), [56000000, 6000000, false], 'the typed value, and the gain over what was put in');
   await p.waitForTimeout(5); await p.click('#gview [data-x=buy]'); await p.fill('#g-amount', '5000'); await p.click('.overlay [data-x=acc][data-v=""]'); await save(); await p.waitForSelector('#gview');
   eq(await p.evaluate(asset, 'Provident fund').then(a => a.in), 50500000, 'a salary contribution is added without an entry');

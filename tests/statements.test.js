@@ -4,7 +4,7 @@
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const { start } = require('./serve');
-const { makeDrive, newDevice, signIn, addIndicFonts, layoutDetect } = require('./harness');
+const { openSettings, makeDrive, newDevice, signIn, addIndicFonts, layoutDetect } = require('./harness');
 let pass = 0; const failures = [];                             // a failed check is recorded and the rest still run
 const ok = (c, m) => { if (c) pass++; else failures.push(m); console.log(c ? '  ✓' : '  ✗', m); };
 const none = (list, m) => ok(list.length === 0, m + (list.length ? ` — ${list.length} problem(s):\n      ${list.slice(0, 40).join('\n      ')}` : ''));
@@ -27,8 +27,8 @@ const closingOf = cur => Object.values(want.accounts).filter(a => a.currency ===
   const srv = await start(), URL = 'http://localhost:' + srv.address().port + '/index.html', b = await chromium.launch(), devs = [];
   const dev = async (drive = makeDrive(), o = {}) => { const d = await newDevice(b, URL, drive, o); devs.push(d); return d; };
   const importThroughSettings = async p => {
-    await p.click('.top .iconbtn[data-act=settings]');
-    const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('[data-x=import]')]);
+    await openSettings(p, 'common');
+    const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('[data-act=set-import]')]);
     await chooser.setFiles(BACKUP); await p.waitForFunction(() => /Imported/.test(document.querySelector('#toast').textContent));
   };
   const drive = makeDrive(), A = await dev(drive), p = A.p;
@@ -206,8 +206,8 @@ const closingOf = cur => Object.values(want.accounts).filter(a => a.currency ===
 
   console.log('Backup and sync');
   await p.evaluate(() => { location.hash = ''; route(); });
-  await p.click('.top .iconbtn[data-act=settings]');
-  const [download] = await Promise.all([p.waitForEvent('download'), p.click('[data-x=export]')]);
+  await openSettings(p, 'common');
+  const [download] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=set-export]')]);
   const exported = JSON.parse(fs.readFileSync(await download.path(), 'utf8')); await download.delete();
   doc = await docOf(p);
   none(differing(data.entries, exported.entries), 'the exported backup holds every entry unchanged');

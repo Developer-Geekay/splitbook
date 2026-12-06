@@ -1,5 +1,5 @@
 const {chromium}=require('playwright');
-const assert=require('assert');const {start}=require('./serve');const {skipSetup}=require('./harness');
+const assert=require('assert');const {start}=require('./serve');const {skipSetup,openSettings}=require('./harness');
 (async()=>{
 const srv=await start();const URL='http://localhost:'+srv.address().port+'/index.html';const b=await chromium.launch();
 let driveFile=null; // fake Drive shared by both devices
@@ -31,11 +31,11 @@ const txt=await p.innerText('main'); console.log(txt.replace(/\n+/g,' | '));
 assert(/Ravi/.test(txt)); assert(/50\.01|50\.00/.test(txt));
 await A.ctx.setOffline(false);
 // sign in -> sync up
-await p.evaluate(()=>go('')); await p.waitForSelector('.nav'); await p.click('.iconbtn[data-act=settings]'); await p.click('[data-x=in]'); await p.waitForFunction(()=>S.meta.wasSignedIn&&!syncing&&!S.meta.dirty&&S.sync.state==='idle'&&S.meta.lastSync>0,null,{timeout:8000});
+await p.evaluate(()=>go('')); await p.waitForSelector('.nav'); await openSettings(p, 'account'); await p.click('[data-act=set-in]'); await p.waitForFunction(()=>S.meta.wasSignedIn&&!syncing&&!S.meta.dirty&&S.sync.state==='idle'&&S.meta.lastSync>0,null,{timeout:8000});
 assert(driveFile && Object.keys(driveFile.entries).length===1,'uploaded');
-await p.click('.bk:has-text("Goa trip")');   // back into the book
+await p.evaluate(()=>go('')); await p.click('.bk:has-text("Goa trip")');   // back into the book
 // device B signs in -> receives data
-const B=await device(); await B.p.click('.iconbtn[data-act=settings]'); await B.p.click('[data-x=in]');
+const B=await device(); await openSettings(B.p, 'account'); await B.p.click('[data-act=set-in]'); await B.p.evaluate(()=>go(''));
 await B.p.waitForFunction(()=>document.body.innerText.includes('Goa trip'),null,{timeout:8000});
 console.log('B sees book; people on B:',await B.p.evaluate(()=>Object.values(S.doc.people).filter(x=>!x.deleted).map(x=>x.name)));
 // B edits offline, then A edits offline; both reconnect
@@ -56,7 +56,7 @@ assert.equal(await p.evaluate(()=>live('entries').length),before+1,'settle recor
 await p.click('#toast button');
 assert.equal(await p.evaluate(()=>live('entries').length),before,'settle undone');
 // settings must not expose the Google client id
-await p.evaluate(()=>go('')); await p.waitForSelector('.nav'); await p.click('.iconbtn[data-act=settings]');
+await p.evaluate(()=>go('')); await p.waitForSelector('.nav'); await openSettings(p, 'account');
 assert(!(await p.content()).includes('id="cid"'),'no client id field');
 console.log('E2E PASS'); await b.close();srv.close();
 })().catch(e=>{console.error(e);process.exit(1)});

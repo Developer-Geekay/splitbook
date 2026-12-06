@@ -28,7 +28,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   });
   eq(await p.innerText('main .hero-n'), await p.evaluate(() => money(balanceOf('INR'), 'INR')), 'the headline is the balance');
   eq(await p.evaluate(() => { const n = nextBill(); return [n.e.desc, n.mine]; }), ['Netflix', 64900], 'the next repeating bill is picked');
-  ok(/Netflix[\s\S]*Next bill/.test(await p.innerText('.banner.bill')), 'and shown');
+  ok(await p.evaluate(() => cached(dueItems).some(i => i.kind === 'bill' && i.title === 'Netflix')), 'and listed among what is due');
   const rows = await p.$$eval('main .tx', e => e.map(x => x.innerText));
   ok(rows.length === 5, 'five recent transactions');
   ok(/Salary/.test(rows.join()) && /\+/.test(rows.find(r => /Salary/.test(r)) || ''), 'income is shown with a plus sign');

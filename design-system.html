@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SplitBook design system</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+/* a reference page, not part of the app: it is built from the app's own stylesheet, so it cannot drift from it */
+#app{max-width:980px;padding-bottom:60px}
+h1{font-size:30px;letter-spacing:-.025em;margin:26px 0 4px}.lead{color:var(--muted);margin:0 0 20px}
+section.ds{background:var(--card);border-radius:20px;padding:20px;margin-bottom:16px;box-shadow:var(--sh);--fill:var(--ov)}
+section.ds h2{margin:0 0 4px;font-size:17px}section.ds>p{color:var(--muted);margin:0 0 14px;font-size:13.5px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}.row>small{flex:0 0 100%;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.two{display:grid;gap:14px;grid-template-columns:1fr}@media (min-width:760px){.two{grid-template-columns:1fr 1fr}}
+.igrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px}.igrid div{display:grid;gap:6px;justify-items:center;font-size:11px;color:var(--muted);padding:10px 4px;border-radius:12px;background:var(--ov)}.igrid .ic{width:22px;height:22px;color:var(--ink)}
+.sw5{display:flex;gap:12px;flex-wrap:wrap}.sw5 div{display:grid;gap:5px;justify-items:center;font-size:11px;color:var(--muted)}.sw5 i{width:48px;height:48px;border-radius:14px;display:block}
+.demo-sheet{background:var(--bg);border-radius:28px;padding:0 18px 18px;max-width:420px;box-shadow:0 10px 40px rgba(0,0,0,.2);--fill:var(--card)}
+.demo-sheet .grab{display:block}.menuhold{position:relative;height:250px}.menuhold .pop{position:absolute;right:0;top:46px}.menuhold .bt{position:absolute;right:0;top:0}
+.tsc div{display:flex;justify-content:space-between;align-items:baseline;gap:10px;border-bottom:1px solid var(--ovl);padding:8px 0}.tsc small{color:var(--muted);font-size:12px}
+</style></head><body>
+<div id="app"><h1>SplitBook design system</h1><p class="lead">The parts every screen is made from. The rules are in <b>DESIGN.md</b>; the code is the last block of <b>styles.css</b>. Switch your device between light and dark to see both.</p><div id="out"></div></div>
+<script src="src/core.js"></script><script src="src/icons.js"></script>
+<script>
+const I = n => icon(n), chips = a => `<div class="pcs">${a.map(([l, on]) => `<button class="pc ${on ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+const tg = on => `<button class="tog ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" aria-label="toggle"></button>`;
+const row = (t, s, end, ico) => `<div class="ir">${ico ? `<span class="tile">${I(ico)}</span>` : ''}<div class="t"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</div>${end}</div>`;
+const sec = (t, p, h) => `<section class="ds"><h2>${t}</h2><p>${p}</p>${h}</section>`;
+document.getElementById('out').innerHTML = [
+  sec('Buttons', 'Six kinds, three sizes. The same kind for the same meaning on every screen.', `
+    <div class="row"><small>Kinds</small><button class="bt p">Primary</button><button class="bt s">Secondary</button><button class="bt">Default</button><button class="bt w">${I('alert')} Warning</button><button class="bt dg">${I('trash')} Danger</button><button class="bt i">${I('bell')} Info</button></div>
+    <div class="row"><small>Sizes</small><button class="bt p sm">Small</button><button class="bt p">Medium</button><button class="bt p lg">Large</button></div>
+    <div class="row"><small>States</small><button class="bt p load">Saving</button><button class="bt p" disabled>Disabled</button><button class="bt sq" aria-label="Edit">${I('edit')}</button></div>
+    <div class="br"><button class="bt">${I('bell')} Snooze</button><button class="bt w">Pause</button></div><div class="br one"><button class="bt dg">${I('trash')} Delete</button></div>`),
+  sec('Inputs and forms', 'One height, one radius, a border that turns brand-coloured on focus. Labels above, sentence case.', `
+    <div class="two"><label class="field"><span>Text</span><input value="Pay credit card bill"></label><label class="field"><span>Amount</span><div class="pre"><i>₹</i><input value="3,500"></div></label>
+    <label class="field"><span>Choice</span><select><option>1 day before</option></select></label><label class="field"><span>Date</span><input type="date" value="2026-12-25"></label>
+    <label class="field bad"><span>Name</span><input><span class="msg">Type a name so you can find it later.</span></label><label class="field"><span>Disabled</span><input value="Locked" disabled></label></div>
+    <div class="lbl">When</div><div class="seg2 full"><button class="on">Recurring</button><button>Fixed date</button></div><div class="lbl">Ends</div>${chips([['Never', 1], ['On a date'], ['After a number of times']])}`),
+  sec('Groups, rows, toggles', 'A caps label, then one card of rows with hairlines. A row ends in a chevron, a toggle, or an amount with a tag.', `
+    <div class="two"><div><div class="gl">A group</div><div class="il">${row('Check for updates', 'You are on the latest version', I('next'), 'refresh')}${row('Push notifications', 'Off on this device', tg(false), 'bell')}${row('Bills and subscriptions', 'Repeating payments', tg(true), 'repeat')}</div></div>
+    <div><div class="gl late">Overdue · 1</div><div class="il">${row('Dilip HDFC loan', 'Lent · Overdue 213d', '<span class="end"><b>₹70,086.00</b><span class="itag late">Overdue</span></span>', 'loan')}${row('Apple payment', 'Subscription · Due today', '<span class="end"><b>₹75.00</b><span class="itag brand">Today</span></span>', 'repeat')}</div>
+    <div class="callout">${I('alert')}<span>Explanations that are not controls go in a callout.</span></div></div></div>`),
+  sec('Menus and sheets', 'A pop-over for actions on one thing; a list sheet to choose; a bottom sheet for every form.', `
+    <div class="two"><div class="menuhold"><button class="bt sq" aria-label="More">${I('more')}</button><div class="pop"><button>${I('edit')} Edit</button><button>${I('bell')} Remind me</button><button>${I('repeat')} Pause</button><hr><button class="dg">${I('trash')} Delete</button></div></div>
+    <div class="demo-sheet"><div class="grab"></div><div class="sh-head"><h2>Add a reminder</h2><button class="iconbtn" aria-label="Close">${I('close')}</button></div><label class="field"><span>What for</span><input value="Pay credit card bill"></label><div class="gcard">${row('Push notification', 'Also when the app is closed', tg(true))}</div><div class="br"><button class="bt">Cancel</button><button class="bt p">Save reminder</button></div></div></div>`),
+  sec('Icons, type, colour', 'The app’s own line icons; Firjar for all text; five colours with one meaning each.', `
+    <div class="igrid">${Object.keys(ICON_PATHS).map(n => `<div>${I(n)}<span>${n}</span></div>`).join('')}</div>
+    <div class="tsc" style="margin-top:16px"><div><b style="font-size:28px;font-weight:800">₹12,07,060</b><small>Number · 28/800</small></div><div><b style="font-size:22px">Settings</b><small>Page title · 22/700</small></div><div><b style="font-size:19px">Add a reminder</b><small>Sheet title · 19/700</small></div><div><span style="font-weight:650">Row title</span><small>15/650</small></div><div><span style="color:var(--muted);font-size:13px">A supporting line</span><small>13/500</small></div></div>
+    <div class="sw5" style="margin-top:16px">${[['brand', 'Primary'], ['pos', 'Done'], ['neg', 'Danger'], ['warn', 'Warning'], ['info', 'Info']].map(([c, n]) => `<div><i style="background:var(--${c})"></i>${c}<br>${n}</div>`).join('')}</div>`),
+].join('');
+</script></body></html>

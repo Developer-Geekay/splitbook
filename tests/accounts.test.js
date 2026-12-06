@@ -1,7 +1,7 @@
 // Accounts: several currencies side by side, transfers (also across currencies), suggestions, migration, import and sync.
 const { chromium } = require('playwright');
 const { start } = require('./serve');
-const { makeDrive, newDevice, signIn, layoutDetect, addIndicFonts, more, pick } = require('./harness');
+const { openSettings, makeDrive, newDevice, signIn, layoutDetect, addIndicFonts, more, pick } = require('./harness');
 let pass = 0; const failures = [];
 const ok = (c, m) => { if (c) pass++; else failures.push(m); console.log(c ? '  ✓' : '  ✗', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
@@ -98,8 +98,8 @@ const totals = () => ({ sarIn: 0, ...Object.fromEntries(['SAR', 'INR'].flatMap(c
   await p.click('.tag.on'); eq(await p.evaluate(() => S.ui.acc), null, 'its tag clears the filter');
   await p.click('[data-act=filter]'); await p.click('[data-x=fcur][data-v=INR]'); eq(await p.evaluate(() => [viewCurrency(), [...document.querySelectorAll('[data-x=facc]')].map(b => b.dataset.v).includes('snb')]), ['SAR', false], 'choosing a currency offers that currency’s accounts, and changes nothing until Apply');
   await p.click('[data-x=fcur][data-v=SAR]'); await p.click('.overlay [data-x=close]'); await p.click('.nav [data-v=accounts]');
-  await p.evaluate(() => settingsSheet()); eq(await p.locator('[data-x=pcur]').count(), 0, 'with several currencies there is no switch-everything setting');
-  await p.click('.overlay [data-x=close]'); eq(await p.evaluate(() => { changeCurrency('my-money', 'USD'); return currencies().sort(); }), ['INR', 'SAR'], 'and nothing can relabel every account');
+  await openSettings(p, 'common'); eq(await p.locator('[data-act=set-pcur]').count(), 0, 'with several currencies there is no switch-everything setting');
+  eq(await p.evaluate(() => { changeCurrency('my-money', 'USD'); return currencies().sort(); }), ['INR', 'SAR'], 'and nothing can relabel every account');
 
   console.log('Cash in hand');
   const K = (await dev()).p; await K.evaluate(seed); await K.evaluate(() => { put('accounts', { id: 'hand', name: '', type: 'cash', currency: 'SAR', opening: 50000, openingDate: '', createdAt: now() }); setViewCurrency('SAR'); });
