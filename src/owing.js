@@ -124,6 +124,19 @@ async function deleteOwing(id) {
   batchPuts(() => { made.forEach(e => del('entries', e.id)); linked.forEach(e => put('entries', withoutLink(e, 'owe'))); del('accounts', id); });
   closeSheet(); toast(T('Deleted'), () => { batchPuts(() => { put('accounts', before[0]); before.slice(1).forEach(e => put('entries', e)); }); toast(T('Restored')); });
 }
+/* Before a new entry is made for money lent, borrowed or repaid, look for one already recorded (from a statement, say) with the same amount,
+   in the same direction, near that date; the person can link it instead, so the money is not counted twice. Resolves to an entry id,
+   'new' to add one, or null to go back. */
+function sameMoney({ amount, income, cur, date }) {
+  const day = d => Date.parse(d + 'T00:00:00Z') / 864e5, near = e => Math.abs(day(e.date) - day(date));
+  return bookEntries(PERSONAL_ID).filter(e => e.type === (income ? 'income' : 'expense') && e.amount === amount && entryCur(e) === cur && !e.repeat && !owingOf(e) && !assetOf(e) && !subOf(e) && near(e) <= 7)
+    .sort((a, b) => near(a) - near(b)).slice(0, 8);
+}
+async function askExisting(found) {
+  const rows = [...found.map(e => ({ v: e.id, g: icon(e.type === 'income' ? 'trend' : 'trenddown'), label: e.desc, sub: [fullDate(e.date), accountName(accountOf(e)), fmt(e.amount, entryCur(e))].join(' · ') })),
+    { v: 'new', g: icon('plus'), label: T('No, add it as new'), sub: T('Nothing is linked') }];
+  return pickOption({ title: T('Already in your transactions?'), rows });
+}
 const withoutLink = (e, key) => { const { [key]: _, ...rest } = e; return rest; };
 
 /* Ties entries recorded earlier (from a statement, say) to this person or loan, so nothing is counted twice. */
@@ -208,7 +221,11 @@ function owingForm(id, side = 'lent') {
       <button class="cta" data-x="save">${eT('Save')}</button>`;
     totalHint(); keepChosenInSight(root);
   }
-  function save() {
+  let saving = false;
+  async function save() {
+    if (saving) return; saving = true; try { await save_(); } finally { saving = false; }
+  }
+  async function save_() {
     const name = F.name.trim(), cur = currency(), acc = fresh ? account() : null, lent = F.side === 'lent', emi = isEmi();
     const say = (msg, key) => { toast(msg); const i = key && $('#o-' + key, root); if (i) i.focus(); };
     if (!name) return say(T('Enter a name'), 'name');
@@ -240,9 +257,12 @@ function owingForm(id, side = 'lent') {
     }
     const item = { id: ex ? ex.id : uid(), name, type: 'bank', currency: cur, opening: 0, openingDate: date, createdAt: ex ? ex.createdAt : now(),
       owing: { side: F.side, group: F.group, due: emi ? '' : F.due, amount: untracked, before, note: F.note.trim(), ...(plan ? { emi: plan } : {}) } };
+    let same = null;                                      // an entry that is already there for this money
+    if (acc && moved) { const found = sameMoney({ amount: moved, income: !lent, cur, date }); if (found.length) { const pick = await askExisting(found); if (pick === null) return; same = pick === 'new' ? null : S.doc.entries[pick]; } }
     batchPuts(() => {
       put('accounts', item);
-      if (acc && moved) put('entries', owingEntry({ item: item.id, account: storeAccount(acc).id, income: !lent, amount: moved, desc: T(lent ? 'Lent to {who}' : 'Borrowed from {who}', { who: name }), date }));
+      if (same) put('entries', { ...same, owe: { id: item.id, linked: true } });
+      else if (acc && moved) put('entries', owingEntry({ item: item.id, account: storeAccount(acc).id, income: !lent, amount: moved, desc: T(lent ? 'Lent to {who}' : 'Borrowed from {who}', { who: name }), date }));
     });
     closeSheet(); toast(T('Saved'));
     if (ex) owingSheet(ex.id); else if (!acc && !item.owing.amount && !plan) owingLink(item.id);
@@ -302,12 +322,19 @@ function owingMove(itemId, kind, entryId) {
     keepChosenInSight(root);
   }
   const back = () => { closeSheet(); owingSheet(itemId); };
-  function save() {
+  let saving = false;
+  async function save() {
+    if (saving) return; saving = true; try { await save_(); } finally { saving = false; }
+  }
+  async function save_() {
     const acc = account(), abroad = acc.currency !== cur, value = parseMoney(F.amount, cur), amount = abroad ? parseMoney(F.other, acc.currency) : value;
     if (value <= 0) { toast(T('Enter an amount')); return $('#m-amount', root).focus(); }
     if (amount <= 0) { toast(T('Enter an amount')); return $('#m-other', root).focus(); }
     if (kind === 'back' && value > r.outstanding + oldItem) return toast(T('That is more than what is outstanding'));
     const desc = ex ? ex.desc : T(kind === 'back' ? (r.emi ? 'EMI · {who}' : lent ? 'Returned by {who}' : 'Repaid {who}') : lent ? 'Lent to {who}' : 'Borrowed from {who}', { who: r.name });
+    let same = null;
+    if (!ex) { const found = sameMoney({ amount, income: into, cur: acc.currency, date: F.date }); if (found.length) { const pick = await askExisting(found); if (pick === null) return; same = pick === 'new' ? null : S.doc.entries[pick]; } }
+    if (same) { put('entries', { ...same, owe: { id: itemId, linked: true, ...(abroad ? { value } : {}) } }); buzz(); back(); toast(T('Saved')); return; }
     batchPuts(() => {
       const entry = owingEntry({ item: itemId, account: storeAccount(acc).id, income: into, amount, value: abroad ? value : 0, desc, date: F.date, id: ex && ex.id, createdAt: ex && ex.createdAt, note: ex ? ex.note : '' });
       if (ex && ex.owe.linked) entry.owe.linked = true;

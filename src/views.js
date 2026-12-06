@@ -266,10 +266,10 @@ function txMatches(e) {
 }
 const amountTag = (cur, all) => { const f = n => all ? n.toLocaleString(LOC(), { maximumFractionDigits: 2 }) : fmt(Math.round(n * factor(cur)), cur); return S.ui.min && S.ui.max ? f(S.ui.min) + ' – ' + f(S.ui.max) : S.ui.min ? T('from {amt}', { amt: f(S.ui.min) }) : T('up to {amt}', { amt: f(S.ui.max) }); };
 function transactionsView() {
-  const only = accountById(S.ui.acc), cur = only ? only.currency : viewCurrency(), offered = currencies(), every = !!S.ui.allCur && !only && offered.length > 1;
+  const only = accountById(S.ui.acc), cur = only ? only.currency : viewCurrency(), offered = currencies(), every = !S.ui.oneCur && !only && offered.length > 1;       // every currency together, until one is picked
   const days = rangeDays(S.ui.range);
-  const who = S.ui.with && person(S.ui.with) && !person(S.ui.with).deleted ? S.ui.with : null;
-  const list = live('entries').filter(e => !days || (e.date >= days[0] && e.date <= days[1])).filter(e => !who || e.with === who).filter(txMatches).filter(e => e.bookId === PERSONAL_ID ? (only ? touchesAcc(e, only.id) : every || touchesCur(e, cur))
+  const who = S.ui.with && person(S.ui.with) && !person(S.ui.with).deleted ? S.ui.with : null, kin = new Set(who ? entriesWith(who).map(e => e.id) : []);      // a person's transfers, and what was lent to or borrowed from them
+  const list = live('entries').filter(e => !days || (e.date >= days[0] && e.date <= days[1])).filter(e => !who || kin.has(e.id)).filter(txMatches).filter(e => e.bookId === PERSONAL_ID ? (only ? touchesAcc(e, only.id) : every || touchesCur(e, cur))
     : !only && (every || entryCur(e) === cur || !offered.includes(entryCur(e)))).sort(newestFirst);    // a book in a currency without its own tab shows in every one
   /* What is being shown, with one button to change it. */
   const choice = currencies().length > 1 || accountList().length > 1 || live('entries').length > 0 || !!days || !!who || txFiltered();
@@ -281,7 +281,7 @@ function transactionsView() {
     + (S.ui.min || S.ui.max ? `<button class="tag on" data-act="clear-amt" aria-label="${eT('Clear')}: ${esc(amountTag(cur, every))}"><span>${esc(amountTag(cur, every))}</span>${icon('close')}</button>` : '')
     + (days ? `<button class="tag on" data-act="clear-range" aria-label="${eT('Clear')}: ${esc(rangeLabel(S.ui.range))}"><span>${esc(rangeLabel(S.ui.range))}</span>${icon('close')}</button>` : '');
   const bar = choice ? `<div class="toolbar"><div class="tags">${showing}</div>${toolBtn('filter', 'filter', T('Filter'))}</div>` : '';
-  const extra = only || days || who || every || txFiltered() ? '' : transferBanner() + recurringBlock(personalBook());
+  const extra = only || days || who || txFiltered() ? '' : transferBanner() + recurringBlock(personalBook());
   return `${topBar(eT('Transactions'))}<main class="txpage"><div class="txmain">${bar}${who ? personCard(who, list, cur) : ''}${extra}${list.length ? dayList(list, e => anyRow(e, every ? entryCur(e) || cur : cur)) : emptyNote(txFiltered() ? T('Nothing matches this search') : days ? T('No transactions in these dates') : T('No transactions yet'))}</div>${who || every ? '' : txSummary(list, cur, only, days)}</main>${navBar('transactions')}`;
 }
 /* What the entries shown come to: income, spending, and where the spending went. Wide screens only. */
@@ -302,7 +302,7 @@ function txSummary(list, cur, only, days) {
 /* Everything the Transactions screen can be narrowed by, in one form. Choices are drafts until Apply; Clear removes them all. */
 function filterSheet() {
   const o = openSheet('<div id="flt"></div>'), root = $('#flt', o);
-  const only0 = accountById(S.ui.acc), r0 = S.ui.range || null, every0 = !!S.ui.allCur && !only0 && currencies().length > 1;
+  const only0 = accountById(S.ui.acc), r0 = S.ui.range || null, every0 = !S.ui.oneCur && !only0 && currencies().length > 1;
   const D = { cur: every0 ? '' : only0 ? only0.currency : viewCurrency(), acc: only0 ? only0.id : '', who: S.ui.with || '', kind: r0 ? r0.kind : '', from: r0 && r0.kind === 'custom' ? r0.from || '' : '', to: r0 && r0.kind === 'custom' ? r0.to || '' : '',
     q: S.ui.q || '', min: S.ui.min ? String(S.ui.min) : '', max: S.ui.max ? String(S.ui.max) : '' };            // cur '' means every currency
   const pull = () => { for (const [k, id] of [['q', 'fq'], ['min', 'fmin'], ['max', 'fmax'], ['from', 'ff'], ['to', 'ft']]) { const i = $('#' + id, root); if (i) D[k] = i.value; } };
@@ -314,7 +314,7 @@ function filterSheet() {
       <div class="lbl">${eT('Amount')}</div><div class="row2"><label class="field"><span>${eT('From')}</span><input id="fmin" inputmode="decimal" autocomplete="off" value="${esc(D.min)}" placeholder="0"></label><label class="field"><span>${eT('To')}</span><input id="fmax" inputmode="decimal" autocomplete="off" value="${esc(D.max)}" placeholder="${eT('No limit')}"></label></div>
       ${curs.length > 1 ? `<div class="lbl">${eT('Currency')}</div><div class="pcs">${[['', T('All')], ...curs.map(c => [c, c])].map(([c, l]) => `<button class="pc ${c === cur ? 'on' : ''}" data-x="fcur" data-v="${c}" aria-pressed="${c === cur}">${esc(l)}</button>`).join('')}</div>` : ''}
       <div class="lbl">${eT('Accounts')}</div><div class="pcs">${chip('', T('All'), '')}${accountList().filter(a => !cur || a.currency === cur).map(a => chip(a.id, cur ? accountName(a) : accountLabel(a), typeIcon(a.type))).join('')}</div>
-      ${hasPersonTransfers() ? `<div class="lbl">${eT('With')}</div><div class="pcs">${[['', T('All')], ...Object.keys(heldWith().per).filter(i => person(i) && !person(i).deleted).map(i => [i, pname(i)])].map(([i, l]) => `<button class="pc ${D.who === i ? 'on' : ''}" data-x="fwith" data-v="${esc(i)}" aria-pressed="${D.who === i}"><span class="pn">${esc(i ? '↔ ' + l : l)}</span></button>`).join('')}</div>` : ''}
+      ${hasPersonMoney() ? `<div class="lbl">${eT('With')}</div><div class="pcs">${[['', T('All')], ...peopleWithMoney().map(p => [p.id, p.name])].map(([i, l]) => `<button class="pc ${D.who === i ? 'on' : ''}" data-x="fwith" data-v="${esc(i)}" aria-pressed="${D.who === i}"><span class="pn">${esc(i ? '↔ ' + l : l)}</span></button>`).join('')}</div>` : ''}
       <div class="lbl">${eT('Dates')}</div><div class="pcs" id="franges">${[['', T('All time')], ['month', T('This month')], ['last', T('Last month')], ['year', T('This year')], ['custom', T('Choose dates')]].map(([k, l]) => `<button class="pc ${D.kind === k ? 'on' : ''}" data-x="frange" data-v="${k}" aria-pressed="${D.kind === k}">${esc(l)}</button>`).join('')}</div>
       ${D.kind === 'custom' ? `<div class="row2"><label class="field"><span>${eT('From')}</span><input id="ff" type="date" value="${esc(D.from)}"></label><label class="field"><span>${eT('To')}</span><input id="ft" type="date" value="${esc(D.to)}"></label></div>` : ''}
       <div class="fbar"><button class="btn" data-x="fclear">${eT('Clear')}</button><button class="cta" data-x="fapply">${eT('Apply')}</button></div>`;
@@ -322,7 +322,7 @@ function filterSheet() {
   const leave = () => { S.ui.limit = 40; closeSheet(); render(); window.scrollTo(0, 0); };
   const apply = () => {
     pull();
-    const every = !D.cur && !D.acc; S.ui.allCur = every;
+    S.ui.oneCur = !!D.cur || !!D.acc;
     if (D.cur && D.cur !== viewCurrency()) setViewCurrency(D.cur);
     let lo = toNumber(D.min) || 0, hi = toNumber(D.max) || 0; if (lo && hi && lo > hi) [lo, hi] = [hi, lo];           // either way round means the amounts between
     let range = null;
@@ -336,7 +336,7 @@ function filterSheet() {
     const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x, v = t.dataset.v;
     if (x === 'close') return closeSheet();
     if (x === 'fapply') return apply();
-    if (x === 'fclear') { S.ui.acc = null; S.ui.with = null; S.ui.range = null; S.ui.q = ''; S.ui.min = S.ui.max = null; S.ui.allCur = false; return leave(); }
+    if (x === 'fclear') { S.ui.acc = null; S.ui.with = null; S.ui.range = null; S.ui.q = ''; S.ui.min = S.ui.max = null; S.ui.oneCur = false; return leave(); }
     pull();
     if (x === 'fcur') { D.cur = v; if (D.acc && v && (accountById(D.acc) || {}).currency !== v) D.acc = ''; }
     else if (x === 'facc') { D.acc = v; if (v && !D.cur) D.cur = (accountById(v) || {}).currency || ''; }

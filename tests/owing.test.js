@@ -21,7 +21,7 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
   const drive = makeDrive(), { p } = await dev(drive);
   await p.evaluate(seed);
   const day = n => p.evaluate(n => isoDay(Date.now() + n * 864e5), n);
-  const save = () => p.click('.overlay [data-x=save]');
+  const save = async () => { await p.click('.overlay [data-x=save]'); await p.waitForTimeout(120); const n = await p.$('.picker [data-v=new]'); if (n) await n.click(); };      // an entry that looks the same is offered for linking; these steps add a new one
   const close = () => p.click('.overlay [data-x=close]');
   const toast = () => p.innerText('#toast');
 
