@@ -340,6 +340,14 @@ function heldWith(asOf) {
   return { per, tot };
 }
 const hasPersonTransfers = () => bookEntries(PERSONAL_ID).some(e => e.type === 'transfer' && e.with);
+/* Lent and borrowed records are kept apart from people (a loan can be to someone who is not in your list); one belongs to a person when it carries their name, alone or followed by a note in brackets. */
+const nameKey = s => String(s || '').trim().toLowerCase();
+const personOwing = id => { const p = person(id), k = p && !p.deleted ? nameKey(p.name) : ''; return k ? owingList().filter(a => { const n = nameKey(a.name); return n === k || (n.startsWith(k) && /^[\s(\-–,]/.test(n.slice(k.length))); }) : []; };      // “Dilip” also owns “Dilip (HDFC loan)”
+/* The entries of one person: what moved to or from them, and what was lent to them or borrowed from them. */
+function entriesWith(id) { const kin = new Set(personOwing(id).map(a => a.id)); return bookEntries(PERSONAL_ID).filter(e => e.with === id || (e.owe && kin.has(e.owe.id))); }
+const hasPersonMoney = () => hasPersonTransfers() || contacts().some(p => personOwing(p.id).length);
+const peopleWithMoney = () => contacts().filter(p => !p.deleted && (personOwing(p.id).length || bookEntries(PERSONAL_ID).some(e => e.with === p.id)));
+const contactLine = p => [p.phone && `<a href="tel:${esc(p.phone.replace(/[^\d+]/g, ''))}">${esc(p.phone)}</a>`, p.email && `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>`].filter(Boolean).join(' · ');
 function peopleSection() {
   if (!hasPersonTransfers()) return '';
   const { per, tot } = heldWith(), ids = Object.keys(per).filter(i => person(i) && !person(i).deleted);
@@ -352,8 +360,13 @@ function peopleSection() {
 }
 /* The Transactions summary when one person is chosen: what went out, what came back, what is still with them. */
 function personCard(id, list, cur) {
-  let sent = 0, back = 0;
-  for (const e of list) if (e.with === id && e.type === 'transfer' && accountOf(e).currency === cur) { if (e.dir === 'in') back += e.amount; else sent += e.amount; }
-  return `<div class="card pad person-card"><div class="lbl">${esc(pname(id))}</div><div class="sum-row"><span>${eT('Sent')}</span><b>${fmt(sent, cur)}</b></div><div class="sum-row"><span>${eT('Received back')}</span><b>${fmt(back, cur)}</b></div>
-    <div class="sum-row net"><span>${eT('Held with them')}</span><b class="${sent - back < 0 ? 'neg' : 'pos'}">${money(sent - back, cur)}</b></div></div>`;
+  const per = {};                                                       // what went and came back, in each currency the person has been dealt in
+  for (const e of list) if (e.with === id && e.type === 'transfer') { const c = accountOf(e).currency, o = per[c] = per[c] || { sent: 0, back: 0 }; if (e.dir === 'in') o.back += e.amount; else o.sent += e.amount; }
+  const curs = Object.keys(per).sort((a, b) => (a === cur ? -1 : b === cur ? 1 : a < b ? -1 : 1)), loans = owingReport().filter(r => personOwing(id).some(a => a.id === r.id));
+  if (!curs.length && !loans.length) curs.push(cur), per[cur] = { sent: 0, back: 0 };
+  const block = c => { const { sent, back } = per[c]; return `${curs.length > 1 ? `<div class="lbl">${esc(c)}</div>` : ''}<div class="sum-row"><span>${eT('Sent')}</span><b>${fmt(sent, c)}</b></div><div class="sum-row"><span>${eT('Received back')}</span><b>${fmt(back, c)}</b></div>
+    <div class="sum-row net"><span>${eT('Held with them')}</span><b class="${sent - back < 0 ? 'neg' : 'pos'}">${money(sent - back, c)}</b></div>`; };
+  const loan = r => `<div class="sum-row"><span>${esc(r.side === 'lent' ? T('Lent') : T('Borrowed'))} · ${eT('Outstanding')}</span><b class="${r.side === 'lent' ? 'pos' : 'neg'}">${fmt(r.outstanding, r.currency)}</b></div>`;
+  const p = person(id), contact = p ? contactLine(p) : '';
+  return `<div class="card pad person-card"><div class="lbl">${esc(pname(id))}</div>${contact ? `<p class="contact">${contact}</p>` : ''}${curs.map(block).join('')}${loans.map(loan).join('')}</div>`;
 }

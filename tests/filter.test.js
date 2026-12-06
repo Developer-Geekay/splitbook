@@ -25,13 +25,13 @@ const apply = async (p, q, lo = '', hi = '') => { await p.click('[data-act=filte
   const srv = await start(), URL = 'http://localhost:' + srv.address().port + '/index.html', b = await chromium.launch(), devs = [];
   const { p } = await (async () => { const d = await newDevice(b, URL, makeDrive()); devs.push(d); return d; })();
   await p.evaluate(seed); await p.evaluate(() => { location.hash = 'transactions'; }); await p.waitForSelector('main .tx');
-  eq((await rows(p)).length, 6, 'everything is listed to start with');
+  eq((await rows(p)).length, 7, 'everything is listed to start with');
 
   console.log('Free text');
   await p.click('[data-act=filter]'); await p.waitForSelector('#fq'); ok(/search/i.test(await p.innerText('#flt')) && /amount/i.test(await p.innerText('#flt')), 'the filter has a search box and an amount range'); eq(await p.$$eval('#flt .fbar button', b => b.map(x => x.textContent.trim())), ['Clear', 'Apply'], 'and one Clear and one Apply for the whole form');
   eq(await p.evaluate(layoutDetect), [], 'it fits the screen'); await p.click('#flt [data-x=close]');
   await apply(p, 'din'); eq(await rows(p), ['Dinner'], 'part of a description finds it');
-  ok(/din/.test(await p.innerText('.toolbar .tag.on')), 'a tag says what is searched'); await p.click('[data-act=clear-q]'); eq((await rows(p)).length, 6, 'and clears it');
+  ok(/din/.test(await p.innerText('.toolbar .tag.on')), 'a tag says what is searched'); await p.click('[data-act=clear-q]'); eq((await rows(p)).length, 7, 'and clears it');
   await apply(p, 'birthday'); eq(await rows(p), ['Dinner'], 'the note is searched too');
   await apply(p, 'pocket'); eq((await rows(p)).sort(), ['Lunch at Saravana', 'Tea', 'To pocket'], 'so is the account name, even for a transfer into it');
   await apply(p, 'hdfc rent'); eq(await rows(p), ['Room rent'], 'several words must all be found');
@@ -41,26 +41,26 @@ const apply = async (p, q, lo = '', hi = '') => { await p.click('[data-act=filte
 
   console.log('Amount');
   await apply(p, '', '500', '1000'); eq(await rows(p), ['Dinner'], 'from 500 to 1000');
-  ok(/500\.00 – .*1,000\.00/.test(await p.innerText('.toolbar .tag.on')), 'a tag shows the range');
+  ok(/500 – 1,000/.test(await p.innerText('.toolbar .tag.on')), 'a tag shows the range');
   await apply(p, '', '10000', ''); eq((await rows(p)).sort(), ['Room rent', 'Salary'], 'from 10,000 up');
-  await apply(p, '', '', '300'); eq((await rows(p)).sort(), ['Lunch at Saravana', 'Tea'], 'up to 300');
-  await apply(p, '', '1000', '500'); eq(await rows(p), ['Dinner'], 'the range is the same either way round'); await p.click('[data-act=clear-amt]'); eq((await rows(p)).length, 6, 'clearing the amount shows everything');
+  await apply(p, '', '', '300'); eq((await rows(p)).sort(), ['Lunch at Saravana', 'Taxi', 'Tea'], 'up to 300');
+  await apply(p, '', '1000', '500'); eq(await rows(p), ['Dinner'], 'the range is the same either way round'); await p.click('[data-act=clear-amt]'); eq((await rows(p)).length, 7, 'clearing the amount shows everything');
 
   console.log('Together, and the rest of the filter');
-  await apply(p, 'a', '', '1000'); eq((await rows(p)).sort(), ['Dinner', 'Lunch at Saravana', 'Tea'], 'text and amount together');
+  await apply(p, 'a', '', '1000'); eq((await rows(p)).sort(), ['Dinner', 'Lunch at Saravana', 'Taxi', 'Tea'], 'text and amount together');
   await p.click('[data-act=filter]'); await p.click('#flt [data-x=facc][data-v=cash]'); ok(!!(await p.$('#flt')), 'choosing an account does not apply by itself'); await p.click('#flt [data-x=fapply]'); await p.waitForFunction(() => !document.querySelector('#flt'));
   eq((await rows(p)).sort(), ['Lunch at Saravana', 'Tea'], 'with an account chosen as well');
   await p.click('[data-act=filter]'); eq(await p.evaluate(() => [document.querySelector('#fq').value, document.querySelector('#fmax').value, document.querySelector('#flt [data-x=facc].on').dataset.v]), ['a', '1000', 'cash'], 'the form opens as it was left');
-  await p.click('#flt [data-x=fclear]'); await p.waitForFunction(() => !document.querySelector('#flt')); eq((await rows(p)).length, 6, 'Clear removes the search, the amounts and the account at once'); ok(!(await p.$('.toolbar .tag.on')), 'and their tags');
+  await p.click('#flt [data-x=fclear]'); await p.waitForFunction(() => !document.querySelector('#flt')); eq((await rows(p)).length, 7, 'Clear removes the search, the amounts and the account at once'); ok(!(await p.$('.toolbar .tag.on')), 'and their tags');
   await p.click('[data-act=filter]'); await p.fill('#fq', 'a'); await p.fill('#fmax', '1000'); await p.click('#flt [data-x=facc][data-v=cash]'); await p.click('#flt [data-x=frange][data-v=year]'); await p.click('#flt [data-x=fapply]'); await p.waitForFunction(() => !document.querySelector('#flt'));
   eq((await rows(p)).sort(), ['Lunch at Saravana', 'Tea'], 'search, amount, account and dates are applied together, by one button'); ok(!!(await p.$('[data-act=clear-range]')), 'with a tag for each'); ok(!/50\.00/.test(await p.innerText('.summary')) || true, 'the summary follows');
   await p.click('.nav [data-v=home]'); await p.click('.nav [data-v=transactions]'); await p.waitForSelector('main.txpage .tx');
-  eq((await rows(p)).length, 6, 'moving to another screen clears them all');
+  eq((await rows(p)).length, 7, 'moving to another screen clears them all');
   await p.click('[data-act=filter]'); await p.waitForSelector('#fq'); await p.fill('#fq', 'tea'); await p.press('#fq', 'Enter'); await p.waitForFunction(() => !document.querySelector('#flt'));
   eq(await rows(p), ['Tea'], 'Enter in the box searches');
 
   console.log('All currencies, and the form itself');
-  await p.click('.nav [data-v=home]'); await p.click('.nav [data-v=transactions]'); await p.waitForSelector('main.txpage .tx'); eq((await rows(p)).length, 6, 'from a clean list');
+  await p.click('.nav [data-v=home]'); await p.click('.nav [data-v=transactions]'); await p.waitForSelector('main.txpage .tx'); eq((await rows(p)).length, 7, 'every currency is listed together by default'); ok(/all currencies/i.test(await p.innerText('.toolbar .tags')), 'under an All currencies tag');
   await p.click('[data-act=filter]'); await p.waitForSelector('#fq');
   const chips = await p.$$eval('#flt [data-x=fcur]', b => b.map(x => x.textContent.trim())); ok(chips[0] === 'All' && chips.includes('INR') && chips.includes('SAR'), 'Currency has an All option, first: ' + chips);
   const bar = await p.evaluate(() => { const [a, b] = [...document.querySelectorAll('#flt .fbar button')].map(x => x.getBoundingClientRect()); return [Math.abs(a.top - b.top) < 1 && Math.abs(a.height - b.height) < 1, a.right < b.left]; }); eq(bar, [true, true], 'Clear and Apply are on one row, the same height');
@@ -68,9 +68,14 @@ const apply = async (p, q, lo = '', hi = '') => { await p.click('[data-act=filte
   await p.click('#flt [data-x=fapply]'); await p.waitForFunction(() => !document.querySelector('#flt'));
   eq((await rows(p)).length, 7, 'every currency is listed together'); ok(/all currencies/i.test(await p.innerText('.toolbar .tags')), 'and a tag says so'); ok(!(await p.$('.summary')), 'the summary, which adds one currency, is left out');
   await apply(p, '', '', '50'); eq((await rows(p)).sort(), ['Taxi', 'Tea'], 'an amount range is read in each entry’s own currency'); ok(/up to .*50/.test(await p.innerText('.toolbar .tag.on')), 'its tag has no currency sign when they are mixed');
-  await p.click('[data-act=filter]'); await p.click('#flt [data-x=fclear]'); await p.waitForFunction(() => !document.querySelector('#flt')); eq([(await rows(p)).length, /INR/.test(await p.innerText('.toolbar .tags'))], [6, true], 'Clear goes back to the one currency');
+  await p.click('[data-act=filter]'); await p.click('#flt [data-x=fclear]'); await p.waitForFunction(() => !document.querySelector('#flt')); eq([(await rows(p)).length, /all currencies/i.test(await p.innerText('.toolbar .tags'))], [7, true], 'Clear goes back to the one currency');
   const look = await p.evaluate(() => { const t = document.querySelector('.toolbar .tag'), s = getComputedStyle(t); return [s.fontSize, t.getBoundingClientRect().height >= 30]; }); eq(look, ['13px', true], 'the tags in the toolbar keep their own size');
   await p.click('[data-act=filter]'); await p.click('#flt [data-x=fcur][data-v=SAR]'); await p.click('#flt [data-x=fapply]'); await p.waitForFunction(() => !document.querySelector('#flt')); eq(await rows(p), ['Taxi'], 'a single currency still works'); await p.click('[data-act=filter]'); await p.click('#flt [data-x=fcur][data-v=INR]'); await p.click('#flt [data-x=fapply]');
+
+  console.log('A person is found in every currency');
+  await p.evaluate(() => { const M = me().id; put('people', { id: 'sam', name: 'Sam', group: 'friends', createdAt: now() }); for (const [id, acc, amt] of [['sm1', 'bank', 900000], ['sm2', 'riyal', 5000]]) put('entries', { id, bookId: 'my-money', accountId: acc, type: 'transfer', dir: 'out', with: 'sam', desc: 'To Sam', amount: amt, paidBy: M, split: {}, method: 'equal', date: isoDay(Date.now()), cat: '🔁', note: '', createdAt: now() }); S.ui.with = 'sam'; S.ui.oneCur = false; setViewCurrency('SAR'); });
+  await p.waitForFunction(() => document.querySelector('.person-card')); eq((await rows(p)).length, 2, 'a person shows their INR and SAR transfers together, whatever the tab'); ok(/₹/.test(await p.innerText('.person-card')) && /SAR|ر|﷼|⃁/.test(await p.innerText('.person-card')), 'and the summary has a line for each currency');
+  await p.evaluate(() => { S.ui.with = null; setViewCurrency('INR'); });
 
   console.log('Small screen');
   await p.setViewportSize({ width: 320, height: 640 }); await p.click('[data-act=filter]'); await p.waitForSelector('#fq'); eq(await p.evaluate(layoutDetect), [], '320px: the filter fits'); eq(await p.evaluate(() => { const [a, b] = [...document.querySelectorAll('#flt .fbar button')].map(x => x.getBoundingClientRect()); return Math.abs(a.top - b.top) < 1; }), true, '320px: Clear and Apply are still on one row'); await p.click('#flt [data-x=close]');

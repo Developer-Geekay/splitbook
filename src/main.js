@@ -51,7 +51,7 @@ document.addEventListener('click', e => {
   else if (a === 'add-person-transfer') entrySheet(null, { type: 'transfer', kind: 'person' }, PERSONAL_ID);
   else if (a === 'clear-range') { S.ui.range = null; S.ui.limit = 40; render(); }
   else if (a === 'open-account') { const acc = accountById(d.id); if (!acc) return; setViewCurrency(acc.currency); S.ui.acc = acc.id; S.ui.range = null; go('transactions'); }
-  else if (a === 'nav') { S.ui.acc = null; S.ui.with = null; S.ui.range = null; S.ui.q = ''; S.ui.min = S.ui.max = null; S.ui.allCur = false; S.ui.limit = 40; go(d.v === 'home' ? '' : d.v); }
+  else if (a === 'nav') { S.ui.acc = null; S.ui.with = null; S.ui.range = null; S.ui.q = ''; S.ui.min = S.ui.max = null; S.ui.oneCur = false; S.ui.limit = 40; go(d.v === 'home' ? '' : d.v); }
   else if (a === 'add-mine') entrySheet(null, null, PERSONAL_ID);
   else if (a === 'add-account') accountSheet();
   else if (a === 'cash-count') cashSheet(d.id);

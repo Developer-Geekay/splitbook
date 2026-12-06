@@ -148,7 +148,7 @@ function cleanRecord(coll, id, r) {
     o.done = Array.isArray(o.done) ? [...new Set(o.done.filter(isDay))].sort().slice(-400) : [];
     return o;
   }
-  if (coll === 'people') { o.name = cleanStr(o.name, 200, '?'); if (o.group !== undefined && !['friends', 'family'].includes(o.group)) delete o.group; return o; }
+  if (coll === 'people') { o.name = cleanStr(o.name, 200, '?'); if (o.group !== undefined && !['friends', 'family'].includes(o.group)) delete o.group; for (const k of ['phone', 'email']) { const v = cleanStr(o[k], k === 'phone' ? 40 : 120).trim(); if (v) o[k] = v; else delete o[k]; } return o; }
   if (coll === 'books') {
     o.name = cleanStr(o.name, 200, '?'); o.emoji = cleanStr(o.emoji, 16, '📒');
     if (!/^[A-Z]{3}$/.test(o.currency)) o.currency = 'INR';

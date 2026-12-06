@@ -20,13 +20,15 @@ function peopleView() {
       <div><small>${eT('You are holding')}</small>${owed.length ? owed.map(([c, x]) => `<b class="neg">${money(-x, c)}</b>`).join('') : '<b>—</b>'}</div></div></div>` : '';
   const row = p => {
     const v = Object.entries(per[p.id] || {}).filter(([, n]) => n), es = all.filter(e => e.with === p.id), n = es.length, last = es.reduce((m, e) => e.date > m ? e.date : m, '');
+    const loans = personOwing(p.id), sides = [...new Set(loans.map(a => a.owing.side))], contact = [p.phone, p.email].filter(Boolean).join(' · ');
+    const line = [n && Tn(n, '{n} transfer', '{n} transfers') + ' · ' + shortDate(last), ...sides.map(s => s === 'lent' ? T('Lent') : T('Borrowed'))].filter(Boolean).join(' · ') || T('No transfers yet');
     const tag = !n ? '' : !v.length ? `<span class="itag ok">${eT('Settled')}</span>` : v.some(([, x]) => x > 0) ? `<span class="itag">${eT('With them')}</span>` : `<span class="itag warn">${eT('With you')}</span>`;
     return `<div class="prow"><button class="pmain" data-act="open-person" data-id="${esc(p.id)}">${avatar(p.id)}
-      <span class="t"><b>${esc(p.name)}</b><small>${n ? esc(Tn(n, '{n} transfer', '{n} transfers') + ' · ' + shortDate(last)) : eT('No transfers yet')}</small></span>
+      <span class="t"><b>${esc(p.name)}</b><small>${esc(line)}</small>${contact ? `<small>${esc(contact)}</small>` : ''}</span>
       <span class="end">${v.map(([c, x]) => `<b class="${x < 0 ? 'neg' : ''}">${money(x, c)}</b>`).join('')}${tag}</span></button>
       <button class="acc-edit" data-act="edit-person" data-id="${esc(p.id)}" aria-label="${eT('Edit person')}">${icon('edit')}</button></div>`;
   };
-  const group = (g, label) => { const used = p => all.some(e => e.with === p.id), ps = list.filter(p => groupOf(p) === g).sort((a, b) => used(b) - used(a) || a.name.localeCompare(b.name)); return ps.length ? `<div><div class="gl">${esc(label)} · ${ps.length}</div><div class="gcard">${ps.map(row).join('')}</div></div>` : ''; };
+  const group = (g, label) => { const used = p => all.some(e => e.with === p.id) || personOwing(p.id).length > 0, ps = list.filter(p => groupOf(p) === g).sort((a, b) => used(b) - used(a) || a.name.localeCompare(b.name)); return ps.length ? `<div><div class="gl">${esc(label)} · ${ps.length}</div><div class="gcard">${ps.map(row).join('')}</div></div>` : ''; };
   const body = list.length ? `${summary}<div class="br one"><button class="bt s" data-act="add-person-transfer">${icon('transfer')} ${eT('Record a transfer')}</button></div>
       ${(gs => gs.length > 1 ? `<div class="cols" style="margin-top:6px">${gs.join('')}</div>` : gs.join(''))([group('friends', T('Friends')), group('family', T('Family'))].filter(Boolean))}
       <div class="callout">${icon('alert')}<span>${eT('Held with others is not spending and not a loan.')}</span></div>`
@@ -40,11 +42,16 @@ function personSheet(id) {
   let group = p ? groupOf(p) : 'friends';
   const o = openSheet(`<div class="sh-head"><h2>${p ? eT('Edit person') : eT('Add person')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
     <label class="field"><span>${eT('Name')}</span><input id="pn" value="${esc(p ? p.name : '')}" maxlength="60" autocomplete="off"></label>
+    <div class="row2"><label class="field"><span>${eT('Mobile')}</span><input id="pph" type="tel" inputmode="tel" value="${esc(p && p.phone || '')}" maxlength="40" autocomplete="off" placeholder="${eT('Optional')}"></label>
+    <label class="field"><span>${eT('Email')}</span><input id="pem" type="email" inputmode="email" value="${esc(p && p.email || '')}" maxlength="120" autocomplete="off" autocapitalize="off" placeholder="${eT('Optional')}"></label></div>
     <div class="lbl">${eT('Group')}</div><div class="seg2 full">${GROUPS.map(([k, l]) => `<button data-x="pgroup" data-v="${k}" class="${k === group ? 'on' : ''}">${esc(T(l))}</button>`).join('')}</div>
     <div class="btns"><button class="cta" data-x="psave">${eT('Save')}</button>${p ? `<button class="btn danger" data-x="pdel" aria-label="${eT('Delete')}">${icon('trash')}</button>` : ''}</div>`);
   const save = () => {
     const name = $('#pn', o).value.trim(); if (!name) { toast(T('Enter a name')); return $('#pn', o).focus(); }
-    put('people', p ? { ...p, name, group } : { id: uid(), name, group, createdAt: now() });
+    const phone = $('#pph', o).value.trim(), email = $('#pem', o).value.trim();
+    if (email && !/^\S+@\S+\.\S+$/.test(email)) { toast(T('Enter a valid email')); return $('#pem', o).focus(); }
+    const { phone: _p, email: _e, ...rest } = p || {};
+    put('people', { ...(p ? rest : { id: uid(), createdAt: now() }), name, group, ...(phone ? { phone } : {}), ...(email ? { email } : {}) });
     closeSheet(); toast(T('Saved'));
   };
   o.addEventListener('click', e => {
@@ -58,6 +65,6 @@ function personSheet(id) {
       del('people', id); closeSheet(); toast(T('Removed'));
     }
   });
-  o.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pn') { e.preventDefault(); save(); } });
+  o.addEventListener('keydown', e => { if (e.key === 'Enter' && ['pn', 'pph', 'pem'].includes(e.target.id)) { e.preventDefault(); save(); } });
   setTimeout(() => { const n = $('#pn', o); n && !p && n.focus(); }, 80);
 }
