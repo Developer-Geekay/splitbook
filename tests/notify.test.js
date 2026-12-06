@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
-const { makeDrive, newDevice, signIn } = require('./harness');
+const { openSettings, makeDrive, newDevice, signIn } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 
@@ -16,24 +16,24 @@ const notes = p => p.evaluate(() => window.__notes.map(n => n.title));
 
   console.log('Settings and permission');
   let { p } = await mk('default');
-  await p.evaluate(() => notificationsSheet()); await p.waitForSelector('.sheet');
-  ok(await p.isDisabled('[data-x=n-bills]'), 'the per-type switches are disabled until notifications are on');
-  await p.click('[data-x=n-on]'); await p.waitForFunction(() => S.meta.notif && S.meta.notif.on);
-  ok(await p.evaluate(() => document.querySelector('[data-x=n-on] .switch').classList.contains('on')), 'master switch turns on after permission is granted');
+  await openSettings(p, 'notifications');
+  ok(await p.isDisabled('[data-act=set-n-bills]'), 'the per-type switches are disabled until notifications are on');
+  await p.click('[data-act=set-n-on]'); await p.waitForFunction(() => S.meta.notif && S.meta.notif.on);
+  ok(await p.evaluate(() => document.querySelector('[data-act=set-n-on]').classList.contains('on')), 'master switch turns on after permission is granted');
   ok((await notes(p)).some(t => /Notifications are on/.test(t)), 'a confirmation notification is shown');
-  ok(await p.isEnabled('[data-x=n-bills]') && await p.isVisible('[data-x=n-test]'), 'type switches and test button appear');
-  await p.click('[data-x=n-test]'); eq((await notes(p)).filter(t => /Notifications are on/.test(t)).length, 2, 'test button sends another notification');
-  await p.click('[data-x=n-bills]'); eq(await p.evaluate(() => S.meta.notif.bills), false, 'bills can be switched off');
-  await p.click('[data-x=n-on]'); eq(await p.evaluate(() => S.meta.notif.on), false, 'master switch turns it off');
+  ok(await p.isEnabled('[data-act=set-n-bills]') && await p.isVisible('[data-act=set-n-test]'), 'type switches and test button appear');
+  await p.click('[data-act=set-n-test]'); eq((await notes(p)).filter(t => /Notifications are on/.test(t)).length, 2, 'test button sends another notification');
+  await p.click('[data-act=set-n-bills]'); eq(await p.evaluate(() => S.meta.notif.bills), false, 'bills can be switched off');
+  await p.click('[data-act=set-n-on]'); eq(await p.evaluate(() => S.meta.notif.on), false, 'master switch turns it off');
   eq(p.errors, [], 'no page errors');
 
   console.log('Blocked / unsupported');
   ({ p } = await mk('denied'));
-  await p.evaluate(() => notificationsSheet()); await p.click('[data-x=n-on]'); await p.waitForTimeout(150);
+  await openSettings(p, 'notifications'); await p.click('[data-act=set-n-on]'); await p.waitForTimeout(150);
   ok(/blocked/i.test(await p.innerText('#toast')), 'a blocked browser explains how to allow notifications');
   eq(await p.evaluate(() => !!(S.meta.notif && S.meta.notif.on)), false, 'and stays off');
   ({ p } = await mk('default', { init: 'delete window.Notification;' }));
-  await p.evaluate(() => notificationsSheet()); await p.click('[data-x=n-on]'); await p.waitForTimeout(150);
+  await openSettings(p, 'notifications'); await p.click('[data-act=set-n-on]'); await p.waitForTimeout(150);
   ok(/support/i.test(await p.innerText('#toast')), 'an unsupported browser says so');
 
   console.log('Bills, loans, payments');

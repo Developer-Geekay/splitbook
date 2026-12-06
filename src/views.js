@@ -44,7 +44,7 @@ function render() {
     ? { value: old.value, focus: document.activeElement === old, from: old.selectionStart, to: old.selectionEnd } : null;
   renderedDay = isoDay(Date.now());
   cached(() => {
-    try { app.innerHTML = S.ui.view === 'book' ? bookView() : ({ transactions: transactionsView, accounts: accountsView, insights: insightsView, books: booksView, subscriptions: subscriptionsView, people: peopleView }[S.ui.view] || homeView)(); }
+    try { app.innerHTML = S.ui.view === 'book' ? bookView() : ({ transactions: transactionsView, accounts: accountsView, insights: insightsView, books: booksView, subscriptions: subscriptionsView, people: peopleView, notifications: notificationsView, settings: settingsView }[S.ui.view] || homeView)(); }
     catch (e) { console.error('render', e); app.innerHTML = `<div class="empty"><div class="ico">${icon('alert')}</div><b>${eT("Something went wrong")}</b><p>${eT("Your data is safe on this device")}.</p><button class="btn sm" onclick="location.hash='';location.reload()">${eT("Reload")}</button></div>`; }
     app.classList.toggle('with-nav', !!app.querySelector('.nav')); app.dataset.view = S.ui.view;
     paintStatus(); fitAmounts(); moveDock();
@@ -78,9 +78,9 @@ const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
 
 /* ───────────────────────── frame: top bar and bottom navigation ───────────────────────── */
 const backBtn = () => `<button class="iconbtn" data-act="back" aria-label="${eT("Back")}">${icon('back')}</button>`;
-/* The gear opens the app's settings, except on a shared book, where it opens that book's. */
-const topBar = (title, back, action = '', gear = ['settings', T('Settings')]) => `<header class="top">${back ? backBtn() : ''}<div class="grow"><h1>${title}</h1></div>${action}
-  <button class="iconbtn" data-act="${gear[0]}" aria-label="${esc(gear[1])}">${icon('gear')}</button></header>`;
+/* The bell opens the notifications (with a count of what is due). A shared book shows a gear instead, for that book's own settings. */
+const topBar = (title, back, action = '', gear) => `<header class="top">${back ? backBtn() : ''}<div class="grow"><h1>${title}</h1></div>${action}
+  ${gear === null ? '' : gear ? `<button class="iconbtn" data-act="${gear[0]}" aria-label="${esc(gear[1])}">${icon('gear')}</button>` : bellBtn()}</header>`;
 /* On a phone: a floating dock for the four main screens, with Add beside it. On a wide screen the same markup is a side rail,
    with the name on top. `sub` is for screens that are not one of the four (a book, the books list): the rail shows there, the dock does not. */
 const NAV_AT = { home: 0, transactions: 1, accounts: 2 };          // everything else (Insights, Friends & family) is under More, the fourth slot
@@ -88,7 +88,8 @@ let dockX = 0, dockW = 0;                                 // where the highlight
 function navBar(on, sub) {
   const item = (view, ico, label, cls = '') => `<button class="nav-i ${cls} ${on === view ? 'on' : ''}" data-act="nav" data-v="${view}" ${on === view ? 'aria-current="page"' : ''}>${icon(ico)}<span>${esc(label)}</span></button>`;
   return `<nav class="nav${sub ? ' sub' : ''}" aria-label="SplitBook"><span class="nav-brand"><img src="icons/icon-192.png" alt="" width="32" height="32">SplitBook</span><div class="dock" data-at="${NAV_AT[on] ?? 3}" style="--x:${dockX}px;--w:${dockW}px"><i class="dock-ind" aria-hidden="true"></i>
-    ${item('home', 'home', T('Home'))}${item('transactions', 'list', T('Transactions'))}${item('accounts', 'wallet', T('Money'))}${item('insights', 'chart', T('Insights'), 'nav-d')}${item('people', 'user', T('Friends & family'), 'nav-d')}<button class="nav-i nav-m ${on === 'insights' || on === 'people' ? 'on' : ''}" data-act="more" aria-haspopup="dialog">${icon('more')}<span>${eT('More')}</span></button></div>
+    ${item('home', 'home', T('Home'))}${item('transactions', 'list', T('Transactions'))}${item('accounts', 'wallet', T('Money'))}${item('insights', 'chart', T('Insights'), 'nav-d')}${item('people', 'user', T('Friends & family'), 'nav-d')}<button class="nav-i nav-m ${['insights', 'people', 'settings', 'notifications'].includes(on) ? 'on' : ''}" data-act="more" aria-haspopup="dialog">${icon('more')}<span>${eT('More')}</span></button></div>
+    <button class="nav-i nav-set ${on === 'settings' ? 'on' : ''}" data-act="nav" data-v="settings" ${on === 'settings' ? 'aria-current="page"' : ''}>${icon('gear')}<span>${eT('Settings')}</span></button>
     ${sub ? '' : `<button class="fab" data-act="${on === 'transactions' || on === 'accounts' ? 'add-mine' : 'quick-add'}" aria-label="${eT('Add')}" title="${eT('Add')} (N)">${icon('plus')}<span class="fab-t">${eT('Add')}</span><kbd>N</kbd></button>`}</nav>${window.SB_VOICE_BUTTON && !sub ? `<div class="fabs"><button class="micfab" data-act="voice" aria-label="${eT('Add by voice')}">🎤</button></div>` : ''}`;
 }
 function dockSpot(d) { const b = [...d.querySelectorAll('.nav-i')].filter(e => e.offsetParent)[+d.dataset.at]; return b ? [b.offsetLeft, b.offsetWidth] : null; }
@@ -229,7 +230,7 @@ function homeView() {
   const name = (m && m.name !== 'Me' && m.name) || '';
   return `${topBar(name ? esc(name) : 'SplitBook')}
     <main><div class="toolbar head">${curSwitch()}${toolBtn('new-book', 'plus', T('New book'), T('New shared book'))}</div>${hero}
-      <div class="flow"><section class="blk attn"><div id="syncnote">${syncNote()}</div>${dueBanner()}${subBanner()}${billBanner()}${investBanner()}</section>
+      <div class="flow"><section class="blk attn"><div id="syncnote">${syncNote()}</div>${notifBanner()}</section>
       ${blk(`<div class="sec-row"><h2>${eT('Recent transactions')}</h2>${recent.length ? `<button class="link" data-act="nav" data-v="transactions">${eT('See all')}${icon('next')}</button>` : ''}</div>
       ${recent.length ? recent.map(e => anyRow(e, entryCur(e) || cur)).join('') : emptyNote(T('No transactions yet'))}`)}
       ${books.length ? blk(`<div class="sec-row"><h2>${eT("Shared books")}</h2><button class="link" data-act="nav" data-v="books">${eT('See all')}${icon('next')}</button></div>${owedCard(books)}<div class="list">${books.slice(0, HOME_BOOKS).map(bookCard).join('')}</div>`) : ''}</div></main>${navBar('home')}`;

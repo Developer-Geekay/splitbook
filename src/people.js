@@ -3,30 +3,35 @@
 
 /* The fourth tab on a phone: the screens and settings that are not used every day. */
 function moreSheet() {
-  const on = S.meta.notif && S.meta.notif.on && notifGranted();
   const rows = [['insights', 'chart', T('Insights'), T('Net worth, spending and trends')], ['people', 'user', T('Friends & family'), T('Money held with people')],
-    ['appearance', 'sun', T('Appearance'), accentName(accent())], ['notifications', 'bell', T('Notifications'), on ? T('On') : T('Off')]];
+    ['settings', 'gear', T('Settings'), T('Account, appearance, notifications, backup')]];
   const o = openSheet(`<div class="sh-head"><h2>${eT('More')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
     <div class="clist more-list">${rows.map(([k, ico, t, s]) => `<button class="cur-row" data-x="${k}"><span class="cur-sym">${icon(ico)}</span><span class="grow"><b>${esc(t)}</b><small>${esc(s)}</small></span>${icon('next')}</button>`).join('')}</div>`);
   o.addEventListener('click', e => {
     const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x; closeSheet();
-    if (x === 'insights' || x === 'people') go(x);
-    else if (x === 'appearance') appearanceSheet(true);
-    else if (x === 'notifications') notificationsSheet(true);
+    go(x);
   });
 }
 
 function peopleView() {
-  const { per } = heldWith(), list = contacts(), count = id => bookEntries(PERSONAL_ID).filter(e => e.with === id).length;
-  const row = p => { const v = Object.entries(per[p.id] || {}).filter(([, n]) => n), n = count(p.id);
-    return `<div class="prow"><button class="pmain" data-act="open-person" data-id="${esc(p.id)}"><span class="tx-ico sm">${esc((p.name || '?')[0].toUpperCase())}</span>
-      <span class="grow"><b>${esc(p.name)}</b><br><small class="muted">${n ? esc(Tn(n, '{n} transfer', '{n} transfers')) : eT('No transfers yet')}</small></span>
-      <span>${v.length ? v.map(([c, x]) => `<b class="${x < 0 ? 'neg' : ''}">${money(x, c)}</b>`).join('<br>') : ''}</span></button>
-      <button class="acc-edit" data-act="edit-person" data-id="${esc(p.id)}" aria-label="${eT('Edit person')}">${icon('edit')}</button></div>`; };
-  const group = (g, label) => { const ps = list.filter(p => groupOf(p) === g).sort((a, b) => a.name.localeCompare(b.name)); return ps.length ? `<div class="sec-row"><h2>${esc(label)}</h2></div><div class="card pad">${ps.map(row).join('')}</div>` : ''; };
-  const body = list.length ? `<div class="flow">${blk(group('friends', T('Friends')))}${blk(group('family', T('Family')))}</div><p class="note">${eT('Held with others is not spending and not a loan.')}</p>`
-    : `<div class="empty"><b>${eT('No one yet')}</b><p>${eT('Add someone to record money moved to or from them.')}</p></div>`;
-  return `${topBar(eT('Friends & family'), false, toolBtn('add-person', 'plus', T('Add person')))}<main>${body}</main>${navBar('people')}`;
+  const { per, tot } = heldWith(), list = contacts(), all = bookEntries(PERSONAL_ID);
+  const held = Object.entries(tot).filter(([, v]) => v > 0), owed = Object.entries(tot).filter(([, v]) => v < 0);
+  const summary = held.length || owed.length ? `<div class="loan"><div class="loan-n" style="margin-top:0;padding-top:0;border-top:0"><div><small>${eT('They are holding')}</small>${held.length ? held.map(([c, x]) => `<b>${money(x, c)}</b>`).join('') : '<b>—</b>'}</div>
+      <div><small>${eT('You are holding')}</small>${owed.length ? owed.map(([c, x]) => `<b class="neg">${money(-x, c)}</b>`).join('') : '<b>—</b>'}</div></div></div>` : '';
+  const row = p => {
+    const v = Object.entries(per[p.id] || {}).filter(([, n]) => n), es = all.filter(e => e.with === p.id), n = es.length, last = es.reduce((m, e) => e.date > m ? e.date : m, '');
+    const tag = !n ? '' : !v.length ? `<span class="itag ok">${eT('Settled')}</span>` : v.some(([, x]) => x > 0) ? `<span class="itag">${eT('With them')}</span>` : `<span class="itag warn">${eT('With you')}</span>`;
+    return `<div class="prow"><button class="pmain" data-act="open-person" data-id="${esc(p.id)}">${avatar(p.id)}
+      <span class="t"><b>${esc(p.name)}</b><small>${n ? esc(Tn(n, '{n} transfer', '{n} transfers') + ' · ' + shortDate(last)) : eT('No transfers yet')}</small></span>
+      <span class="end">${v.map(([c, x]) => `<b class="${x < 0 ? 'neg' : ''}">${money(x, c)}</b>`).join('')}${tag}</span></button>
+      <button class="acc-edit" data-act="edit-person" data-id="${esc(p.id)}" aria-label="${eT('Edit person')}">${icon('edit')}</button></div>`;
+  };
+  const group = (g, label) => { const used = p => all.some(e => e.with === p.id), ps = list.filter(p => groupOf(p) === g).sort((a, b) => used(b) - used(a) || a.name.localeCompare(b.name)); return ps.length ? `<div><div class="gl">${esc(label)} · ${ps.length}</div><div class="gcard">${ps.map(row).join('')}</div></div>` : ''; };
+  const body = list.length ? `${summary}<div class="br one"><button class="bt s" data-act="add-person-transfer">${icon('transfer')} ${eT('Record a transfer')}</button></div>
+      ${(gs => gs.length > 1 ? `<div class="cols" style="margin-top:6px">${gs.join('')}</div>` : gs.join(''))([group('friends', T('Friends')), group('family', T('Family'))].filter(Boolean))}
+      <div class="callout">${icon('alert')}<span>${eT('Held with others is not spending and not a loan.')}</span></div>`
+    : `<div class="empty"><div class="ico">${icon('user')}</div><b>${eT('No one yet')}</b><p>${eT('Add someone to record money moved to or from them.')}</p><button class="bt p" data-act="add-person">${icon('plus')} ${eT('Add person')}</button></div>`;
+  return `${topBar(eT('Friends & family'), false, list.length ? `<button class="bt p sm" data-act="add-person">${icon('plus')} ${eT('Add person')}</button>` : '')}<main><div class="pg">${body}</div></main>${navBar('people')}`;
 }
 
 /* Add a person, or change their name and group. A person already used in a book or a transfer cannot be removed. */

@@ -1,7 +1,7 @@
 // Investments: shares with a live price (a free key), funds with units worked out from the price, SIPs with a step-up, and bonds.
 const { chromium } = require('playwright');
 const { start } = require('./serve');
-const { makeDrive, newDevice, layoutDetect } = require('./harness');
+const { openSettings, makeDrive, newDevice, layoutDetect, signIn } = require('./harness');
 let pass = 0; const failures = [];
 const ok = (c, m) => { if (c) pass++; else failures.push(m); console.log(c ? '  ✓' : '  ✗', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
@@ -32,7 +32,7 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
 
   console.log('Adding: what are you adding?');
   await open();
-  eq(await p.$$eval('.more-list .cur-row b', e => e.map(x => x.textContent)), ['Stock', 'Mutual fund', 'SIP', 'Bond', 'Gold', 'Property, vehicle, others', 'PF, pension'], 'a list of what can be added, investments first');
+  eq(await p.$$eval('.more-list .cur-row b', e => e.map(x => x.textContent)), ['Stock', 'Mutual fund', 'SIP', 'Bond', 'Gold', 'Property, vehicle, others', 'Provident fund & pension'], 'a list of what can be added, investments first');
   eq(await p.evaluate(layoutDetect), [], 'it fits the screen'); await close();
 
   console.log('A share: the free key, search, buy');
@@ -41,8 +41,8 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   await p.click('.overlay [data-x=prices]'); await p.fill('#i-key', 'WRONG'); await p.click('.overlay [data-x=test]');
   await p.waitForFunction(() => /did not accept/i.test(document.querySelector('#toast').innerText)); ok(true, 'a wrong key is refused when tested');
   await p.fill('#i-key', 'KEY123'); await p.click('.overlay [data-x=save]'); await p.waitForSelector('#i-q');
-  eq(await p.evaluate(() => localStorage.getItem('sb.avkey')), 'KEY123', 'the key is kept on this device');
-  eq(await p.evaluate(() => [JSON.stringify(S.doc).includes('KEY123'), JSON.stringify(S.meta).includes('KEY123')]), [false, false], 'and never in the data that is synced or exported');
+  eq(await p.evaluate(() => stockKey()), 'KEY123', 'the key is kept');
+  eq(await p.evaluate(() => [JSON.stringify(S.doc).includes('KEY123'), backupText().includes('KEY123'), JSON.stringify(S.meta).includes('KEY123')]), [true, false, false], 'it is saved with the data (so it syncs), and left out of a backup file');
   await p.fill('#i-q', 'reli'); await p.click('.overlay [data-x=find]'); await p.waitForSelector('[data-x=pick]');
   ok(/RELIANCE\.BSE/.test(await p.innerText('#gfound')) && /India\/Bombay/.test(await p.innerText('#gfound')), 'the search lists the symbol, name and market');
   await p.click('[data-x=pick][data-v="0"]'); await p.waitForFunction(() => document.querySelector('#i-px') && document.querySelector('#i-px').value === '1284.5');
@@ -56,14 +56,19 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   ok(/average cost/i.test(await p.innerText('#gview')), 'the sheet shows the average cost');
 
   console.log('Finding, changing and removing the key');
-  await p.click('#gview [data-x=close]'); await p.click('.top [data-act=settings]'); await p.waitForSelector('[data-x=prices]');
-  ok(/Stock price key/.test(await p.innerText('[data-x=prices]')) && /Key saved/.test(await p.innerText('[data-x=prices]')), 'Settings has a Prices row that says the key is saved');
-  await p.click('[data-x=prices]'); await p.waitForSelector('#gprices'); ok(!!(await p.$('#gprices [data-x=forget]')) && !!(await p.$('#gprices [data-x=save]')), 'it offers to replace the key and to remove it');
-  await p.fill('#i-key', 'KEY456'); await p.click('#gprices [data-x=save]'); await p.waitForSelector('[data-x=lang]'); eq(await p.evaluate(() => localStorage.getItem('sb.avkey')), 'KEY456', 'a new key replaces the old one, and Settings comes back');
-  await p.click('[data-x=prices]'); await p.click('#gprices [data-x=forget]'); await p.waitForSelector('[data-x=lang]'); eq(await p.evaluate(() => localStorage.getItem('sb.avkey')), null, 'the key can be removed'); ok(/Key needed/.test(await p.innerText('[data-x=prices]')), 'and Settings says a key is needed');
-  await p.click('[data-x=prices]'); await p.fill('#i-key', 'KEY123'); await p.click('#gprices [data-x=save]'); await p.waitForSelector('[data-x=lang]'); await p.click('.overlay [data-x=close]');
+  await p.click('#gview [data-x=close]'); await openSettings(p, 'common'); await p.waitForSelector('[data-act=set-prices]');
+  ok(/Stock price key/.test(await p.innerText('[data-act=set-prices]')) && /Key saved/.test(await p.innerText('[data-act=set-prices]')), 'Settings has a Prices row that says the key is saved');
+  await p.click('[data-act=set-prices]'); await p.waitForSelector('#gprices'); ok(!!(await p.$('#gprices [data-x=forget]')) && !!(await p.$('#gprices [data-x=save]')), 'it offers to replace the key and to remove it');
+  await p.fill('#i-key', 'KEY456'); await p.click('#gprices [data-x=save]'); await p.waitForSelector('[data-act=set-prices]'); eq(await p.evaluate(() => stockKey()), 'KEY456', 'a new key replaces the old one, and Settings comes back');
+  await p.click('[data-act=set-prices]'); await p.click('#gprices [data-x=forget]'); await p.waitForSelector('[data-act=set-prices]'); eq(await p.evaluate(() => stockKey()), '', 'the key can be removed'); ok(/Key needed/.test(await p.innerText('[data-act=set-prices]')), 'and Settings says a key is needed');
+  await p.click('[data-act=set-prices]'); await p.fill('#i-key', 'KEY123'); await p.click('#gprices [data-x=save]'); await p.waitForSelector('[data-act=set-prices]'); await p.evaluate(() => { location.hash = ''; });
   await p.evaluate(id => assetSheet(id), await p.evaluate(() => assetList().find(a => a.group === 'stocks').id)); await p.waitForSelector('#gview'); ok(/Key saved/.test(await p.innerText('#gview [data-x=inv-prices]')), 'a stock’s page has the way to its prices too'); await p.click('#gview [data-x=inv-prices]'); await p.waitForSelector('#gprices'); await p.click('#gprices [data-x=close]'); await p.waitForSelector('#gview');
 
+  console.log('The key follows you');
+  eq(await p.evaluate(() => { const d = sanitizeDoc({ v: 1, people: {}, books: {}, accounts: {}, entries: {}, subs: {}, assets: {}, prefs: { 'stock-key': { id: 'stock-key', value: ' K9 ', updatedAt: 5 }, bad: { id: 'bad', value: '' }, '../x': { id: '../x', value: 'y' } } }); return Object.keys(d.prefs); }), ['stock-key'], 'a saved key survives a reload; empty or unsafe settings are dropped');
+  eq(await p.evaluate(() => { const a = { ...emptyDoc(), prefs: { 'stock-key': { id: 'stock-key', value: 'OLD', updatedAt: 1 } } }, b = { ...emptyDoc(), prefs: { 'stock-key': { id: 'stock-key', value: 'NEW', updatedAt: 2 } } }, c = { ...emptyDoc(), prefs: { 'stock-key': { id: 'stock-key', deleted: true, updatedAt: 3 } } }; return [mergeDocs(a, b).doc.prefs['stock-key'].value, mergeDocs(b, a).doc.prefs['stock-key'].value, !!mergeDocs(b, c).doc.prefs['stock-key'].deleted]; }), ['NEW', 'NEW', true], 'the newest key wins in a merge, and removing it on one device removes it everywhere');
+  const other = (await dev()).p; await signIn(p); await p.waitForFunction(() => !syncing && !S.meta.dirty); await signIn(other); await other.waitForFunction(() => !syncing && stockKey() === 'KEY123');
+  ok(true, 'a second device signed in to the same Drive has the key without typing it'); await p.evaluate(() => { S.meta.wasSignedIn = false; });
   console.log('Buying more, then selling');
   await p.click('#gview [data-x=buy]'); await p.fill('#g-qty', '25'); await p.fill('#g-px', '1190');
   ok(/29,750\.00/.test(await p.innerText('#g-sum')), 'the total follows the price you really paid'); await save(); await p.waitForSelector('#gview');
@@ -113,7 +118,8 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   eq(await p.evaluate(id => sipInstalments(assetById(id)).map(x => [x.state, x.amount]), sipId), [['due', 500000], ['due', 500000], ['due', 550000], ['due', 550000], ['upcoming', 600000]], 'three months back: four instalments are due, with the step-up, then the next one');
   ok(/instalments/i.test(await p.innerText('#gview')) && /step-up/i.test(await p.innerText('#gview')) && /matching bank entries/i.test(await p.innerText('#gview')), 'the SIP sheet shows the schedule and how it is recorded'); await close();
   await p.evaluate(() => { location.hash = ''; }); await p.waitForSelector('.banner.bill');
-  ok(/SIP/.test(await p.innerText('.banner.bill')) && /Parag/.test(await p.innerText('.banner.bill')), 'Home says an instalment is due');
+  ok(/overdue|this week/.test(await p.innerText('.banner.bill')), 'Home says something is due');
+  await p.evaluate(() => { location.hash = 'notifications'; }); await p.waitForSelector('[data-act=notif-item]'); ok(/SIP instalment/.test(await p.innerText('main')) && /Parag/.test(await p.innerText('main')), 'and the Notifications page lists the instalment'); await p.evaluate(() => { location.hash = ''; });
   await p.evaluate(a => { const M = me().id; put('entries', { id: 'debit1', bookId: 'my-money', accountId: 'bank', type: 'expense', desc: 'ACH D- PARAG PARIKH MF', amount: 500000, paidBy: M, split: { [M]: 500000 }, method: 'equal', date: a, cat: '🧾', note: '', createdAt: now() }); }, first);
   await p.evaluate(id => assetSheet(id), sipId); await p.click(`#gview [data-x=inv-match][data-v="${first}"]`); await p.waitForSelector('#gmatch');
   ok(/ACH D- PARAG PARIKH MF/.test(await p.innerText('#gmatch')), 'the bank debit of that amount is found'); await p.click('#gmatch [data-x=link]'); await p.waitForSelector('#gview');
@@ -182,7 +188,7 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   await p.evaluate(id => { const a = assetById(id); put('assets', { ...a, bond: { ...a.bond, next: new Function('return isoDay(Date.now() + 864e5)')() } }); }, bondId);
   ok((await p.evaluate(() => alertCandidates().filter(c => /^inv:/.test(c.key)).map(c => c.key.split(':')[2]))).includes('bond'), 'interest due tomorrow is announced, as bills are');
   await p.evaluate(id => { const a = assetById(id); put('assets', { ...a, bond: { ...a.bond, next: new Function('return isoDay(Date.now() + 3 * 864e5)')() } }); }, bondId);
-  await p.evaluate(() => { location.hash = ''; }); await p.waitForSelector('.banner.bill'); eq(await p.evaluate(() => investDue().some(x => x.kind === 'bond')), true, 'interest due within a week is on the list'); ok(/more due/.test(await p.innerText('.banner.bill')), 'Home shows the first and how many more');
+  await p.evaluate(() => { location.hash = ''; }); await p.waitForSelector('.banner.bill'); eq(await p.evaluate(() => investDue().some(x => x.kind === 'bond')), true, 'interest due within a week is on the list'); ok(/overdue|this week/.test(await p.innerText('.banner.bill')), 'Home shows how many are overdue or near');
   await p.evaluate(id => assetSheet(id), bondId); await p.click('#gview [data-x=inv-int]'); await p.waitForSelector('#gint');
   eq(await p.inputValue('#i-amt'), '805.00', 'the interest is worked out from the bonds and the rate'); await p.fill('#i-amt', '724.50'); await p.click('#gint [data-x=save]'); await p.waitForSelector('#gview');
   eq(await p.evaluate(asset, 'HDFC Ltd 8.05% NCD 2029').then(a => [a.value, a.got, a.interest, a.gain]), [1012000, 0, 72450, 72450], 'interest is a return: the value stays, the gain grows');

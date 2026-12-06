@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
-const { makeDrive, newDevice, signIn, layoutDetect, addDemoData, more, pick, attach, closeAttach } = require('./harness');
+const { openSettings, makeDrive, newDevice, signIn, layoutDetect, addDemoData, more, pick, attach, closeAttach } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 
@@ -18,7 +18,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   for (const [view, title] of [['transactions', 'Transactions'], ['accounts', 'Money'], ['insights', 'Insights'], ['home', 'SplitBook']]) {
     if (view === 'insights') { await p.click('.dock [data-act=more]'); await p.click('.more-list [data-x=insights]'); await p.waitForSelector('.nav .nav-m.on'); } else { await p.click(`.nav [data-v=${view}]`); await p.waitForSelector(`.nav [data-v=${view}].on`); }
     eq(await p.evaluate(() => [S.ui.view, document.querySelector('.top h1').textContent, document.querySelectorAll('[aria-current=page]').length]), [view, title, 1], `${title}: its title, and its tab highlighted`);
-    ok(await p.isVisible('.top [data-act=settings]') && !(await p.$('[data-act=back]')), `${title}: Settings at the top, no back button`);
+    ok(await p.isVisible('.top .bell') && !(await p.$('[data-act=back]')), `${title}: the bell at the top, no back button`);
   }
   ok(!(await p.$('.sec-row [data-v=transactions]')), 'with nothing recorded there is no “See all”');
   await p.evaluate(() => { const M = me().id; for (let i = 0; i < 7; i++) put('entries', { id: 'n' + i, bookId: 'my-money', type: 'expense', desc: 'Row ' + i, amount: 100 + i, paidBy: M, split: {}, method: 'equal', date: isoDay(Date.now() - i * 864e5), cat: '🧾', note: '', createdAt: now() + i }); });
@@ -71,7 +71,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   eq([await said(), await state()], ['Refreshed', ''], 'letting go refreshes and says so');
   await q.evaluate(() => { document.querySelector('#toast').textContent = ''; });
   await swipe(-120, { y: 500 }); await swipe(40, { dx: 220, x: 60 }); eq([await state(), await said()], ['', ''], 'scrolling up and swiping sideways do nothing');
-  await q.evaluate(() => settingsSheet()); await swipe(260, { y: 300 }); eq([await state(), await said()], ['', ''], 'nothing happens over an open sheet'); await q.keyboard.press('Escape'); await q.evaluate(() => closeSheet());
+  await q.evaluate(() => pushInfoSheet()); await swipe(260, { y: 300 }); eq([await state(), await said()], ['', ''], 'nothing happens over an open sheet'); await q.keyboard.press('Escape'); await q.evaluate(() => closeSheet());
   await q.evaluate(() => { const M = me().id; for (let i = 0; i < 30; i++) put('entries', { id: 'r' + i, bookId: 'my-money', type: 'expense', desc: 'Row ' + i, amount: 100, paidBy: M, split: {}, method: 'equal', date: isoDay(Date.now()), cat: '🧾', note: '', createdAt: i }); location.hash = 'transactions'; });
   await q.waitForSelector('.nav [data-v=transactions].on'); await q.evaluate(() => window.scrollTo({ top: 600, behavior: 'instant' }));
   await q.evaluate(() => { document.querySelector('#toast').textContent = ''; }); await swipe(260); eq(await said(), '', 'further down the page a pull only scrolls');
@@ -109,11 +109,11 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
     await y.evaluate(h => { location.hash = h; }, hash); await y.waitForFunction(h => S.ui.view === h, hash); await y.evaluate(() => { lastRun = 0; window.dispatchEvent(new Event('focus')); }); await wait(1500); eq(writes() - n, 0, `never from ${where}`);
   }
   await y.evaluate(() => { location.hash = ''; }); await y.waitForFunction(() => S.ui.view === 'home'); await y.evaluate(() => { entrySheet(null, null, 'my-money'); lastRun = 0; window.dispatchEvent(new Event('focus')); }); await wait(1500); eq(writes() - n, 0, 'nor while an entry is being typed');
-  await y.evaluate(() => { closeSheet(); settingsSheet(); lastRun = 0; window.dispatchEvent(new Event('focus')); }); await wait(1500); eq(writes() - n, 0, 'nor with Settings open');
-  await y.evaluate(() => { closeSheet(); lastRun = 0; window.dispatchEvent(new Event('focus')); }); await y.waitForFunction(() => !S.meta.dirty && !syncing, null, { timeout: 8000 }); eq(writes() - n, 1, 'coming back to Home it goes up');
+  await y.evaluate(() => { closeSheet(); location.hash = 'settings'; route(); lastRun = 0; window.dispatchEvent(new Event('focus')); }); await wait(1500); eq(writes() - n, 0, 'nor with Settings open');
+  await y.evaluate(() => { closeSheet(); location.hash = ''; route(); lastRun = 0; window.dispatchEvent(new Event('focus')); }); await y.waitForFunction(() => !S.meta.dirty && !syncing, null, { timeout: 8000 }); eq(writes() - n, 1, 'coming back to Home it goes up');
   n = writes(); await change('two'); await y.evaluate(() => { window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('online')); }); await wait(1500); eq(writes() - n, 0, 'coming back again before 30 seconds are up does not sync again');
   await y.evaluate(() => { lastRun = now() - 31000; window.dispatchEvent(new Event('focus')); }); await y.waitForFunction(() => !S.meta.dirty, null, { timeout: 8000 }); ok(true, 'it does once they are');
-  n = writes(); await y.evaluate(() => { location.hash = 'insights'; }); await change('three'); await y.click('.top [data-act=settings]'); await y.click('[data-x=sync]'); await y.waitForFunction(() => !S.meta.dirty && !syncing); eq(writes() - n, 1, '“Sync now” in Settings works from any screen');
+  n = writes(); await y.evaluate(() => { location.hash = 'insights'; }); await change('three'); await openSettings(y, 'account'); await y.click('[data-act=set-sync]'); await y.waitForFunction(() => !S.meta.dirty && !syncing); eq(writes() - n, 1, '“Sync now” in Settings works from any screen');
   eq(await y.evaluate(() => [!!document.querySelector('#status'), document.querySelector('#syncnote')]), [false, null], 'no badge on any screen');
 
   console.log('Accent colour');
@@ -124,18 +124,18 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
     const probe = document.body.appendChild(document.createElement('i')), val = n => { probe.style.color = `var(${n})`; return getComputedStyle(probe).color; };
     const out = { link: Math.min(ratio(val('--brand'), val('--bg')), ratio(val('--brand'), val('--card'))), onBrand: Math.min(ratio(val('--on-brand'), val('--brand')), ratio(val('--on-brand'), val('--brand2'))), brand: val('--brand') }; probe.remove(); return out;
   });
-  await y.evaluate(() => { location.hash = ''; }); await y.evaluate(() => appearanceSheet());
-  const offered = await y.$$eval('[data-x=accent]', e => e.map(x => x.dataset.v)); eq(offered, ['indigo', 'blue', 'teal', 'green', 'orange', 'pink', 'graphite'], 'seven colours to choose from');
+  await y.evaluate(() => { location.hash = ''; }); await openSettings(y, 'appearance');
+  const offered = await y.$$eval('[data-act=set-accent]', e => e.map(x => x.dataset.v)); eq(offered, ['indigo', 'blue', 'teal', 'green', 'orange', 'pink', 'graphite'], 'seven colours to choose from');
   const seen = new Set(), weak = [];
   for (const scheme of ['light', 'dark']) {
     await y.emulateMedia({ colorScheme: scheme });
-    for (const a of offered) { await y.click(`[data-x=accent][data-v=${a}]`); const c = await contrast(); seen.add(scheme + c.brand); if (c.link < 4.5 || c.onBrand < 4.5) weak.push(`${scheme}/${a} ${c.link.toFixed(2)}/${c.onBrand.toFixed(2)}`); }
+    for (const a of offered) { await y.click(`[data-act=set-accent][data-v=${a}]`); const c = await contrast(); seen.add(scheme + c.brand); if (c.link < 4.5 || c.onBrand < 4.5) weak.push(`${scheme}/${a} ${c.link.toFixed(2)}/${c.onBrand.toFixed(2)}`); }
   }
   eq(weak, [], 'every colour keeps text readable (4.5:1), light and dark');
   ok(seen.size >= 14, 'and each looks different');
-  await y.emulateMedia({ colorScheme: 'light' }); await y.click('[data-x=accent][data-v=teal]'); eq(await y.evaluate(() => [document.documentElement.dataset.accent, S.meta.accent, document.querySelector('meta[name=theme-color]').content, document.querySelectorAll('[data-x=accent].on').length]), ['teal', 'teal', '#0f766e', 1], 'chosen at once, with the browser bar');
+  await y.emulateMedia({ colorScheme: 'light' }); await y.click('[data-act=set-accent][data-v=teal]'); eq(await y.evaluate(() => [document.documentElement.dataset.accent, S.meta.accent, document.querySelector('meta[name=theme-color]').content, document.querySelectorAll('[data-act=set-accent].on').length]), ['teal', 'teal', '#0f766e', 1], 'chosen at once, with the browser bar');
   await y.reload(); await y.waitForSelector('.nav'); eq(await y.evaluate(() => document.documentElement.dataset.accent), 'teal', 'and remembered');
-  await y.evaluate(() => appearanceSheet()); await y.click('[data-x=accent][data-v=indigo]'); eq(await y.evaluate(() => document.documentElement.dataset.accent || null), null, 'indigo is the default');
+  await openSettings(y, 'appearance'); await y.click('[data-act=set-accent][data-v=indigo]'); eq(await y.evaluate(() => document.documentElement.dataset.accent || null), null, 'indigo is the default');
   await y.evaluate(() => closeSheet());
   eq(await y.evaluate(() => { location.hash = ''; route(); return ['.hero', '.nav .fab'].map(s => { const v = getComputedStyle(document.querySelector(s)).boxShadow; return v === 'none' || /^[^,]*(([^)]*))?[^,]*inset$/.test(v); }); }), [true, true], 'no coloured drop shadow under the balance card or the Add button');
 
@@ -147,7 +147,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await fill(x); await signIn(x); await x.waitForFunction(() => !syncing && !S.meta.dirty); await x.evaluate(() => syncReceipts()); await x.waitForTimeout(300);
   ok(ed.files.size >= 2, 'data and a receipt are in Drive');
   const tab2 = await E1.ctx.newPage(); await tab2.goto(URL); await tab2.waitForSelector('.nav');
-  await x.click('.top [data-act=settings]'); await x.click('[data-x=erase]');
+  await openSettings(x, 'common'); await x.click('[data-act=set-erase]');
   eq(await x.$$eval('#escope .pc', e => e.map(b => [b.textContent, b.classList.contains('on')])), [['This device and Google Drive', true], ['Only this device', false]], 'signed in: Drive too, or only this device');
   ok(/other devices first/.test(await x.innerText('#erase')), 'it warns about other devices');
   await x.click('#erase [data-x=go]'); await x.click('.dlg [data-x=no]'); eq((await held(x))[0], 1, 'cancelling erases nothing');
@@ -161,15 +161,15 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   eq([ed.files.size, await x.evaluate(() => live('entries').length), await tab2.evaluate(() => live('entries').length)], [0, 0, 0], 'another open tab starts afresh and brings nothing back');
   await tab2.close();
   await fill(x); await signIn(x); await x.waitForFunction(() => !syncing && !S.meta.dirty); await x.evaluate(() => syncReceipts()); await x.waitForFunction(() => !rcSyncing); await x.waitForTimeout(300); const kept = ed.files.size;
-  await x.click('.top [data-act=settings]'); await x.click('[data-x=erase]'); await x.click('#escope [data-v="false"]'); ok(/copy in Google Drive stays/.test(await x.innerText('#erase')), 'only this device: it says the Drive copy stays');
+  await openSettings(x, 'common'); await x.click('[data-act=set-erase]'); await x.click('#escope [data-v="false"]'); ok(/copy in Google Drive stays/.test(await x.innerText('#erase')), 'only this device: it says the Drive copy stays');
   await Promise.all([x.waitForEvent('load'), (async () => { await x.click('#erase [data-x=go]'); await x.click('.dlg [data-x=ok]'); })()]); await x.waitForSelector('.nav');
   eq([ed.files.size, (await held(x)).slice(0, 2)], [kept, [0, false]], 'the device is cleared and signed out; Drive is untouched');
   await signIn(x); await x.waitForFunction(() => live('entries').length === 1); ok(true, 'signing in again brings it back');
-  const E2 = (await dev()).p; await E2.click('.top [data-act=settings]'); await E2.click('[data-x=erase]'); eq(await E2.locator('#escope').count(), 0, 'not signed in: just this device');
+  const E2 = (await dev()).p; await openSettings(E2, 'common'); await E2.click('[data-act=set-erase]'); eq(await E2.locator('#escope').count(), 0, 'not signed in: just this device');
 
   console.log('About and privacy pages');
-  const P = (await dev({ width: 320 })).p; await P.click('.top [data-act=settings]');
-  eq(await P.$$eval('.legal a', e => e.map(a => [a.getAttribute('href'), a.target])), [['about.html', '_blank'], ['privacy.html', '_blank']], 'Settings links to both, without leaving the app');
+  const P = (await dev({ width: 320 })).p; await openSettings(P, 'common');
+  eq(await P.$$eval('.foot a', e => e.map(a => [a.getAttribute('href'), a.target])), [['about.html', '_blank'], ['privacy.html', '_blank']], 'Settings links to both, without leaving the app');
   for (const scheme of ['light', 'dark']) for (const page of ['about.html', 'privacy.html']) {
     await P.emulateMedia({ colorScheme: scheme }); const res = await P.goto(URL.replace('index.html', page));
     ok(res.ok() && await P.evaluate(() => !!document.querySelector('h1') && getComputedStyle(document.querySelector('main a')).color !== 'rgb(0, 0, 238)'), `${page} (${scheme}) loads styled`);
@@ -189,14 +189,14 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await I.p.click('.layer.install [data-x=later]'); ok(!(await I.p.$('.layer.install')), '"Not now" dismisses it');
   eq(await I.p.evaluate(() => !!S.meta.installAsked), true, 'we remember we asked');
   await I.p.reload(); await fire(I.p); await I.p.waitForTimeout(3300); ok(!(await I.p.$('.layer.install')), 'not shown again on the next visit (asked once)');
-  await I.p.click('.top .iconbtn[data-act=settings]'); ok(/Install app/.test(await I.p.innerText('.sheet')) && !!(await I.p.$('[data-x=install]')), 'Settings still offers "Install app" while it is not installed');
-  await I.p.click('[data-x=install]'); await I.p.waitForSelector('.layer.install'); await I.p.click('.layer.install [data-x=go]');
+  await openSettings(I.p, 'common'); ok(/Install app/.test(await I.p.innerText('.settings')) && !!(await I.p.$('[data-act=set-install]')), 'Settings still offers "Install app" while it is not installed');
+  await I.p.click('[data-act=set-install]'); await I.p.waitForSelector('.layer.install'); await I.p.click('.layer.install [data-x=go]');
   await I.p.waitForFunction(() => window.__installCalls === 1); ok(true, 'Install triggers the browser\'s install prompt');
-  await I.p.waitForFunction(() => S.meta.installed === true); await I.p.click('.top .iconbtn[data-act=settings]');
-  ok(!(await I.p.$('[data-x=install]')), 'once installed the Settings row disappears');
+  await I.p.waitForFunction(() => S.meta.installed === true); await openSettings(I.p, 'common');
+  ok(!(await I.p.$('[data-act=set-install]')), 'once installed the Settings row disappears');
   const J = await dev({ standalone: true }); await fire(J.p); await J.p.waitForTimeout(3300);
-  ok(!(await J.p.$('.layer.install')), 'already running as an installed app: no popup'); await J.p.click('.top .iconbtn[data-act=settings]');
-  ok(!(await J.p.$('[data-x=install]')), 'and no "Install app" row in Settings');
+  ok(!(await J.p.$('.layer.install')), 'already running as an installed app: no popup'); await openSettings(J.p, 'common');
+  ok(!(await J.p.$('[data-act=set-install]')), 'and no "Install app" row in Settings');
   const K = await dev({ ctx: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1', hasTouch: true, isMobile: true } });
   await K.p.waitForSelector('.layer.install', { timeout: 8000 }); const ik = await K.p.innerText('.layer.install');
   ok(/Share/.test(ik) && /Add to Home Screen/.test(ik) && !(await K.p.$('.layer.install [data-x=go]')), 'iPhone Safari: shows the Share → Add to Home Screen steps (no fake Install button)');
@@ -219,7 +219,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
     await pick(pg, 'pickcat', '💸'); await chk('loan'); await pg.click('[data-x=type][data-v=settle]'); await chk('payment'); await pg.click('[data-x=close]');
     await pg.click('[data-act=tab][data-tab=members]'); await pg.click('[data-act=edit-book]'); await chk('edit book'); await pg.click('[data-x=cur]'); await chk('currency picker'); await pg.keyboard.press('Escape'); await pg.click('[data-x=close]');
     await pg.click('[data-act=edit-book]'); await pg.click('[data-x=del]'); await chk('confirm dialog'); await pg.click('.dlg [data-x=no]'); await pg.click('[data-x=close]'); await pg.evaluate(() => { location.hash = ''; }); await pg.waitForSelector('.nav');
-    await pg.click('.top .iconbtn[data-act=settings]'); await chk('settings'); await pg.keyboard.press('Escape');
+    await openSettings(pg, 'common'); if (await pg.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) bad.settings = ['sideways scroll'];
     await pg.evaluate(() => installSheet(true)); await chk('install sheet'); await pg.keyboard.press('Escape');
     eq(bad, {}, `${w}px: every form, picker and dialog is clean`);
   }

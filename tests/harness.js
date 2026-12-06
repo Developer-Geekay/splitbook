@@ -99,4 +99,6 @@ async function more(p) { if (!(await p.$('#form .more')) && (await p.$('#form [d
 async function attach(p) { if (!(await p.$('.layer #rfile')) && (await p.$('#form [data-x=attach]'))) await p.click('#form [data-x=attach]'); }
 async function closeAttach(p) { if (await p.$('.layer #rcsheet')) { await p.click('.layer #rcsheet [data-x=x]'); await p.waitForSelector('.layer #rcsheet', { state: 'detached' }); } }
 async function pick(p, row, value) { await p.click('[data-x=' + row + ']'); await p.click('.layer .picker [data-v="' + value + '"]'); }
-module.exports = { more, pick, attach, closeAttach, makeDrive, newDevice, signIn, addIndicFonts, layoutDetect, skipSetup, appSource, addDemoData };
+/* The Settings page, with one section open (account, appearance, notifications or common). */
+async function openSettings(p, fold = 'common') { await p.evaluate(f => { location.hash = 'settings/' + f; route(); }, fold); await p.waitForSelector('.fold.open .fold-b'); }
+module.exports = { openSettings, more, pick, attach, closeAttach, makeDrive, newDevice, signIn, addIndicFonts, layoutDetect, skipSetup, appSource, addDemoData };

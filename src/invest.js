@@ -6,8 +6,13 @@
 
 /* ───────────────────────── share prices (a free key) and fund prices (none) ───────────────────────── */
 const STOCK_API = 'https://www.alphavantage.co/query';
-const stockKey = () => { try { return localStorage.getItem('sb.avkey') || ''; } catch { return ''; } };     // on this device only: never synced or exported
-const setStockKey = k => { try { if (k) localStorage.setItem('sb.avkey', k); else localStorage.removeItem('sb.avkey'); } catch {} };
+/* The key is kept with your data, so it follows you to your other devices through Drive. Backup files leave it out. */
+const KEY_PREF = 'stock-key';
+const stockKey = () => { const r = S.doc.prefs && S.doc.prefs[KEY_PREF]; return r && !r.deleted ? r.value : ''; };
+const setStockKey = k => { if (k) put('prefs', { id: KEY_PREF, value: k, createdAt: now() }); else if (S.doc.prefs[KEY_PREF]) del('prefs', KEY_PREF); };
+(function keyFromThisDevice() {                                          // a key saved here by an earlier version moves into the data once
+  try { const k = localStorage.getItem('sb.avkey'); if (!k) return; if (!S.doc.prefs[KEY_PREF]) { S.doc.prefs[KEY_PREF] = { id: KEY_PREF, value: k.slice(0, 200), createdAt: now(), updatedAt: now() }; markDirty(); persist(); } localStorage.removeItem('sb.avkey'); } catch {}
+})();
 const stockUrl = (fn, q) => `${STOCK_API}?function=${fn}&${q}&apikey=${encodeURIComponent(stockKey())}`;
 async function fetchStockPrice(symbol) {
   const d = await getJson(stockUrl('GLOBAL_QUOTE', 'symbol=' + encodeURIComponent(symbol))), q = d && d['Global Quote'], p = q && +q['05. price'];
@@ -61,10 +66,11 @@ function addAssetSheet() {
   const row = (go, ico, title, sub) => `<button class="cur-row" data-x="${go}"><span class="cur-sym">${icon(ico)}</span><span class="grow"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${icon('next')}</button>`;
   const o = openSheet(`${closeHead(eT('Add an investment'))}<div class="clist more-list">${row('stock', 'trend', T('Stock'), T('Buy and sell, with a live price'))}${row('fund', 'chart', T('Mutual fund'), T('A one-time purchase, units from the price'))}
     ${row('sip', 'repeat', T('SIP'), T('A fund you buy on a schedule'))}${row('bond', 'lock', T('Bond'), T('Interest, maturity date, what you get back'))}
-    <div class="lbl" style="margin-top:12px">${eT('Other assets')}</div>${row('gold', 'trend', T('Gold'), T('Grams and purity, market price'))}${row('others', 'bank', T('Property, vehicle, others'), T('One value that you type'))}${row('pf', 'lock', T('PF, pension'), T('One value that you type'))}</div>`);
+    <div class="lbl" style="margin-top:12px">${eT('Other assets')}</div>${row('gold', 'trend', T('Gold'), T('Grams and purity, market price'))}${row('others', 'bank', T('Property, vehicle, others'), T('One value that you type'))}${row('pf', 'lock', T('Provident fund & pension'), T('EPF, PPF, NPS, APY'))}</div>`);
   o.addEventListener('click', e => {
     const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x; closeSheet();
     if (x === 'stock') stockForm(); else if (x === 'fund') fundForm(); else if (x === 'sip') sipForm(); else if (x === 'bond') bondForm();
+    else if (x === 'pf') pfKindSheet();
     else if (x !== 'close') assetForm(null, x);
   });
 }
@@ -79,7 +85,7 @@ function pricesSheet(after) {
       <div class="mrow"><span class="tx-ico sm">${icon('trend')}</span><div class="grow"><b>${eT('Stocks')}</b><br><small class="muted">Alpha Vantage · ${eT('needs a free key')}</small></div><span class="itag ${has ? 'brand' : 'warn'}">${has ? eT('Key saved') : eT('Key needed')}</span></div></div>
     <div class="lbl" style="margin-top:14px">${eT('Stock price key')}</div>
     <label class="field"><span>${eT('Key')}</span><input id="i-key" value="" placeholder="${has ? '••••••••' : eT('Paste your free key')}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-    <p class="note">${eT('A free key takes about a minute and needs no card. It stays on this device and is never synced or exported.')}</p>
+    <p class="note">${eT('A free key takes about a minute and needs no card. It is saved with your data, so it follows you to your other devices, and backup files leave it out.')}</p>
     <div class="btns two"><button class="btn" data-x="save">${eT('Save key')}</button><button class="btn" data-x="test">${eT('Test it')}</button></div>
     <div class="btns two"><a class="btn" href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener noreferrer">${eT('Get a free key')}</a>${has ? `<button class="btn danger" data-x="forget">${eT('Remove key')}</button>` : ''}</div>
     <p class="note">${eT('The free plan allows only a few prices a day, so they are fetched for what you hold, not for every search. Prices can be delayed.')}</p>`;
@@ -558,6 +564,7 @@ function bondInterest(id) {
 /* ───────────────────────── on the asset sheet ───────────────────────── */
 function investLine(r) {
   const a = r.a; if (r.sold) return '';
+  if (a.pf) return pfLine(r);
   if (a.group === 'stocks') return [T('Stock'), r.qty && T('{n} shares', { n: fmtQty(r.qty) })].filter(Boolean).join(' · ');
   if (a.group === 'mf' && a.sip) { const n = sipNext(a); return [T('SIP'), fmt(n ? n.amount : a.sip.amount, a.currency), sipFreqText(a.sip), n && T('next {date}', { date: fullDate(n.date) })].filter(Boolean).join(' · '); }
   if (a.group === 'mf') return [T('Fund'), r.qty && T('{n} units', { n: fmtQty(r.qty) })].filter(Boolean).join(' · ');
@@ -567,6 +574,7 @@ function investLine(r) {
 const stateMark = { done: ['ok', '✓'], skipped: ['', '–'], paused: ['', '‖'], due: ['due', '!'], upcoming: ['', '·'] };
 function investExtras(r) {
   const a = r.a; if (r.sold) return '';
+  if (a.pf) return pfExtras(r);
   if (a.group === 'stocks') {
     const u = r.unit, q = u && u.market ? priceCache()['st:' + a.code] : null;
     return `${a.code && !stockKey() ? `<div class="banner" style="margin-bottom:10px"><span>${icon('alert')}</span><span><b>${eT('A live price needs a free key')}</b><small>${eT('Set it up once under Prices.')}</small></span><button class="btn sm" data-x="inv-prices">${eT('Prices')}</button></div>` : ''}${r.avg ? `<div class="card pad" style="margin-bottom:12px"><div class="srow"><span>${eT('Average cost per share')}</span><b>${esc(fmt(Math.round(r.avg), a.currency))}</b></div></div>` : ''}${a.code && stockKey() ? `<div class="btns two" style="margin-bottom:10px"><button class="btn" data-x="inv-prices">${eT('Prices')} · ${eT('Key saved')}</button></div>` : ''}`;
@@ -597,9 +605,9 @@ function investExtras(r) {
 }
 function investActions(r) {
   const a = r.a;
+  if (a.pf) return pfActions() + pfHistory(a);
   if (a.group === 'bonds' && a.bond) return `<button class="cta" data-x="inv-int">${eT('Interest received')}</button><div class="btns two"><button class="btn" data-x="inv-mature">${eT('Matured or sold')}</button><button class="btn" data-x="value">${eT('Update value')}</button></div>`;
-  if (a.group === 'mf' && !a.sip) return `<button class="cta" data-x="inv-fund">${eT('Buy more')}</button><div class="btns two"><button class="btn" data-x="value">${eT('Set price')}</button><button class="btn" data-x="sell">${eT('Sell')}</button></div><div class="btns two"><button class="btn" data-x="inv-sip">${icon('repeat')} ${eT('Start an SIP')}</button></div>`;
-  if (a.group === 'mf' && a.sip) return `<button class="cta" data-x="inv-fund">${eT('Buy more')}</button><div class="btns two"><button class="btn" data-x="value">${eT('Set price')}</button><button class="btn" data-x="sell">${eT('Sell')}</button></div>`;
+  if (a.group === 'mf') return `<button class="cta" data-x="inv-fund">${eT('Buy more')}</button><div class="btns two"><button class="btn" data-x="value">${eT('Set price')}</button><button class="btn" data-x="sell">${eT('Sell')}</button></div>`;
   return '';
 }
 async function investClick(id, x, t) {

@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
 const assert = require('assert');
 const fs = require('fs');
 const { start } = require('./serve');
-const { makeDrive, newDevice } = require('./harness');
+const { openSettings, makeDrive, newDevice } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 
 (async () => {
@@ -39,10 +39,10 @@ let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', 
   console.log('Reset app cache');
   await p.evaluate(() => { put('entries', { id: 'keep', bookId: 'my-money', type: 'expense', desc: 'Keep me', amount: 100, paidBy: me().id, split: {}, method: 'equal', date: isoDay(Date.now()), cat: '🧾', note: '', createdAt: now() }); });
   await p.waitForSelector('.nav');
-  await p.click('.top .iconbtn[data-act=settings]'); await p.click('[data-x=upd-check]'); await p.waitForTimeout(300);
+  await openSettings(p, 'common'); await p.click('[data-act=set-upd-check]'); await p.waitForTimeout(300);
   ok(/latest/i.test(await p.innerText('#toast')), 'Check for updates reports the latest version');
   await p.evaluate(() => { window.__mark = 1; });
-  await p.click('[data-x=upd-reset]'); await p.waitForSelector('.dlg');
+  await p.click('[data-act=set-upd-reset]'); await p.waitForSelector('.dlg');
   await Promise.all([p.waitForEvent('load'), p.click('.dlg [data-x=ok]')]);
   await p.waitForSelector('.nav');
   ok(await p.evaluate(() => window.__mark === undefined), 'Reset reloads the app');

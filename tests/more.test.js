@@ -1,7 +1,7 @@
 // The More tab (Insights, Friends & family, Appearance, Notifications) and the Friends & family screen.
 const { chromium } = require('playwright');
 const { start } = require('./serve');
-const { makeDrive, newDevice, layoutDetect, pick, signIn } = require('./harness');
+const { openSettings, makeDrive, newDevice, layoutDetect, pick, signIn } = require('./harness');
 let pass = 0; const failures = [];
 const ok = (c, m) => { if (c) pass++; else failures.push(m); console.log(c ? '  ✓' : '  ✗', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
@@ -20,34 +20,36 @@ const home = async p => { await p.evaluate(() => { location.hash = ''; }); await
 
   console.log('The More menu');
   await p.click('.dock [data-act=more]'); await p.waitForSelector('.more-list');
-  eq(await p.$$eval('.more-list .cur-row b', e => e.map(x => x.textContent)), ['Insights', 'Friends & family', 'Appearance', 'Notifications'], 'Insights, Friends & family, Appearance and Notifications (Settings is the gear on every screen)');
+  eq(await p.$$eval('.more-list .cur-row b', e => e.map(x => x.textContent)), ['Insights', 'Friends & family', 'Settings'], 'Insights, Friends & family and Settings (Notifications is the bell on every screen)');
   eq(await p.evaluate(layoutDetect), [], 'the menu fits the screen');
   await p.click('.more-list [data-x=insights]'); await p.waitForSelector('.dock .nav-m.on');
   ok(await p.evaluate(() => location.hash === '#insights' && document.querySelector('.dock .nav-m').classList.contains('on')), 'Insights opens, and More stays highlighted');
   await p.click('.dock [data-act=more]'); await p.click('.more-list [data-x=people]'); await p.waitForFunction(() => location.hash === '#people' && /no one yet/i.test(document.querySelector('main').innerText));
-  ok((await p.$$('[data-act=add-person]')).length === 1 && /no one yet/i.test(await p.innerText('main')) && await p.evaluate(() => location.hash === '#people' && document.querySelector('.dock .nav-m').classList.contains('on')), 'Friends & family opens with an invitation to add someone');
+  ok((await p.$$('[data-act=add-person]')).length >= 1 && /no one yet/i.test(await p.innerText('main')) && await p.evaluate(() => location.hash === '#people' && document.querySelector('.dock .nav-m').classList.contains('on')), 'Friends & family opens with an invitation to add someone');
   await home(p);
 
-  console.log('Appearance, Notifications, Settings');
-  await p.click('.dock [data-act=more]'); await p.click('.more-list [data-x=appearance]'); await p.waitForSelector('#accents');
-  await p.click('[data-x=accent][data-v=teal]'); eq(await p.evaluate(() => S.meta.accent), 'teal', 'Appearance changes the accent colour');
-  await p.click('.sheet [data-x=back]'); await p.waitForSelector('.more-list'); ok(true, 'Back from Appearance returns to the More menu');
-  await p.click('.more-list [data-x=notifications]'); await p.waitForSelector('[data-x=n-on]');
-  ok(await p.isVisible('[data-x=n-bills]') && !(await p.$('#accents')), 'Notifications has its own switches');
-  await p.click('.sheet [data-x=back]'); await p.waitForSelector('.more-list'); ok(true, 'and Back from Notifications returns to More instead of closing it'); await p.click('.sheet [data-x=close]');
-  await p.click('.top [data-act=settings]'); await p.waitForSelector('[data-x=lang]');
-  ok(!(await p.$('#accents')) && !(await p.$('[data-x=n-on]')), 'Settings no longer repeats them');
-  await p.click('.sheet [data-x=close]');
+  console.log('Settings and Notifications are pages');
+  await p.click('.dock [data-act=more]'); await p.click('.more-list [data-x=settings]'); await p.waitForSelector('.settings .fold.open');
+  ok(await p.evaluate(() => location.hash === '#settings' && document.querySelector('.dock .nav-m').classList.contains('on')), 'Settings opens as a page from More, and More stays highlighted');
+  await p.click('.fold-h[data-v=appearance]'); await p.waitForSelector('[data-act=set-theme]');
+  await p.click('[data-act=set-accent][data-v=teal]'); eq(await p.evaluate(() => S.meta.accent), 'teal', 'Appearance changes the accent colour');
+  await p.click('[data-act=set-theme][data-v=dark]'); eq(await p.evaluate(() => [document.documentElement.dataset.theme, S.meta.theme]), ['dark', 'dark'], 'a chosen theme is applied at once');
+  await p.click('[data-act=set-theme][data-v=system]'); eq(await p.evaluate(() => document.documentElement.dataset.theme || null), null, 'System follows the device again');
+  await p.click('.fold-h[data-v=notifications]'); await p.waitForSelector('[data-act=set-n-on]');
+  ok(await p.isVisible('[data-act=set-n-bills]') && !(await p.$('[data-act=set-accent]')), 'Notifications has its own switches, and only one section is open at a time');
+  await p.click('.top .bell'); await p.waitForFunction(() => location.hash === '#notifications'); ok(true, 'the bell opens the Notifications page'); await p.waitForFunction(() => document.querySelector('.top h1') && document.querySelector('.top h1').textContent === 'Notifications'); ok(!(await p.$('.top .bell')), 'which has no bell of its own');
+  await p.evaluate(() => { location.hash = ''; });
+  ok(!(await p.$('.top [data-act=settings]')), 'and there is no gear: Settings lives in More and in the rail');
 
   console.log('Friends & family screen');
   await p.evaluate(() => { location.hash = 'people'; }); await p.waitForSelector('[data-act=add-person]');
-  await p.click('.top [data-act=add-person]'); await p.waitForSelector('#pn');
+  await p.click('[data-act=add-person]'); await p.waitForSelector('#pn');
   await p.click('.sheet [data-x=psave]'); ok(/Enter a name/i.test(await p.innerText('#toast')), 'a name is needed');
   await p.fill('#pn', 'Dilip'); await p.click('[data-x=pgroup][data-v=family]'); await p.click('.sheet [data-x=psave]'); await p.waitForSelector('.prow');
   eq(await p.evaluate(() => live('people').filter(x => !x.isMe).map(x => [x.name, x.group])), [['Dilip', 'family']], 'the person is saved in Family');
-  ok(/Family/.test(await p.innerText('main')) && /Dilip/.test(await p.innerText('main')) && /no transfers yet/i.test(await p.innerText('main')), 'and listed under Family');
+  ok(/Family/i.test(await p.innerText('main')) && /Dilip/.test(await p.innerText('main')) && /no transfers yet/i.test(await p.innerText('main')), 'and listed under Family');
   await p.click('[data-act=edit-person]'); await p.fill('#pn', 'Dilip K'); await p.click('[data-x=pgroup][data-v=friends]'); await p.click('.sheet [data-x=psave]');
-  await p.waitForFunction(() => /Friends/.test(document.querySelector('main').innerText));
+  await p.waitForFunction(() => /Friends/i.test(document.querySelector('main').innerText));
   eq(await p.evaluate(() => live('people').filter(x => !x.isMe).map(x => [x.name, x.group])), [['Dilip K', 'friends']], 'name and group can be changed');
 
   console.log('Using the person, and what stops a removal');
@@ -77,13 +79,14 @@ const home = async p => { await p.evaluate(() => { location.hash = ''; }); await
 
   console.log('Sync now');
   const SG = (await dev({ width: 390, height: 844 })).p; await signIn(SG);
-  await SG.click('.top [data-act=settings]'); await SG.click('[data-x=sync]');
+  await openSettings(SG, 'account'); await SG.click('[data-act=set-sync]');
   await SG.waitForFunction(() => /Synced/.test(document.querySelector('#toast').innerText));
-  ok(await SG.isVisible('.overlay [data-x=out]'), 'Sync now keeps Settings open and finishes there');
+  ok(await SG.isVisible('[data-act=set-out]'), 'Sync now keeps Settings open and finishes there');
 
   console.log('On a laptop');
   const L = (await dev({ width: 1280, height: 800 })).p;
   eq(await L.$$eval('.dock .nav-i', e => e.filter(x => x.offsetParent).map(x => x.querySelector('span').textContent)), ['Home', 'Transactions', 'Money', 'Insights', 'Friends & family'], 'the rail lists Insights and Friends & family directly');
+  ok(await L.isVisible('.nav .nav-set') && /Settings/.test(await L.innerText('.nav .nav-set')), 'and Settings sits at the bottom of the rail');
   await L.click('.dock [data-v=people]'); await L.waitForSelector('.empty'); await L.waitForSelector('.dock [data-v=people].on'); ok(await L.evaluate(() => location.hash === '#people' && document.querySelector('.dock [data-v=people]').classList.contains('on')), 'and highlights the one you are on');
   await L.click('.dock [data-v=insights]'); await L.waitForFunction(() => location.hash === '#insights'); ok(true, 'Insights is one click away');
 

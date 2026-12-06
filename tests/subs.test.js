@@ -79,8 +79,8 @@ const sub = name => { const r = subReport().find(x => x.s.name === name); return
   console.log('Reminders');
   await p.evaluate(() => { location.hash = 'accounts'; }); await p.waitForSelector('#worth');
   ok(/Fitness club/.test(await p.innerText('main')) && /Overdue by 3 days/.test(await p.innerText('main')), 'the Money screen lists what is due');
-  await p.evaluate(() => { location.hash = ''; }); await p.waitForSelector('.banner.sub'); ok(/Fitness club payment overdue by 3 days/.test(await p.innerText('.banner.sub')), 'Home reminds me');
-  await p.click('.banner.sub'); await p.waitForSelector('#sview'); ok(true, 'and opens it'); await close();
+  await p.evaluate(() => { location.hash = 'notifications'; }); await p.waitForSelector('[data-act=notif-item]:has-text("Fitness club")'); ok(/Overdue 3d/.test(await p.innerText('main')), 'Notifications lists it');
+  await p.click('[data-act=notif-item]:has-text("Fitness club")'); await p.click('.sheet [data-x=go]'); await p.waitForSelector('#sview'); ok(true, 'and opens it'); await close();
   eq(await p.evaluate(() => { Object.defineProperty(Notification, 'permission', { get: () => 'granted', configurable: true }); S.meta.notif = { on: true }; return alertCandidates().filter(x => x.key.startsWith('sub:')).map(x => [x.title, x.key.split(':').pop()]); }),
     [['Fitness club payment overdue by 3 days', 'late0']], 'an overdue one raises a notification');
   eq(await p.evaluate(() => { const s = subList().find(x => x.name === 'Netflix'), keys = [], due = subReport().find(r => r.id === s.id).next;

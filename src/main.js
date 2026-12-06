@@ -65,8 +65,15 @@ document.addEventListener('click', e => {
   else if (a === 'edit-account') accountSheet(d.id);
   else if (a === 'review-transfers') transferSheet();
   else if (a === 'setlang') setLang(d.v);
-  else if (a === 'settings') settingsSheet();
-  else if (a === 'sync-now') { if (!S.meta.wasSignedIn) { if (clientId()) settingsSheet(); else toast(T('Saved on this device · Google backup not enabled')); } else if (!navigator.onLine) toast(T('Offline — changes will sync later')); else sync(true).then(() => toast(S.sync.state === 'err' ? T('Sync failed: {e}', { e: S.sync.error }) : T('Synced ✓'))); }
+  else if (a === 'settings') go('settings');
+  else if (a === 'notifs') go('notifications');
+  else if (a === 'ntab') go(d.v === 'due' ? 'notifications' : 'notifications/' + d.v);
+  else if (a === 'notif-item') noteItemSheet(d.key);
+  else if (a === 'rem-add') remForm();
+  else if (a === 'rem-open') remSheet(d.id);
+  else if (a === 'settings-open') go('settings/' + d.v);
+  else if (a.startsWith('set-')) settingsAct(a.slice(4), t, d);
+  else if (a === 'sync-now') { if (!S.meta.wasSignedIn) { if (clientId()) go('settings/account'); else toast(T('Saved on this device · Google backup not enabled')); } else if (!navigator.onLine) toast(T('Offline — changes will sync later')); else sync(true).then(() => toast(S.sync.state === 'err' ? T('Sync failed: {e}', { e: S.sync.error }) : T('Synced ✓'))); }
   else if (a === 'new-book') bookSheet();
   else if (a === 'setup-cur') pickCurrency(S.ui.setupDraft.cur).then(c => { if (c) { S.ui.setupDraft.cur = c; render(); } });
   else if (a === 'setup-done') finishSetup();
@@ -149,6 +156,6 @@ if ('serviceWorker' in navigator) {
 S.doc = sanitizeDoc(S.doc); ensureMe(); if ([unifyMe(), adoptAccounts(S.doc)].some(Boolean)) { markDirty(); persist(); } ensurePersonal();
 if (!S.meta.owner && S.meta.user && S.meta.user.email) S.meta.owner = S.meta.user.email;    // signed in before accounts were tracked
 if (isStandalone()) document.documentElement.classList.add('standalone');       // pull to refresh replaces the browser's own
-applyAccent();
+applyAccent(); applyTheme();
 route(); materializeRecurring(); checkAlerts(true);
 autoSync();

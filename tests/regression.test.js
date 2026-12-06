@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
 const assert = require('assert');
 const fs = require('fs'), os = require('os'), path = require('path');
 const { start } = require('./serve');
-const { makeDrive, newDevice, signIn, more, pick } = require('./harness');
+const { openSettings, makeDrive, newDevice, signIn, more, pick } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -178,11 +178,11 @@ const addBook = p => p.evaluate(() => {
 
   console.log('No demo data in the app');
   ({ p } = await dev());
-  const demoButtons = async () => { await p.click('.top .iconbtn[data-act=settings]'); const r = await p.evaluate(() => [typeof loadSampleData, document.querySelectorAll('[data-x=sample-load]').length, document.querySelectorAll('[data-x=sample-clear]').length, document.querySelectorAll('[data-x=import]').length]); return r; };
+  const demoButtons = async () => { await openSettings(p, 'common'); const r = await p.evaluate(() => [typeof loadSampleData, document.querySelectorAll('[data-act=set-sample-load]').length, document.querySelectorAll('[data-act=set-sample-clear]').length, document.querySelectorAll('[data-act=set-import]').length]); return r; };
   eq(await demoButtons(), ['undefined', 0, 0, 1], 'Settings offers Import, and no way to load made-up data');
-  await p.click('.overlay [data-x=close]'); await addMine(p, 'real'); await addMine(p, 'smp-e-1');           // left over from an earlier version
+  await addMine(p, 'real'); await addMine(p, 'smp-e-1');           // left over from an earlier version
   eq((await demoButtons())[2], 1, 'demo data loaded earlier can still be removed');
-  await p.click('[data-x=sample-clear]'); eq(await p.evaluate(() => live('entries').map(e => e.id)), ['real'], 'removing it keeps your own entries');
+  await p.click('[data-act=set-sample-clear]'); eq(await p.evaluate(() => live('entries').map(e => e.id)), ['real'], 'removing it keeps your own entries');
 
   console.log('Offline cache');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sbsw-')), root = path.join(__dirname, '..');

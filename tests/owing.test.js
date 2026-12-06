@@ -83,8 +83,8 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
   eq(await p.evaluate(item, 'Phone EMI'), { side: 'borrowed', group: 'emi', given: 10800000, back: 0, left: 10800000, settled: false, cur: 'INR', paid: 0, due: await day(2) }, 'everything still to pay is owed');
   eq(await p.evaluate(books), { ...beforeLoan, in: beforeLoan.in + 10000000, bank: beforeLoan.bank + 10000000, have: beforeLoan.have + 10000000, worth: beforeLoan.worth - 800000 }, 'the money arrives as income, and the charges lower net worth');
   ok(await p.evaluate(() => /Phone EMI/.test(document.querySelector('#app').innerText)), 'listed under Borrowed');
-  await p.click('.nav [data-v=home]'); await p.waitForSelector('.banner.due'); ok(/Payment to Phone EMI due in 2 days/.test(await p.innerText('.banner.due')), 'Home reminds me before the instalment is due');
-  await p.click('.banner.due'); await p.waitForSelector('#oview'); ok(/0 of 12 paid/.test(await p.innerText('#oview')), 'and opens it');
+  await p.evaluate(() => { location.hash = 'notifications'; }); await p.waitForSelector('[data-act=notif-item]:has-text("Phone EMI")'); ok(/Phone EMI/.test(await p.innerText('main')) && /Due in 2d/.test(await p.innerText('main')), 'Notifications lists it before the instalment is due');
+  await p.click('[data-act=notif-item]:has-text("Phone EMI")'); await p.click('.sheet [data-x=go]'); await p.waitForSelector('#oview'); ok(/0 of 12 paid/.test(await p.innerText('#oview')), 'and opens it');
   await p.click('#oview [data-x=back]'); eq(await p.inputValue('#m-amount'), '9000.00', 'the instalment is filled in'); await save(); await p.waitForSelector('#oview');
   const second = await p.evaluate(() => addMonthsTo(isoDay(Date.now() + 2 * 864e5), 1));
   eq(await p.evaluate(item, 'Phone EMI').then(r => [r.paid, r.left, r.due]), [1, 9900000, second], 'one paid; the next date moves on a month');
