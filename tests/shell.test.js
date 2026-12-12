@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
-const { openSettings, makeDrive, newDevice, signIn, layoutDetect, addDemoData, more, pick, attach, closeAttach } = require('./harness');
+const { openSettings, makeDrive, newDevice, signIn, backup, restore, layoutDetect, addDemoData, more, pick, attach, closeAttach } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 
@@ -76,15 +76,10 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await q.waitForSelector('.nav [data-v=transactions].on'); await q.evaluate(() => window.scrollTo({ top: 600, behavior: 'instant' }));
   await q.evaluate(() => { document.querySelector('#toast').textContent = ''; }); await swipe(260); eq(await said(), '', 'further down the page a pull only scrolls');
   await q.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' })); await q.waitForTimeout(300);
-  await signIn(q); await q.waitForFunction(() => !syncing && !S.meta.dirty);
-  const other = drive.byName('splitbook-data.json'), doc = JSON.parse(other.body.toString('utf8'));
-  doc.entries.far = { id: 'far', bookId: 'my-money', type: 'expense', desc: 'From the other phone', amount: 4200, paidBy: Object.keys(doc.people)[0], split: {}, method: 'equal', date: await q.evaluate(() => isoDay(Date.now())), cat: '🧾', note: '', createdAt: Date.now(), updatedAt: Date.now() };
-  other.body = Buffer.from(JSON.stringify(doc)); other.version++;
-  await swipe(260); await settled(); await q.waitForSelector('main .tx:has-text("From the other phone")');
-  eq(await said(), 'Synced ✓', 'signed in: a pull brings in changes from another device');
-  await R.ctx.setOffline(true); await swipe(260); await settled(); ok(/Offline/.test(await said()), 'offline it says changes will sync later'); await R.ctx.setOffline(false);
-  await q.evaluate(() => { S.meta.token = null; S.meta.tokenExp = 0; silentFailed = true; }); await swipe(260); await settled();
-  ok(/tap to reconnect/.test(await said()), 'an expired sign-in is reported, without opening Google');
+  await signIn(q); const before = drive.files.size;
+  await q.evaluate(() => { document.querySelector('#toast').textContent = ''; }); await swipe(260); await settled(); eq(await said(), 'Refreshed', 'signed in: a pull only refreshes — it never touches Drive');
+  eq(drive.files.size, before, 'and nothing is uploaded or downloaded');
+  await q.evaluate(() => { document.querySelector('#toast').textContent = ''; }); await R.ctx.setOffline(true); await swipe(260); await settled(); ok(/offline/i.test(await said()), 'offline it says so'); await R.ctx.setOffline(false);
 
   const T2 = await dev({ ctx: { hasTouch: true } }), tab = await T2.ctx.newCDPSession(T2.p);
   await swipe(260, { page: T2.p, session: tab });
@@ -97,24 +92,18 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await z.send('Input.synthesizeTapGesture', { x: 195, y: 400, tapCount: 2, gestureSourceType: 'touch' }); await Z.p.waitForTimeout(400);
   eq(await scale(), 1, 'nor does a double tap');
   eq(await Z.p.evaluate(() => { const g = new Event('gesturestart', { bubbles: true, cancelable: true }); document.body.dispatchEvent(g); return [g.defaultPrevented, getComputedStyle(document.body).touchAction]; }), [true, 'pan-x pan-y'], 'iPhone pinch gestures are stopped and only scrolling is allowed');
-
-  console.log('Automatic sync: no timer — only when you come back to the app on Home');
+  console.log('Nothing reaches Drive by itself');
   const sd = makeDrive(), Y = (await newDevice(b, URL, sd)); devs.push(Y); const y = Y.p;
-  await signIn(y); await y.waitForFunction(() => !syncing && !S.meta.dirty);
+  await signIn(y);
   const writes = () => sd.uploads, wait = ms => y.waitForTimeout(ms);
   const change = id => y.evaluate(id => put('people', { id, name: id, createdAt: 1 }), id);
-  let n = writes(); await change('one'); await wait(4000); eq(writes() - n, 0, 'a change is not uploaded on a timer');
-  await y.evaluate(() => { lastRun = 0; }); await wait(3500); eq(writes() - n, 0, 'not even once 30 seconds have passed: pulling down, or Sync now, does it');
-  for (const [where, hash] of [['Transactions', 'transactions'], ['Money', 'accounts'], ['Insights', 'insights']]) {
-    await y.evaluate(h => { location.hash = h; }, hash); await y.waitForFunction(h => S.ui.view === h, hash); await y.evaluate(() => { lastRun = 0; window.dispatchEvent(new Event('focus')); }); await wait(1500); eq(writes() - n, 0, `never from ${where}`);
+  let n = writes(); await change('one'); await wait(3000); eq(writes() - n, 0, 'a change is not uploaded on a timer');
+  for (const [where, hash] of [['Home', ''], ['Transactions', 'transactions'], ['Money', 'accounts'], ['Insights', 'insights'], ['Settings', 'settings']]) {
+    await y.evaluate(h => { location.hash = h; route(); window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('online')); document.dispatchEvent(new Event('visibilitychange')); }, hash); await wait(1200); eq(writes() - n, 0, `coming back to ${where} uploads nothing`);
   }
-  await y.evaluate(() => { location.hash = ''; }); await y.waitForFunction(() => S.ui.view === 'home'); await y.evaluate(() => { entrySheet(null, null, 'my-money'); lastRun = 0; window.dispatchEvent(new Event('focus')); }); await wait(1500); eq(writes() - n, 0, 'nor while an entry is being typed');
-  await y.evaluate(() => { closeSheet(); location.hash = 'settings'; route(); lastRun = 0; window.dispatchEvent(new Event('focus')); }); await wait(1500); eq(writes() - n, 0, 'nor with Settings open');
-  await y.evaluate(() => { closeSheet(); location.hash = ''; route(); lastRun = 0; window.dispatchEvent(new Event('focus')); }); await y.waitForFunction(() => !S.meta.dirty && !syncing, null, { timeout: 8000 }); eq(writes() - n, 1, 'coming back to Home it goes up');
-  n = writes(); await change('two'); await y.evaluate(() => { window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('online')); }); await wait(1500); eq(writes() - n, 0, 'coming back again before 30 seconds are up does not sync again');
-  await y.evaluate(() => { lastRun = now() - 31000; window.dispatchEvent(new Event('focus')); }); await y.waitForFunction(() => !S.meta.dirty, null, { timeout: 8000 }); ok(true, 'it does once they are');
-  n = writes(); await y.evaluate(() => { location.hash = 'insights'; }); await change('three'); await openSettings(y, 'account'); await y.click('[data-act=set-sync]'); await y.waitForFunction(() => !S.meta.dirty && !syncing); eq(writes() - n, 1, '“Sync now” in Settings works from any screen');
-  eq(await y.evaluate(() => [!!document.querySelector('#status'), document.querySelector('#syncnote')]), [false, null], 'no badge on any screen');
+  eq(sd.files.size, 0, 'Drive stays empty until Backup is tapped');
+  n = writes(); await openSettings(y, 'account'); await y.click('[data-act=set-backup]'); await y.waitForFunction(() => !backingUp && !S.meta.dirty); eq(writes() - n, 1, '“Backup” in Settings uploads once');
+  eq(await y.evaluate(() => [!!document.querySelector('#status'), document.querySelector('#syncnote')]), [false, null], 'no sync badge on any screen');
 
   console.log('Accent colour');
   const contrast = () => y.evaluate(() => {
@@ -144,12 +133,12 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   const fill = page => page.evaluate(async () => { put('entries', { id: 'keep', bookId: 'my-money', type: 'expense', desc: 'Keep me', amount: 100, paidBy: me().id, split: {}, method: 'equal', date: isoDay(Date.now()), cat: '🧾', note: '', createdAt: now() });
     await rcDB.put({ id: 'r1', blob: new Blob(['x']), name: 'r', type: 'image/jpeg', size: 1, up: 0, ts: now() }); localStorage.setItem('sb.viewcur', 'INR'); });
   const held = page => page.evaluate(async () => [live('entries').length, S.meta.wasSignedIn, !!(await rcDB.get('r1'))]);
-  await fill(x); await signIn(x); await x.waitForFunction(() => !syncing && !S.meta.dirty); await x.evaluate(() => syncReceipts()); await x.waitForTimeout(300);
+  await fill(x); await signIn(x); await backup(x); await x.waitForTimeout(300);
   ok(ed.files.size >= 2, 'data and a receipt are in Drive');
   const tab2 = await E1.ctx.newPage(); await tab2.goto(URL); await tab2.waitForSelector('.nav');
   await openSettings(x, 'common'); await x.click('[data-act=set-erase]');
   eq(await x.$$eval('#escope .pc', e => e.map(b => [b.textContent, b.classList.contains('on')])), [['This device and Google Drive', true], ['Only this device', false]], 'signed in: Drive too, or only this device');
-  ok(/other devices first/.test(await x.innerText('#erase')), 'it warns about other devices');
+  ok(/every device in this Google account/.test(await x.innerText('#erase')), 'it says every device’s backup goes too');
   await x.click('#erase [data-x=go]'); await x.click('.dlg [data-x=no]'); eq((await held(x))[0], 1, 'cancelling erases nothing');
   await E1.ctx.setOffline(true); await x.click('#erase [data-x=go]'); ok(/offline/i.test(await x.innerText('#toast')), 'offline it will not claim to erase Drive'); await E1.ctx.setOffline(false);
   ed.failDelete = true; await x.click('#erase [data-x=go]'); await x.click('.dlg [data-x=ok]'); await x.waitForFunction(() => /Could not erase/.test(document.querySelector('#toast').textContent));
@@ -160,11 +149,11 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await tab2.waitForFunction(() => typeof S !== 'undefined' && live('entries').length === 0, null, { timeout: 8000 }); await x.waitForTimeout(4000);
   eq([ed.files.size, await x.evaluate(() => live('entries').length), await tab2.evaluate(() => live('entries').length)], [0, 0, 0], 'another open tab starts afresh and brings nothing back');
   await tab2.close();
-  await fill(x); await signIn(x); await x.waitForFunction(() => !syncing && !S.meta.dirty); await x.evaluate(() => syncReceipts()); await x.waitForFunction(() => !rcSyncing); await x.waitForTimeout(300); const kept = ed.files.size;
-  await openSettings(x, 'common'); await x.click('[data-act=set-erase]'); await x.click('#escope [data-v="false"]'); ok(/copy in Google Drive stays/.test(await x.innerText('#erase')), 'only this device: it says the Drive copy stays');
+  await fill(x); await signIn(x); await backup(x); await x.waitForFunction(() => !rcSyncing); await x.waitForTimeout(300); const kept = ed.files.size;
+  await openSettings(x, 'common'); await x.click('[data-act=set-erase]'); await x.click('#escope [data-v="false"]'); ok(/backups in Google Drive stay/.test(await x.innerText('#erase')), 'only this device: it says the Drive backups stay');
   await Promise.all([x.waitForEvent('load'), (async () => { await x.click('#erase [data-x=go]'); await x.click('.dlg [data-x=ok]'); })()]); await x.waitForSelector('.nav');
   eq([ed.files.size, (await held(x)).slice(0, 2)], [kept, [0, false]], 'the device is cleared and signed out; Drive is untouched');
-  await signIn(x); await x.waitForFunction(() => live('entries').length === 1); ok(true, 'signing in again brings it back');
+  await signIn(x); await restore(x); await x.waitForFunction(() => live('entries').length === 1); ok(true, 'signing in and restoring brings it back');
   const E2 = (await dev()).p; await openSettings(E2, 'common'); await E2.click('[data-act=set-erase]'); eq(await E2.locator('#escope').count(), 0, 'not signed in: just this device');
 
   console.log('About and privacy pages');

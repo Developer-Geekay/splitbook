@@ -20,11 +20,11 @@ function appKeys() {
     if (n.id.name === 'PURPOSES' || n.id.name === 'GROUPS') n.init.elements.forEach(el => lit(el.elements[1]));
   } });
   walk.simple(ast, { CallExpression(n) { const c = n.callee; if (c.type !== 'Identifier') return; if (['T', 'eT', 'hT'].includes(c.name)) lit(n.arguments[0]); if (c.name === 'Tn') { lit(n.arguments[1]); lit(n.arguments[2]); } } });
-  ['week', 'month', 'year', 'Language', 'Language changed', 'you', 'last sync'].forEach(k => keys.add(k));
+  ['week', 'month', 'year', 'Language', 'Language changed', 'you'].forEach(k => keys.add(k));
   for (const m of src.match(/const (?:CATS|INCOME_CATS) = \[.*\];/g)) for (const x of m.match(/'([A-Za-z ]+)'\]/g) || []) keys.add(x.slice(1, -2));
   return [...keys].filter(k => /[A-Za-z]/.test(k));
 }
-const ALLOW = /^(SplitBook|Google|Drive|PDF|pdf|Safari|English|Hindi|Bengali|Marathi|Telugu|Tamil|[A-Z]{2,5})$/;   // brand/format words + the English sub-labels in the language picker
+const ALLOW = /^(SplitBook|Google|Drive|PDF|pdf|Safari|Windows|Chrome|Edge|Firefox|Android|iPhone|iPad|Mac|Linux|Opera|Chromebook|iPod|English|Hindi|Bengali|Marathi|Telugu|Tamil|[A-Z]{2,5})$/;   // brand/format words + the English sub-labels in the language picker
 const collect = () => { const at = [...document.querySelectorAll('[placeholder],[aria-label],[title],[alt]')].map(e => ['placeholder', 'aria-label', 'title', 'alt'].map(a => e.getAttribute(a) || '').join(' ')).join(' ');
   return document.body.innerText + ' ' + at + ' ' + ((document.querySelector('#toast') || {}).innerText || ''); };
 
@@ -35,8 +35,8 @@ const collect = () => { const at = [...document.querySelectorAll('[placeholder],
   for (const l of LANGS) {
     const miss = keys.filter(k => !(I[l] && I[l][k])), empty = Object.entries(I[l]).filter(([, v]) => !String(v).trim()).map(([k]) => k);
     const ph = keys.filter(k => I[l][k] && JSON.stringify((k.match(/\{\w+\}/g) || []).sort()) !== JSON.stringify((I[l][k].match(/\{\w+\}/g) || []).sort()));
-    ok(!miss.length && !empty.length && !ph.length, `${NAMES[l]}: all ${keys.length} strings translated, none empty, placeholders intact ${miss.slice(0, 3)}${ph.slice(0, 3)}`);
-    ok(Object.keys(I[l]).every(k => keys.includes(k)), `${NAMES[l]}: no stale entries`);
+    ok(!miss.length && !empty.length && !ph.length, `${NAMES[l]}: all ${keys.length} strings translated, none empty, placeholders intact ${miss.slice(0, 8)}${ph.slice(0, 3)}`);
+    ok(Object.keys(I[l]).every(k => keys.includes(k)), `${NAMES[l]}: no stale entries ${Object.keys(I[l]).filter(k => !keys.includes(k)).slice(0, 12).join(" | ")}`);
   }
   ok(LANGS.every(l => /[ऀ-෿]/.test(I[l]['Add expense'])), 'each dictionary really is in its own script');
 
@@ -98,9 +98,8 @@ const collect = () => { const at = [...document.querySelectorAll('[placeholder],
     await pg.click('[data-act=tab][data-tab=members]'); await pg.click('[data-act=edit-book]'); await g('edit book'); await pg.click('[data-x=cur]'); await g('currency picker'); await pg.fill('#cq', 'zzzz'); await g('currency no match'); await closeAll();
     await pg.click('[data-act=edit-book]'); await pg.click('[data-x=del]'); await g('confirm delete'); await closeAll(); await nav('home');
     await openSettings(pg, 'appearance'); await g('settings'); await pg.click('[data-act=set-lang]'); await g('language picker'); await closeAll(); await pg.evaluate(() => { location.hash = ''; });
-    await pg.evaluate(() => { S.meta.wasSignedIn = true; S.meta.user = { name: 'आशा', email: 'a@b.c' }; S.meta.lastSync = Date.now(); persist(); }); await openSettings(pg, 'account'); await g('settings signed in'); await closeAll(); await pg.evaluate(() => { location.hash = ''; }); await pg.evaluate(() => { S.meta.wasSignedIn = false; persist(); });
+    await pg.evaluate(() => { S.meta.wasSignedIn = true; S.meta.user = { name: 'आशा', email: 'a@b.c' }; persist(); }); await openSettings(pg, 'account'); await g('settings signed in'); await closeAll(); await pg.evaluate(() => { location.hash = ''; }); await pg.evaluate(() => { S.meta.wasSignedIn = false; persist(); });
     await pg.evaluate(() => installSheet(true)); await g('install sheet'); await closeAll();
-    await pg.evaluate(() => { S.sync = { state: 'err', error: 'x' }; paintStatus(); }); await g('sync status'); await pg.evaluate(() => { S.sync = { state: 'idle', error: '' }; });
   };
   for (const l of LANGS) {
     const D = await dev({ width: 390 }); await seed(D.p); await D.p.evaluate(l => setLang(l), l);

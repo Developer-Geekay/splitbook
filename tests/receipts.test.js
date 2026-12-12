@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
-const { makeDrive, newDevice, signIn, more, pick, attach, closeAttach } = require('./harness');
+const { backup, restore, makeDrive, newDevice, signIn, more, pick, attach, closeAttach } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 
@@ -66,26 +66,26 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await p.keyboard.press('Escape'); ok(!(await p.$('.layer.rv')) && await p.isVisible('.sheet'), 'Esc closes the viewer, the entry form stays open');
   await closeAttach(p); await p.click('[data-x=close]');
 
-  console.log('Sync to Drive (and offline queue)');
-  await signIn(p);
-  ok(await settle(p), 'queue drains after sign-in');
+  console.log('Uploaded to Drive with Backup (and the offline queue)');
+  await signIn(p); eq(drive.count('receipt-'), 0, 'signing in uploads nothing'); await backup(p);
+  ok(await settle(p), 'queue drains with Backup');
   const photoRec = (await idbRecs(p))[0];
   const f = drive.byName('receipt-' + photoRec.id);
   ok(!!f && f.body.length === photoRec.size && f.mime === 'image/jpeg', `receipt uploaded to Drive as its own file (${f && f.body.length} bytes, ${f && f.mime})`);
-  ok(JSON.stringify(drive.doc()).length < 200000 && !JSON.stringify(drive.doc()).includes('base64'), 'main data file stays small — no image data inside');
+  ok(JSON.stringify(drive.doc()).length < 200000 && !JSON.stringify(drive.doc()).includes('base64'), 'the backup file stays small — no image data inside');
   eq((await idbRecs(p)).map(r => r.up), [1], 'local copy marked as uploaded');
   await A.ctx.setOffline(true);
   await p.click('.fab'); await p.fill('#ea', '75'); await p.fill('#ed', 'Offline receipt');
   await (await attach(p), p).setInputFiles('#rcam', { name: 'cam.jpg', mimeType: 'image/jpeg', buffer: photo }); await p.waitForSelector('.rc-th.img'); await closeAttach(p); await p.click('[data-x=save]');
   const offRec = (await idbRecs(p)).find(r => r.up === 0); ok(!!offRec, 'offline: receipt saved locally and queued');
   eq(drive.count('receipt-'), 1, 'nothing uploaded while offline');
-  await A.ctx.setOffline(false); await p.evaluate(() => sync(true));
-  ok(await settle(p), 'queue drains once online');
+  await A.ctx.setOffline(false); await backup(p);
+  ok(await settle(p), 'queue drains once online and backed up');
   eq(drive.count('receipt-'), 2, 'back online: the queued receipt uploads');
   await p.evaluate(async () => { await syncReceipts(); await syncReceipts(); }); eq(drive.count('receipt-'), 2, 'syncing again never uploads duplicates');
 
   console.log('Second device downloads on demand');
-  const B = await newDevice(b, URL, drive); await signIn(B.p);
+  const B = await newDevice(b, URL, drive); await signIn(B.p); await restore(B.p);
   eq((await idbRecs(B.p)).length, 0, 'device B starts with no receipt files');
   await B.p.evaluate(() => { location.hash = 'transactions'; }); await B.p.waitForSelector('main .tx');
   ok(await B.p.evaluate(() => [...document.querySelectorAll('.tx small')].some(e => e.querySelector('.ic') && /· 1$/.test(e.textContent.trim()))), 'B sees the receipt marker on the entry');

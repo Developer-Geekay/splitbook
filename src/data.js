@@ -5,9 +5,8 @@
 const emptyDoc = () => ({ v: 1, people: {}, books: {}, accounts: {}, entries: {}, subs: {}, assets: {}, prefs: {}, reminders: {} });
 const S = {
   doc: jget('sb.doc', null) || emptyDoc(),
-  meta: Object.assign({ fileId: null, lastSync: 0, dirty: false, user: null, clientId: '', token: null, tokenExp: 0, wasSignedIn: false, lang: null }, jget('sb.meta', {})),
+  meta: Object.assign({ lastBackup: 0, deviceId: '', deviceName: '', dirty: false, user: null, clientId: '', token: null, tokenExp: 0, wasSignedIn: false, lang: null }, jget('sb.meta', {})),
   ui: { view: 'home', bookId: null, tab: 'entries', limit: 40 },
-  sync: { state: 'idle', error: '' }, // idle | busy | err
 };
 if (!S.doc.prefs) S.doc.prefs = {}; if (!S.doc.reminders) S.doc.reminders = {};                                   // a file saved before settings were kept with the data
 LANG = S.meta.lang || detectLang(); try { document.documentElement.lang = LANG; } catch {}

@@ -3,12 +3,12 @@ const DOC = 'splitbook-data.json';
 function makeDrive() {
   const files = new Map(); let n = 1;
   return { files, downloads: 0, uploads: 0, nextId: () => 'F' + n++, byName: name => [...files.values()].find(f => f.name === name), count: prefix => [...files.values()].filter(f => f.name.startsWith(prefix)).length,
-    doc() { const f = this.byName(DOC); return f ? JSON.parse(f.body.toString('utf8')) : null; } };
+    doc() { const f = [...files.values()].find(x => x.name.startsWith('splitbook-backup-')) || this.byName(DOC); if (!f) return null; const d = JSON.parse(f.body.toString('utf8')); return d.format === 'splitbook-backup' ? d.doc : d; } };
 }
 function parseMultipart(req) {
   const ct = req.headers()['content-type'] || '', m = ct.match(/boundary=(.+)$/); if (!m) return null;
   const buf = req.postDataBuffer(), s = buf.toString('latin1'), parts = s.split('--' + m[1]).slice(1, -1).map(p => p.replace(/^\r\n/, '').replace(/\r\n$/, ''));
-  const [metaPart, dataPart] = parts, meta = JSON.parse(metaPart.slice(metaPart.indexOf('\r\n\r\n') + 4));
+  const [metaPart, dataPart] = parts, meta = JSON.parse(Buffer.from(metaPart.slice(metaPart.indexOf('\r\n\r\n') + 4), 'latin1').toString('utf8'));
   const mime = (dataPart.match(/^Content-Type:\s*([^\r\n]+)/i) || [])[1] || 'application/octet-stream';
   return { meta, mime, body: Buffer.from(dataPart.slice(dataPart.indexOf('\r\n\r\n') + 4), 'latin1') };
 }
@@ -28,15 +28,15 @@ async function newDevice(browser, appUrl, drive, opts = {}) {
   await ctx.route('https://www.googleapis.com/**', async r => {
     const req = r.request(), u = new URL(req.url()), m = req.method();
     if (u.pathname.endsWith('/userinfo')) return r.fulfill({ json: { email: 'a@b.c', name: 'Asha K', given_name: 'Asha' } });
-    if (m === 'GET' && u.pathname === '/drive/v3/files') { const q = decodeURIComponent(u.searchParams.get('q') || ''), name = (q.match(/name='([^']+)'/) || [])[1]; return r.fulfill({ json: { files: [...drive.files.values()].filter(f => name === undefined || f.name === name).map(f => ({ id: f.id })) } }); }
+    if (m === 'GET' && u.pathname === '/drive/v3/files') { const q = decodeURIComponent(u.searchParams.get('q') || ''), name = (q.match(/name='([^']+)'/) || [])[1], part = (q.match(/name contains '([^']+)'/) || [])[1]; return r.fulfill({ json: { files: [...drive.files.values()].filter(f => (name === undefined || f.name === name) && (part === undefined || f.name.includes(part))).map(f => ({ id: f.id, name: f.name, size: String(f.body.length), modifiedTime: new Date(f.modified || Date.now()).toISOString(), appProperties: f.props || {} })) } }); }
     if (m === 'DELETE' && /^\/drive\/v3\/files\/[^/]+$/.test(u.pathname)) { if (drive.failDelete) return r.fulfill({ status: 500, body: '' }); return drive.files.delete(u.pathname.split('/').pop()) ? r.fulfill({ status: 204, body: '' }) : r.fulfill({ status: 404, body: '' }); }
     if (m === 'GET' && /^\/drive\/v3\/files\/[^/]+$/.test(u.pathname)) {      // content (alt=media) or metadata
       const f = drive.files.get(u.pathname.split('/').pop()); if (!f) return r.fulfill({ status: 404, body: '' });
       if (u.searchParams.get('alt') !== 'media') return r.fulfill({ json: { version: String(f.version) } });
       drive.downloads++; return r.fulfill({ status: 200, contentType: f.mime, body: f.body });
     }
-    if (m === 'POST' && u.pathname === '/upload/drive/v3/files') { const p = parseMultipart(req), id = drive.nextId(); drive.uploads++; drive.files.set(id, { id, name: p.meta.name, mime: p.mime, body: p.body, version: 1 }); return r.fulfill({ json: { id, version: '1' } }); }
-    if (m === 'PATCH' && u.pathname.startsWith('/upload/drive/v3/files/')) { const f = drive.files.get(u.pathname.split('/').pop()); if (f) { drive.uploads++; f.body = req.postDataBuffer(); f.version++; } return r.fulfill({ json: { id: f && f.id, version: f && String(f.version) } }); }
+    if (m === 'POST' && u.pathname === '/upload/drive/v3/files') { const p = parseMultipart(req), id = drive.nextId(); drive.uploads++; drive.files.set(id, { id, name: p.meta.name, mime: p.mime, body: p.body, version: 1, props: p.meta.appProperties, modified: Date.now() }); return r.fulfill({ json: { id, version: '1' } }); }
+    if (m === 'PATCH' && u.pathname.startsWith('/upload/drive/v3/files/')) { const f = drive.files.get(u.pathname.split('/').pop()); if (f) { drive.uploads++; if (u.searchParams.get('uploadType') === 'multipart') { const p = parseMultipart(req); f.body = p.body; if (p.meta.appProperties) f.props = p.meta.appProperties; } else f.body = req.postDataBuffer(); f.version++; f.modified = Date.now(); } return r.fulfill({ json: { id: f && f.id, version: f && String(f.version) } }); }
     return r.fulfill({ status: 404, body: '' });
   });
   /* the price services are faked: `drive.prices` holds what they answer; without it they are unreachable */
@@ -64,7 +64,13 @@ async function newDevice(browser, appUrl, drive, opts = {}) {
   if (opts.init) await ctx.addInitScript(opts.init);
   await p.goto(appUrl); return { ctx, p };
 }
-async function signIn(p) { await p.evaluate(() => { S.meta.wasSignedIn = true; S.meta.user = { given_name: 'Asha' }; persist(); }); await p.evaluate(() => sync(true)); }
+/* Signing in changes no data. `backup` and `restore` are the Backup and Restore buttons: a device saves its own file, and another device restores from it. */
+async function signIn(p) { await p.evaluate(() => { S.meta.wasSignedIn = true; S.meta.user = { given_name: 'Asha', email: 'a@b.c' }; persist(); }); }
+async function backup(p) { const r = await p.evaluate(() => backupNow()); if (!r.ok) throw new Error('backup failed: ' + JSON.stringify(r)); return r; }
+/* What an Import does: `from`'s data merged into `to`, record by record, the newest edit winning. Two devices exchanging data both ways converge. */
+async function exchange(from, to) { const doc = await from.evaluate(() => JSON.parse(JSON.stringify(S.doc))); await to.evaluate(d => importBackup(d), doc); }
+/* Restores the newest backup that did not come from this device (or the one named). */
+async function restore(p, deviceName) { await p.evaluate(async n => { const all = await listBackups(), f = all.find(b => n ? b.name === n : !b.mine); if (!f) throw new Error('no backup to restore'); await restoreBackup(f); }, deviceName || null); }
 /* Noto Indic fonts (devDependencies) so Hindi/Bengali/Telugu/Tamil text is measured with real glyph widths, even on a bare CI runner. */
 const fs = require('fs'), path = require('path');
 const FONTS = [['Noto Sans Devanagari', 'devanagari'], ['Noto Sans Bengali', 'bengali'], ['Noto Sans Telugu', 'telugu'], ['Noto Sans Tamil', 'tamil']];
@@ -101,4 +107,4 @@ async function closeAttach(p) { if (await p.$('.layer #rcsheet')) { await p.clic
 async function pick(p, row, value) { await p.click('[data-x=' + row + ']'); await p.click('.layer .picker [data-v="' + value + '"]'); }
 /* The Settings page, with one section open (account, appearance, notifications or common). */
 async function openSettings(p, fold = 'common') { await p.evaluate(f => { location.hash = 'settings/' + f; route(); }, fold); await p.waitForSelector('.fold.open .fold-b'); }
-module.exports = { openSettings, more, pick, attach, closeAttach, makeDrive, newDevice, signIn, addIndicFonts, layoutDetect, skipSetup, appSource, addDemoData };
+module.exports = { exchange, backup, restore, openSettings, more, pick, attach, closeAttach, makeDrive, newDevice, signIn, addIndicFonts, layoutDetect, skipSetup, appSource, addDemoData };

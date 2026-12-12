@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
-const { openSettings, skipSetup, addDemoData, more, pick } = require('./harness');
+const { openSettings, skipSetup, addDemoData, more, pick, exchange } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 
@@ -106,24 +106,21 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   }
   ok(p.errors.length === 0, 'no JS errors during edit/delete flows: ' + p.errors.join(';'));
 
-  console.log('Other devices see changes quickly');
-  await p.evaluate(() => { S.meta.wasSignedIn = true; S.meta.user = { given_name: 'Asha' }; persist(); }); await p.evaluate(() => sync(true));
-  const B = await device(); await B.p.evaluate(() => { S.meta.wasSignedIn = true; persist(); }); await B.p.evaluate(() => sync(true));
+  console.log('Another device after data is moved across');
+  const B = await device(); await exchange(p, B.p);
   eq(await B.p.evaluate(() => live('books').filter(x => x.personal).length), 1, 'second device ends up with exactly one My money book');
   eq(await B.p.evaluate(() => monthStats(PERSONAL_ID, isoDay(Date.now()).slice(0, 7))), await p.evaluate(() => monthStats(PERSONAL_ID, isoDay(Date.now()).slice(0, 7))), 'income/expense totals identical on both devices');
   await B.p.click('.fab'); await B.p.fill('#ea', '300'); await B.p.fill('#ed', 'Snacks from B'); await B.p.click('[data-x=save]');
-  await B.p.evaluate(() => { lastRun = 0; autoSync(); }); await B.p.waitForFunction(() => !S.meta.dirty && !syncing, null, { timeout: 8000 });      // as if 30 s had passed on Home
-  ok(!!drive && Object.values(drive.entries).some(e => e.desc === 'Snacks from B'), 'a change made on Home is uploaded by the next automatic sync (no tap needed)');
-  await p.evaluate(() => sync(false));
+  await exchange(B.p, p);
   ok(await p.evaluate(() => live('entries').some(e => e.desc === 'Snacks from B' && e.bookId === PERSONAL_ID && e.paidBy === me().id)), 'device A receives it and it belongs to the same "me"');
   // rename + delete on A, B open on that book
   const tripId = await p.evaluate(() => live('books').find(x => x.name === 'Trip to Goa').id);
-  await p.evaluate(() => sync(true)); await B.p.evaluate(() => sync(true));
+  await exchange(p, B.p);
   await B.p.evaluate(id => { S.ui.view = 'book'; S.ui.bookId = id; location.hash = 'book/' + id; }, tripId); await B.p.waitForTimeout(50);
-  await p.evaluate(id => { put('books', { ...S.doc.books[id], name: 'Renamed on A' }); }, tripId); await p.evaluate(() => sync(true)); await B.p.evaluate(() => sync(true));
+  await p.evaluate(id => { put('books', { ...S.doc.books[id], name: 'Renamed on A' }); }, tripId); await exchange(p, B.p);
   eq(await B.p.innerText('.top h1'), '📒 Renamed on A', "rename on one device appears on the other's open screen");
   await p.evaluate(id => { const t = now(); live('entries').filter(e => e.bookId === id).forEach(e => { S.doc.entries[e.id] = { id: e.id, deleted: true, updatedAt: t, bookId: id }; }); S.doc.books[id] = { id, deleted: true, updatedAt: t }; touched(); }, tripId);
-  await p.evaluate(() => sync(true)); await B.p.evaluate(() => sync(true));
+  await exchange(p, B.p);
   const bs = await B.p.evaluate(() => ({ view: S.ui.view, hash: location.hash, home: !!document.querySelector('.nav [data-v=home].on'), books: live('books').filter(x => !x.personal).length }));
   ok(bs.view === 'home' && bs.hash === '' && bs.home && bs.books === 0, 'a book deleted on A while open on B sends B home, no crash');
 

@@ -1,7 +1,7 @@
 // Subscriptions: a register that never counts money twice, with schedules, linked payments, closure history and reminders.
 const { chromium } = require('playwright');
 const { start } = require('./serve');
-const { makeDrive, newDevice, signIn, layoutDetect, addIndicFonts } = require('./harness');
+const { backup, restore, makeDrive, newDevice, signIn, layoutDetect, addIndicFonts } = require('./harness');
 let pass = 0; const failures = [];
 const ok = (c, m) => { if (c) pass++; else failures.push(m); console.log(c ? '  ✓' : '  ✗', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
@@ -113,8 +113,8 @@ const sub = name => { const r = subReport().find(x => x.s.name === name); return
   eq(await p.evaluate(() => { const g = monthBreakdown(S.doc.entries.n1.date.slice(0, 7), 'INR').exp.find(x => x.name === 'Subscriptions'); return [g.rows[0].name, g.rows[0].accounts.map(a => a[0])]; }), ['Netflix', ['My card']], 'linked payments are grouped under Subscriptions');
 
   console.log('Backup, sync and bad data');
-  await signIn(p); await p.waitForFunction(() => !syncing && !S.meta.dirty);
-  const other = (await dev(drive)).p; await signIn(other); await other.waitForFunction(() => !syncing && subList().length === 2);
+  await signIn(p); await backup(p);
+  const other = (await dev(drive)).p; await signIn(other); await restore(other); await other.waitForFunction(() => subList().length === 2);
   const snap = () => subReport().map(r => [r.s.name, r.state, r.next, r.paid.length, r.s.history.length]).sort();
   eq(await other.evaluate(snap), await p.evaluate(snap), 'a second device sees the same subscriptions, payments and history');
   eq(await p.evaluate(() => JSON.stringify(sanitizeDoc(JSON.parse(JSON.stringify(S.doc))).subs) === JSON.stringify(S.doc.subs)), true, 'a backup keeps every detail');

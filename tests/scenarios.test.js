@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
-const { skipSetup, addDemoData } = require('./harness');
+const { skipSetup, addDemoData, exchange } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 
 (async () => {
@@ -104,10 +104,9 @@ let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', 
   });
   ok(rt.diffs.length === 0, `${rt.n} entries survive edit→save unchanged ${rt.diffs.slice(0, 5).join('; ')}`);
 
-  console.log('Two devices + conflicts');
-  await p.evaluate(() => { S.meta.wasSignedIn = true; S.meta.user = { given_name: 'Asha' }; persist(); }); await p.evaluate(() => sync(true));
+  console.log('Two devices + conflicts (data merged record by record, as Import does)');
   const B = await device();
-  await B.p.evaluate(() => { S.meta.wasSignedIn = true; persist(); }); await B.p.evaluate(() => sync(true));
+  await exchange(p, B.p);
   const cnt = async q => q.evaluate(() => [live('books').length, live('entries').length, live('people').length]);
   ok(JSON.stringify(await cnt(B.p)) === JSON.stringify(await cnt(p)), 'device B receives identical books/entries/people: ' + JSON.stringify(await cnt(B.p)));
   const sameNet = async q => q.evaluate(() => live('books').map(b => JSON.stringify(netBalances(b.id))).join('|'));
@@ -117,14 +116,14 @@ let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', 
   await p.evaluate(id => { const e = S.doc.entries[id]; put('entries', { ...e, desc: 'Netflix (A edit)' }); }, target);
   await B.p.waitForTimeout(15);
   await B.p.evaluate(id => { const e = S.doc.entries[id]; put('entries', { ...e, desc: 'Netflix (B edit, later)' }); }, target);
-  await p.evaluate(() => sync(true)); await B.p.evaluate(() => sync(true)); await p.evaluate(() => sync(true));
+  await exchange(p, B.p); await exchange(B.p, p);
   ok((await p.evaluate(id => S.doc.entries[id].desc, target)) === 'Netflix (B edit, later)' && (await B.p.evaluate(id => S.doc.entries[id].desc, target)) === 'Netflix (B edit, later)', 'conflicting edits: latest edit wins on both devices');
   const victim = await p.evaluate(() => Object.values(S.doc.entries).find(e => e.desc === 'Loan to Ravi').id);
-  await p.evaluate(id => { del('entries', id); }, victim); await p.evaluate(() => sync(true)); await B.p.evaluate(() => sync(true));
+  await p.evaluate(id => { del('entries', id); }, victim); await exchange(p, B.p);
   ok(await B.p.evaluate(id => !live('entries').some(e => e.id === id), victim), 'deletion propagates to the other device');
-  await p.evaluate(() => clearSampleData()); await p.evaluate(() => sync(true)); await B.p.evaluate(() => sync(true));
+  await p.evaluate(() => clearSampleData()); await exchange(p, B.p);
   ok((await cnt(B.p))[1] === 0 && (await cnt(B.p))[0] === 1, 'removing sample data propagates; only the built-in My money book remains');
-  ok(B.p.errors.length === 0 && p.errors.length === 0, 'no JS errors during sync scenarios');
+  ok(B.p.errors.length === 0 && p.errors.length === 0, 'no JS errors during the two-device scenarios');
 
   console.log('Scale');
   const perf = await p.evaluate(() => {

@@ -77,11 +77,11 @@ const home = async p => { await p.evaluate(() => { location.hash = ''; }); await
   ok(await p.evaluate(() => live('accounts').some(a => a.type === 'card' && a.limit === 1000000)), 'the limit is saved');
   ok(/available/.test(await p.innerText('main')), 'the account shows what is still available');
 
-  console.log('Sync now');
+  console.log('Backup from Settings');
   const SG = (await dev({ width: 390, height: 844 })).p; await signIn(SG);
-  await openSettings(SG, 'account'); await SG.click('[data-act=set-sync]');
-  await SG.waitForFunction(() => /Synced/.test(document.querySelector('#toast').innerText));
-  ok(await SG.isVisible('[data-act=set-out]'), 'Sync now keeps Settings open and finishes there');
+  await openSettings(SG, 'account'); await SG.click('[data-act=set-backup]');
+  await SG.waitForFunction(() => /Backed up/.test(document.querySelector('#toast').innerText));
+  ok(await SG.isVisible('[data-act=set-out]'), 'Backup keeps Settings open and finishes there');
 
   console.log('On a laptop');
   const L = (await dev({ width: 1280, height: 800 })).p;
