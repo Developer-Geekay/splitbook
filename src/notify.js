@@ -50,25 +50,12 @@ function checkAlerts(force) {
   const at = S.meta.notif.at, t = new Date(); if (at && String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0') < at) return;      // not before the time you chose
   try { deliver(cached(alertCandidates)); } catch (e) { console.warn('alerts', e); }
 }
-function activityAlerts(before) {          // shared-book entries paid by someone else that arrived from another of your devices
-  const m = me(); if (!m || !nPref('activity') || !before) return;
-  const items = [];
-  for (const e of live('entries')) {
-    if (before.has(e.id) || e.fromRule || e.paidBy === m.id) continue;
-    const b = S.doc.books[e.bookId]; if (!b || b.deleted || b.personal) continue;
-    const cur = b.currency;
-    if (e.type === 'settle') { if (e.split[m.id] === undefined) continue; items.push({ key: 'act:' + e.id, title: T('{who} paid you {amt}', { who: pname(e.paidBy), amt: fmt(e.amount, cur) }), body: b.name }); }
-    else { const mine = e.split[m.id] || 0; if (!mine) continue; items.push({ key: 'act:' + e.id, title: T('{who} paid for “{desc}”', { who: pname(e.paidBy), desc: e.desc || T('Expense') }), body: T('You owe {amt}', { amt: fmt(mine, cur) }) + ' · ' + b.name }); }
-  }
-  if (items.length > 3) deliver([{ key: 'actn:' + items.map(i => i.key).join().slice(-40), title: Tn(items.length, '{n} new update in shared books', '{n} new updates in shared books'), body: items.slice(0, 3).map(i => i.title).join(' · ') }]);
-  else deliver(items);
-}
 async function setNotif(on) {
   if (on) {
     if (!notifSupported()) { toast(T("This browser doesn't support notifications.")); return false; }
     let perm = Notification.permission; if (perm === 'default') { try { perm = await Notification.requestPermission(); } catch {} }
     if (perm !== 'granted') { toast(T('Notifications are blocked. Allow them in your browser’s site settings.')); return false; }
-    S.meta.notif = { bills: true, loans: true, invest: true, activity: true, reminders: true, ...(S.meta.notif || {}), on: true }; persist();
+    S.meta.notif = { bills: true, loans: true, invest: true, reminders: true, ...(S.meta.notif || {}), on: true }; persist();
     showNote({ key: 'test:' + now(), title: T('Notifications are on'), body: T('You will be reminded about bills, dues and payments.') }); checkAlerts(true); return true;
   }
   S.meta.notif = { ...(S.meta.notif || {}), on: false }; persist(); return true;

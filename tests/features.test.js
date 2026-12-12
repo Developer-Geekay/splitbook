@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { start } = require('./serve');
-const { skipSetup, addDemoData, more, pick } = require('./harness');
+const { skipSetup, addDemoData, more, pick, exchange } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 
@@ -63,9 +63,8 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   eq(lenStop, 0, 'stopping a series generates nothing further');
 
   console.log('Two devices generate the same series');
-  await p.evaluate(() => { put('entries', mkE({ id: 'tplRent', desc: 'Rent', repeat: 'monthly', date: D(65), amount: 3600000, split: { [me().id]: 1800000, 'smp-p-x': 1800000 } })); S.meta.wasSignedIn = true; persist(); });
-  await p.evaluate(() => sync(true));
-  const B = await device(); await B.p.evaluate(() => { S.meta.wasSignedIn = true; persist(); }); await B.p.evaluate(() => sync(true));
+  await p.evaluate(() => { put('entries', mkE({ id: 'tplRent', desc: 'Rent', repeat: 'monthly', date: D(65), amount: 3600000, split: { [me().id]: 1800000, 'smp-p-x': 1800000 } })); }); await p.evaluate(() => materializeRecurring());
+  const B = await device(); await exchange(p, B.p);
   const n0 = await B.p.evaluate(() => live('entries').filter(e => e.fromRule === 'tplRent').length);
   ok(n0 >= 2, `device B received ${n0} generated rent entries`);
   // simulate both devices generating a *new* occurrence independently (clock moves on): wipe one occurrence on both, regenerate on both
@@ -74,9 +73,9 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   const [ga, gb] = [await p.evaluate(() => materializeRecurring()), await B.p.evaluate(() => materializeRecurring())];
   await B.p.evaluate(() => { const e = live('entries').filter(e => e.fromRule === 'tplRent').sort((x, y) => x.date.localeCompare(y.date))[0]; put('entries', { ...e, desc: 'Rent (edited on B)' }); window.editedId = e.id; });
   const editedId = await B.p.evaluate(() => window.editedId);
-  await p.evaluate(() => sync(true)); await B.p.evaluate(() => sync(true)); await p.evaluate(() => sync(true));
+  await exchange(p, B.p); await exchange(B.p, p);
   const ca = await p.evaluate(() => live('entries').filter(e => e.fromRule === 'tplRent').length), cb = await B.p.evaluate(() => live('entries').filter(e => e.fromRule === 'tplRent').length);
-  ok(ga === 1 && gb === 1 && ca === cb && ca === n0, `both devices regenerated 1 occurrence; after sync there are ${ca}, no duplicates`);
+  ok(ga === 1 && gb === 1 && ca === cb && ca === n0, `both devices regenerated 1 occurrence; after they merge there are ${ca}, no duplicates`);
   eq(await p.evaluate(id => S.doc.entries[id].desc, editedId), 'Rent (edited on B)', 'an edit made on one device beats a freshly generated copy on the other');
 
   console.log('Add a subscription through the UI');

@@ -4,7 +4,7 @@
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const { start } = require('./serve');
-const { openSettings, makeDrive, newDevice, signIn, addIndicFonts, layoutDetect } = require('./harness');
+const { backup, restore, openSettings, makeDrive, newDevice, signIn, addIndicFonts, layoutDetect } = require('./harness');
 let pass = 0; const failures = [];                             // a failed check is recorded and the rest still run
 const ok = (c, m) => { if (c) pass++; else failures.push(m); console.log(c ? '  ✓' : '  ✗', m); };
 const none = (list, m) => ok(list.length === 0, m + (list.length ? ` — ${list.length} problem(s):\n      ${list.slice(0, 40).join('\n      ')}` : ''));
@@ -214,12 +214,9 @@ const closingOf = cur => Object.values(want.accounts).filter(a => a.currency ===
   const balances = q => q.evaluate(() => JSON.stringify(Object.entries(accountBalances()).sort()));
   const C = await dev(); await C.p.evaluate(d => importBackup(d), exported);
   ok(differing(doc.entries, (await docOf(C.p)).entries).length === 0 && await balances(C.p) === await balances(p), 'and restores identically on a new device');
-  await p.evaluate(() => closeSheet()); await signIn(p);
-  const B = await dev(drive); await signIn(B.p);
-  ok(differing(doc.entries, (await docOf(B.p)).entries).length === 0 && await balances(B.p) === await balances(p), 'a second device receives the same entries and balances through Drive');
-  for (const d of [A, B, A, B]) { await d.p.evaluate(() => sync(true)); await d.p.waitForTimeout(500); }
-  const [up, down] = [drive.uploads, drive.downloads]; for (const d of [A, B]) await d.p.evaluate(() => sync(true));
-  ok(drive.uploads === up && drive.downloads === down, 'once settled, syncing transfers nothing');
+  await p.evaluate(() => closeSheet()); await signIn(p); await backup(p);
+  const B = await dev(drive); await signIn(B.p); await restore(B.p);
+  ok(differing(doc.entries, (await docOf(B.p)).entries).length === 0 && await balances(B.p) === await balances(p), 'a second device restores the same entries and balances from Drive');
   console.log(`   data file ${Math.round(JSON.stringify(drive.doc()).length / 1024)} KB, device storage ${Math.round(await p.evaluate(() => JSON.stringify(localStorage).length) / 1024)} KB`);
 
   none(devs.flatMap(d => d.p.errors), 'no page errors');

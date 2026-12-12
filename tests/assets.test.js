@@ -1,7 +1,7 @@
 // Assets: paying for them is spending, their worth counts in net worth, and market prices are fetched online and kept for offline.
 const { chromium } = require('playwright');
 const { start } = require('./serve');
-const { makeDrive, newDevice, signIn, layoutDetect, addIndicFonts } = require('./harness');
+const { backup, restore, makeDrive, newDevice, signIn, layoutDetect, addIndicFonts } = require('./harness');
 let pass = 0; const failures = [];
 const ok = (c, m) => { if (c) pass++; else failures.push(m); console.log(c ? '  ✓' : '  ✗', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
@@ -104,8 +104,8 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   await p.click('[data-act=open-asset]:has-text("Index fund")'); await p.click('#gview [data-x=del]'); ok(/stay in your income and spending/i.test(await p.innerText('.dlg')), 'deleting says what stays'); await p.click('.dlg [data-x=ok]');
   eq(await p.evaluate(books).then(x => [x.n, x.out]), [kept.n, kept.out], 'its payments remain');
   await p.click('#toast button'); eq(await p.evaluate(asset, 'Index fund').then(a => a.in), 850000, 'undo restores it');
-  await signIn(p); await p.waitForFunction(() => !syncing && !S.meta.dirty);
-  const other = (await dev(drive)).p; await signIn(other); await other.waitForFunction(() => !syncing && assetList().length === 4); await other.evaluate(() => refreshPrices(true));
+  await signIn(p); await backup(p);
+  const other = (await dev(drive)).p; await signIn(other); await restore(other); await other.waitForFunction(() => assetList().length === 4); await other.evaluate(() => refreshPrices(true));
   const snap = () => assetReport().map(r => [r.name, r.value, r.bought, r.qty]).sort();
   eq(await other.evaluate(snap), await p.evaluate(snap), 'a second device sees the same assets and values');
   eq(await p.evaluate(() => JSON.stringify(sanitizeDoc(JSON.parse(JSON.stringify(S.doc))).assets) === JSON.stringify(S.doc.assets)), true, 'a backup keeps every detail');

@@ -1,7 +1,7 @@
 // Accounts: several currencies side by side, transfers (also across currencies), suggestions, migration, import and sync.
 const { chromium } = require('playwright');
 const { start } = require('./serve');
-const { openSettings, makeDrive, newDevice, signIn, layoutDetect, addIndicFonts, more, pick } = require('./harness');
+const { backup, restore, openSettings, makeDrive, newDevice, signIn, layoutDetect, addIndicFonts, more, pick } = require('./harness');
 let pass = 0; const failures = [];
 const ok = (c, m) => { if (c) pass++; else failures.push(m); console.log(c ? '  ✓' : '  ✗', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
@@ -139,11 +139,8 @@ const totals = () => ({ sarIn: 0, ...Object.fromEntries(['SAR', 'INR'].flatMap(c
   const O = (await dev()).p; await O.evaluate(d => importBackup(d), old('INR')); await O.evaluate(d => importBackup(d), old('SAR'));
   eq(await O.evaluate(() => [balanceOf('INR'), balanceOf('SAR'), entryCur(S.doc.entries.eINR), entryCur(S.doc.entries.eSAR)]), [10000, 10000, 'INR', 'SAR'], 'older backups in different currencies no longer relabel each other');
   const drive = makeDrive(), X = await dev(drive), Y = await dev(drive);
-  await X.p.evaluate(seed); await signIn(X.p); await signIn(Y.p);
-  eq(await Y.p.evaluate(() => [accountList().map(a => a.id).sort(), balanceOf('SAR'), balanceOf('INR')]), await X.p.evaluate(() => [accountList().map(a => a.id).sort(), balanceOf('SAR'), balanceOf('INR')]), 'a second device receives the same accounts and balances');
-  for (const d of [Y, X, Y, X]) { await d.p.evaluate(() => sync(true)); await d.p.waitForTimeout(500); }
-  const uploads = drive.uploads; for (const d of [X, Y]) await d.p.evaluate(() => sync(true));
-  eq(drive.uploads, uploads, 'and the devices settle');
+  await X.p.evaluate(seed); await signIn(X.p); await signIn(Y.p); await backup(X.p); await restore(Y.p);
+  eq(await Y.p.evaluate(() => [accountList().map(a => a.id).sort(), balanceOf('SAR'), balanceOf('INR')]), await X.p.evaluate(() => [accountList().map(a => a.id).sort(), balanceOf('SAR'), balanceOf('INR')]), 'a second device restores the same accounts and balances');
 
   console.log('Layout in six languages');
   ({ p } = await dev(makeDrive(), { width: 320 })); await addIndicFonts(p); await p.evaluate(seed);

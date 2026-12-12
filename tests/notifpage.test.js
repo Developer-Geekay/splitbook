@@ -94,7 +94,7 @@ const notes = p => p.evaluate(() => window.__notes.map(n => n.title));
   await p.evaluate(() => setTheme('system')); eq(await p.evaluate(() => document.documentElement.dataset.theme || null), null, 'System goes back to following the device');
   eq(await p.evaluate(() => getComputedStyle(document.body).fontFamily.split(',')[0].trim()), 'Firjar', 'the app is set in Firjar');
   await openSettings(p, 'notifications');
-  ok(await p.isDisabled('[data-act=set-n-invest]') === false && (await p.$$('.il .tog')).length === 6, 'a switch for push and one for each of five kinds');
+  ok(await p.isDisabled('[data-act=set-n-invest]') === false && (await p.$$('.il .tog')).length === 5, 'a switch for push and one for each of four kinds');
   await p.click('[data-act=set-n-lead][data-v="3"]'); eq(await p.evaluate(() => S.meta.notif.lead), 3, 'how early can be changed');
   await p.fill('#n-at', '08:30'); await p.dispatchEvent('#n-at', 'change'); eq(await p.evaluate(() => S.meta.notif.at), '08:30', 'and the earliest time');
   await p.click('[data-act=set-push-info]'); await p.waitForSelector('.sheet'); ok(/Needs a push server/.test(await p.innerText('.sheet')), 'What this means says what push cannot do'); await p.keyboard.press('Escape');

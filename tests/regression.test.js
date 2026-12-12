@@ -1,9 +1,9 @@
-// Data-safety regressions: amount parsing, untrusted records, identity merge, recurring edits, sync, sign-in, storage and caching.
+// Data-safety regressions: amount parsing, untrusted records, identity merge, recurring edits, sign-in, storage and caching.
 const { chromium } = require('playwright');
 const assert = require('assert');
 const fs = require('fs'), os = require('os'), path = require('path');
 const { start } = require('./serve');
-const { openSettings, makeDrive, newDevice, signIn, more, pick } = require('./harness');
+const { openSettings, makeDrive, newDevice, signIn, exchange, more, pick } = require('./harness');
 let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -71,37 +71,21 @@ const addBook = p => p.evaluate(() => {
   await addMine(A.p, 'a1'); await addMine(B.p, 'b1');
   await B.p.evaluate(() => { put('books', { id: 'bb', name: 'B book', currency: 'INR', memberIds: [me().id], createdAt: 1 }); put('entries', { id: 'bbe', bookId: 'bb', type: 'expense', desc: 'x', amount: 100, paidBy: me().id, split: { [me().id]: 100 }, date: '2026-01-10', createdAt: 1 }); });
   const oldB = await B.p.evaluate(() => me().id);
-  await signIn(A.p); await signIn(B.p); await A.p.evaluate(() => sync(true));
+  await exchange(B.p, A.p); await exchange(A.p, B.p);
   const view = d => d.p.evaluate(() => { const m = me().id; return { mine: live('people').filter(x => x.isMe).map(x => x.id), refs: [...new Set(live('entries').map(e => e.paidBy))], member: S.doc.books.bb.memberIds, split: Object.keys(S.doc.entries.bbe.split), personal: S.doc.books['my-money'].memberIds[0] === m }; });
   const va = await view(A), vb = await view(B), keep = va.mine[0];
   eq([va.mine.length, vb.mine.length, vb.mine[0] === keep], [1, 1, true], 'both devices agree on a single "You"');
   eq([va.refs, va.member, va.split, va.personal, vb.personal], [[keep], [keep], [keep], true, true], 'entries, books and splits follow it');
   await A.p.evaluate(old => put('entries', { id: 'late', bookId: 'bb', type: 'expense', desc: 'late', amount: 100, paidBy: old, split: { [old]: 100 }, date: '2026-01-11', createdAt: 2 }), oldB);
-  await A.p.evaluate(() => sync(true));
+  await exchange(B.p, A.p);
   eq(await A.p.evaluate(() => S.doc.entries.late.paidBy === me().id), true, 'a late record using the old id is re-pointed');
-  for (const d of [B, A, B, A]) { await d.p.evaluate(() => sync(true)); await d.p.waitForTimeout(500); }
-  const settled = drive.uploads; for (const d of [A, B, A, B]) await d.p.evaluate(() => sync(true));
-  eq(drive.uploads, settled, 'the devices converge: no further uploads');
+  const sizes = d => d.p.evaluate(() => [live('entries').length, live('people').length, live('books').length]);
+  await exchange(A.p, B.p); const before = [await sizes(A), await sizes(B)]; await exchange(B.p, A.p); await exchange(A.p, B.p);
+  eq([await sizes(A), await sizes(B)], before, 'exchanging again adds nothing: no duplicate people, books or entries');
 
-  console.log('Sync only does what is needed');
-  drive = makeDrive(); const C = await dev(drive), D = await dev(drive);
-  await addBook(C.p); await signIn(C.p); await signIn(D.p); await C.p.evaluate(() => sync(true)); await C.p.waitForTimeout(600);
-  await C.p.click('[data-tab=members]'); await C.p.fill('#addm', 'half typed');
-  await C.p.evaluate(() => { document.querySelector('main').dataset.mark = '1'; });
-  const downloads = drive.downloads; await C.p.evaluate(() => sync(false));
-  eq([drive.downloads - downloads, await C.p.evaluate(() => document.querySelector('main').dataset.mark || '')], [0, '1'], 'unchanged file: not downloaded, screen not redrawn');
-  await addMine(D.p, 'fromD'); await D.p.evaluate(() => sync(true)); await D.p.waitForTimeout(600); await C.p.evaluate(() => sync(false));
-  eq(await C.p.evaluate(() => [!!S.doc.entries.fromD, document.querySelector('main').dataset.mark || '', $('#addm').value, document.activeElement.id]), [true, '', 'half typed', 'addm'], 'a remote change redraws and keeps the typed text and focus');
-  await C.p.click('[data-act=add-member]'); eq(await C.p.inputValue('#addm'), '', 'adding the person clears the box');
-  await C.p.waitForTimeout(800);
-  await C.ctx.route('https://www.googleapis.com/upload/**', async r => { await wait(600); await r.fallback(); });
-  await C.p.evaluate(async () => {
-    put('people', { id: 'first', name: 'First', createdAt: 1 }); const running = sync(true);
-    await new Promise(r => setTimeout(r, 250)); put('people', { id: 'second', name: 'Second', createdAt: 1 }); await running;
-  });
-  eq(await C.p.evaluate(() => S.meta.dirty), true, 'a change made during an upload is still pending');
-  await C.p.evaluate(() => { go(''); }); await C.p.waitForFunction(() => S.ui.view === 'home'); await C.p.evaluate(() => { lastRun = 0; autoSync(); });                            // back on the dashboard, 30 s later
-  await C.p.waitForFunction(() => !S.meta.dirty, null, { timeout: 8000 }); ok(!!drive.doc().people.second, 'and is uploaded by the next automatic sync');
+  console.log('Adding a member');
+  const C = await dev(makeDrive()); await addBook(C.p);
+  await C.p.click('[data-tab=members]'); await C.p.fill('#addm', 'half typed'); await C.p.click('[data-act=add-member]'); eq(await C.p.inputValue('#addm'), '', 'adding the person clears the box');
 
   console.log('Editing a recurring original');
   ({ p } = await dev());
@@ -138,31 +122,14 @@ const addBook = p => p.evaluate(() => {
   await p.click('[data-tab=members]'); await p.click('[data-act=edit-book]'); await p.click('[data-x=mem][data-v=r]');
   eq(await p.locator('[data-x=mem][data-v=r].on').count(), 0, 'once settled they can be removed');
 
-  console.log('Switching accounts');
-  drive = makeDrive(); const E = await dev(drive); p = E.p;
-  await p.evaluate(async () => { const m = await addReceiptFile(new File([new Uint8Array([1, 2, 3])], 'r.pdf', { type: 'application/pdf' }));
-    put('entries', { id: 'e', bookId: 'my-money', type: 'expense', desc: 'With receipt', amount: 100, paidBy: me().id, split: {}, date: isoDay(Date.now()), receipts: [m], createdAt: now() }); });
-  await p.evaluate(() => signIn()); await p.waitForTimeout(800); eq(drive.count('receipt-'), 1, 'receipt uploaded to the first account');
-  await p.evaluate(() => signOut()); drive.files.clear();
-  await E.ctx.route('https://www.googleapis.com/oauth2/v3/userinfo', r => r.fulfill({ json: { email: 'other@b.c', given_name: 'Other' } }));
-  const uploads = drive.uploads;
-  await p.evaluate(() => { signIn(); }); await p.waitForSelector('.dlg');
-  await p.evaluate(() => sync(false)); await p.waitForTimeout(500);
-  eq(drive.uploads, uploads, 'nothing is uploaded while the question is open');
-  await p.click('.dlg [data-x=no]'); await p.waitForTimeout(500);
-  eq([drive.uploads, await p.evaluate(() => [S.meta.wasSignedIn, S.meta.owner])], [uploads, [false, 'a@b.c']], 'cancelling signs nothing in');
-  await p.evaluate(() => { signIn(); }); await p.click('.dlg [data-x=ok]'); await p.waitForTimeout(1000);
-  eq([!!drive.doc().entries.e, drive.count('receipt-'), await p.evaluate(() => S.meta.owner)], [true, 1, 'other@b.c'], 'agreeing copies the data and the receipt');
-
   console.log('Expired sign-in');
   const google = `window.__asks = []; window.__mode = 'refuse'; window.google = { accounts: { oauth2: { revoke() {}, initTokenClient: c => ({ requestAccessToken: o => { __asks.push(o.prompt);
     setTimeout(() => __mode === 'refuse' ? c.error_callback({ type: 'popup_failed_to_open' }) : c.callback({ access_token: 't', expires_in: 3600 }), 20); } }) } } };`;
   ({ p } = await dev(makeDrive(), { init: google }));
   await p.evaluate(() => { S.meta.wasSignedIn = true; S.meta.token = 'old'; S.meta.tokenExp = 0; persist(); });
-  for (let i = 0; i < 3; i++) await p.evaluate(() => sync(false));
-  eq(await p.evaluate(() => [__asks.length, /Reconnect to Google/.test($('#syncnote').textContent), !!$('#status')]), [1, true, false], 'one silent attempt, then Home asks for a tap (there is no status badge)');
-  await p.evaluate(() => { __mode = 'grant'; }); await p.click('#syncnote .banner'); await p.waitForFunction(() => !syncing && S.sync.state === 'idle' && $('#syncnote').textContent === '');
-  eq(await p.evaluate(() => __asks.length), 2, 'tapping it reconnects, and the note goes away');
+  eq(await p.evaluate(async () => { const r = await backupNow(); return [!!r.error, __asks.length]; }), [true, 1], 'with an expired sign-in Backup asks Google once and says it could not');
+  await p.evaluate(() => { __mode = 'grant'; });
+  eq(await p.evaluate(async () => (await backupNow()).ok === true), true, 'once Google agrees, the backup goes through');
   eq(await p.evaluate(async () => { S.meta.tokenExp = 0; const r = await Promise.all([requestToken(false), requestToken(false), requestToken(true)]); return r; }), ['t', 't', 't'], 'simultaneous requests all settle');
 
   console.log('Storage');

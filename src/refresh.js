@@ -2,7 +2,7 @@
 'use strict';
 
 /* An installed app has no reload button (and iPhone no pull gesture at all). In a browser tab the browser's own
-   gesture is left alone. A pull syncs, looks for a new version and redraws; it does not reload the page. */
+   gesture is left alone. A pull looks for a new version, refreshes the prices and redraws; it does not reload the page. */
 const PULL_AT = 64, PULL_MAX = 96;                  // how far the spinner must travel to refresh, and where it stops
 const PULL_PATIENCE = 20e3, PULL_SHOWN = 500;       // the longest the spinner waits on the network, and the shortest it shows
 let pull = null, refreshing = false;
@@ -21,16 +21,9 @@ function paintPull(distance, state) {
 }
 const dropPull = () => { if (pull && pull.on) paintPull(0, ''); pull = null; };
 
-async function syncNow() {
-  await sync(false);                                 // never opens a Google popup: reconnecting stays a tap on the status
-  while (syncing) await pause(100);                  // one was already running
-}
 function refreshResult(update) {
-  if (!navigator.onLine) return T(S.meta.wasSignedIn ? 'Offline — changes will sync later' : 'You are offline');
-  if (!S.meta.wasSignedIn) return update === 'found' ? '' : T('Refreshed');       // the update popup speaks for itself
-  if (syncing) return T('Syncing…');
-  if (!haveToken() && (silentFailed || S.sync.state !== 'err')) return T('Sign-in expired — tap to reconnect');
-  return S.sync.state === 'err' ? T('Sync failed: {e}', { e: S.sync.error }) : T('Synced ✓');
+  if (!navigator.onLine) return T('You are offline');
+  return update === 'found' ? '' : T('Refreshed');                                  // the update popup speaks for itself
 }
 async function refreshApp() {
   if (refreshing) return;
@@ -38,7 +31,7 @@ async function refreshApp() {
   let update = null;
   try {
     materializeRecurring(); checkAlerts();
-    const work = Promise.all([checkForUpdate().then(r => { update = r; }), navigator.onLine ? syncNow() : null, refreshPrices(true)]);
+    const work = Promise.all([checkForUpdate().then(r => { update = r; }), refreshPrices(true)]);
     await Promise.all([Promise.race([work, pause(PULL_PATIENCE)]), pause(PULL_SHOWN)]);
     render();
     const said = refreshResult(update); if (said) toast(said);

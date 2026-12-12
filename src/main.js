@@ -73,7 +73,6 @@ document.addEventListener('click', e => {
   else if (a === 'rem-open') remSheet(d.id);
   else if (a === 'settings-open') go('settings/' + d.v);
   else if (a.startsWith('set-')) settingsAct(a.slice(4), t, d);
-  else if (a === 'sync-now') { if (!S.meta.wasSignedIn) { if (clientId()) go('settings/account'); else toast(T('Saved on this device · Google backup not enabled')); } else if (!navigator.onLine) toast(T('Offline — changes will sync later')); else sync(true).then(() => toast(S.sync.state === 'err' ? T('Sync failed: {e}', { e: S.sync.error }) : T('Synced ✓'))); }
   else if (a === 'new-book') bookSheet();
   else if (a === 'setup-cur') pickCurrency(S.ui.setupDraft.cur).then(c => { if (c) { S.ui.setupDraft.cur = c; render(); } });
   else if (a === 'setup-done') finishSetup();
@@ -112,11 +111,10 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'addm') { e.preventDefault(); $('[data-act=add-member]').click(); } });
 window.addEventListener('hashchange', route);
-window.addEventListener('online', () => { render(); autoSync(); priceTried = {}; refreshPrices(); });
+window.addEventListener('online', () => { render(); priceTried = {}; refreshPrices(); });
 window.addEventListener('offline', () => { render(); toast(T('Offline — everything is saved on this device')); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { materializeRecurring(); checkAlerts(); autoSync(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { materializeRecurring(); checkAlerts(); } });
 setInterval(() => { if (!document.hidden) { if (renderedDay && renderedDay !== isoDay(Date.now())) render(); materializeRecurring(); checkAlerts(); } }, 15000);
-window.addEventListener('focus', () => autoSync());
 window.addEventListener('storage', e => { if (e.key === 'sb.erased' && e.newValue) { erasing = true; location.reload(); } else if (e.key === 'sb.doc' && !erasing) { S.doc = sanitizeDoc(jget('sb.doc', S.doc)); render(); } });
 for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, e => e.preventDefault(), { passive: false });   // iPhone pinch: Safari ignores the viewport setting
 window.addEventListener('resize', fitAmounts);
@@ -158,4 +156,3 @@ if (!S.meta.owner && S.meta.user && S.meta.user.email) S.meta.owner = S.meta.use
 if (isStandalone()) document.documentElement.classList.add('standalone');       // pull to refresh replaces the browser's own
 applyAccent(); applyTheme();
 route(); materializeRecurring(); checkAlerts(true);
-autoSync();

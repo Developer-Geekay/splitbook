@@ -1,7 +1,7 @@
 // Lent and borrowed: tracked per person and recorded as income / spending, instalments, the monthly breakdown, net worth, sync and layout.
 const { chromium } = require('playwright');
 const { start } = require('./serve');
-const { makeDrive, newDevice, signIn, layoutDetect, addIndicFonts } = require('./harness');
+const { backup, restore, makeDrive, newDevice, signIn, layoutDetect, addIndicFonts } = require('./harness');
 let pass = 0; const failures = [];
 const ok = (c, m) => { if (c) pass++; else failures.push(m); console.log(c ? '  ✓' : '  ✗', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
@@ -184,8 +184,8 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
   await p.click('#toast button'); eq(await p.evaluate(books), kept, 'undo brings everything back');
 
   console.log('Backup, sync and older versions');
-  await signIn(p); await p.waitForFunction(() => !syncing && !S.meta.dirty);
-  const other = (await dev(drive)).p; await signIn(other); await other.waitForFunction(() => !syncing && owingList().length > 0);
+  await signIn(p); await backup(p);
+  const other = (await dev(drive)).p; await signIn(other); await restore(other); await other.waitForFunction(() => owingList().length > 0);
   const snap = () => owingReport().map(r => [r.name, r.outstanding, r.given, r.due]).sort();
   eq(await other.evaluate(snap), await p.evaluate(snap), 'a second device sees the same people and amounts');
   eq(await p.evaluate(() => { const copy = sanitizeDoc(JSON.parse(JSON.stringify(S.doc))); return JSON.stringify(copy.accounts) === JSON.stringify(S.doc.accounts); }), true, 'a backup keeps every detail');

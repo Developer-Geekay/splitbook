@@ -1,7 +1,7 @@
 // Investments: shares with a live price (a free key), funds with units worked out from the price, SIPs with a step-up, and bonds.
 const { chromium } = require('playwright');
 const { start } = require('./serve');
-const { openSettings, makeDrive, newDevice, layoutDetect, signIn } = require('./harness');
+const { backup, restore, openSettings, makeDrive, newDevice, layoutDetect, signIn } = require('./harness');
 let pass = 0; const failures = [];
 const ok = (c, m) => { if (c) pass++; else failures.push(m); console.log(c ? '  ✓' : '  ✗', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
@@ -67,7 +67,7 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   console.log('The key follows you');
   eq(await p.evaluate(() => { const d = sanitizeDoc({ v: 1, people: {}, books: {}, accounts: {}, entries: {}, subs: {}, assets: {}, prefs: { 'stock-key': { id: 'stock-key', value: ' K9 ', updatedAt: 5 }, bad: { id: 'bad', value: '' }, '../x': { id: '../x', value: 'y' } } }); return Object.keys(d.prefs); }), ['stock-key'], 'a saved key survives a reload; empty or unsafe settings are dropped');
   eq(await p.evaluate(() => { const a = { ...emptyDoc(), prefs: { 'stock-key': { id: 'stock-key', value: 'OLD', updatedAt: 1 } } }, b = { ...emptyDoc(), prefs: { 'stock-key': { id: 'stock-key', value: 'NEW', updatedAt: 2 } } }, c = { ...emptyDoc(), prefs: { 'stock-key': { id: 'stock-key', deleted: true, updatedAt: 3 } } }; return [mergeDocs(a, b).doc.prefs['stock-key'].value, mergeDocs(b, a).doc.prefs['stock-key'].value, !!mergeDocs(b, c).doc.prefs['stock-key'].deleted]; }), ['NEW', 'NEW', true], 'the newest key wins in a merge, and removing it on one device removes it everywhere');
-  const other = (await dev()).p; await signIn(p); await p.waitForFunction(() => !syncing && !S.meta.dirty); await signIn(other); await other.waitForFunction(() => !syncing && stockKey() === 'KEY123');
+  const other = (await dev()).p; await signIn(p); await backup(p); await signIn(other); await restore(other); await other.waitForFunction(() => stockKey() === 'KEY123');
   ok(true, 'a second device signed in to the same Drive has the key without typing it'); await p.evaluate(() => { S.meta.wasSignedIn = false; });
   console.log('Buying more, then selling');
   await p.click('#gview [data-x=buy]'); await p.fill('#g-qty', '25'); await p.fill('#g-px', '1190');

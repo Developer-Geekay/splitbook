@@ -5,19 +5,18 @@ equally / by exact amount / by % / by shares, see balances and suggested settle-
 
 * **Currency signs** – ₹ $ € £ ¥, and the Saudi riyal sign (U+20C1) where the device’s fonts have it (otherwise “SAR”); other currencies show their code.
 * **Local-first & offline** – everything is saved on the device immediately (localStorage); the app shell is cached by a service worker.
-* **Google sign-in + Drive storage** – data is one JSON file in your Drive's hidden *appDataFolder*
-  (scope `drive.appdata`, so the app can't see any of your other files).
-* **Offline sync** – edits are saved on the device and wait for a sync. Automatic sync runs **only while Home is on screen
-  with nothing open over it, at most every 30 seconds**, so never while you are adding or changing something; changes made
-  on other screens go up the next time you are on Home. By hand: **Settings → Sync now**, or pull to refresh in the
-  installed app. The data file is only downloaded when it changed.
-  Devices are merged per record with last-writer-wins; deletions are tombstones. Devices that were used before
-  signing in are folded into a single "You".
+* **Google sign-in + backups in Drive** – signing in changes nothing in your data. **Settings → Account** then has **Backup** and **Restore**
+  (signed out, it has only *Continue with Google*). Nothing runs by itself: no automatic sync, and no pull-to-sync.
+  Each device keeps **its own backup file** in your Drive's hidden *appDataFolder* (scope `drive.appdata`, so the app can't see any of your other
+  files), named for the device and stamped with the time; **Backup** replaces that device's file, and pending receipts go up with it.
+  **Restore** lists every device's backup (name, time, entries); pick one and confirm and it **replaces** what is on this device, with an Undo.
+  An account keeps at most **5 devices**: a sixth is told to delete one in the Restore list first. The file of the old automatic sync
+  (`splitbook-data.json`) is still listed there as *Earlier automatic copy*, so nothing already in a Drive is lost.
 * **First-run setup** – brand-new users get a one-screen setup (language, name, currency) before anything else; existing users never see it.
 * **Navigation** – a floating bar with Home, Transactions, Money and Insights, and Add beside it. Shared books open from Home and have a back button.
 * **Shared books** – Home shows the three most recently changed; **See all** lists every book, with **New book** at the top. The gear on a book opens its settings (name, symbol, currency, people, delete); a new book starts in the currency being shown.
 * **No zooming** – pinch and double-tap zoom are turned off, so the screen behaves like an app.
-* **Pull to refresh** – in the installed app, pull down from the top of a screen to sync, check for a new version and redraw (the page is not reloaded). A browser tab keeps the browser’s own gesture.
+* **Pull to refresh** – in the installed app, pull down from the top of a screen to check for a new version, refresh prices and redraw (the page is not reloaded). A browser tab keeps the browser’s own gesture.
 * **Erase all data** – in Settings: removes everything on the device (books, entries, receipts, settings, sign-in) and, if signed in and chosen, the data file and receipts in Google Drive. Export first if you may want it back. Sign out on other devices before erasing, or they upload their copy again.
 * **Appearance** – **Settings → Appearance**: Light, Dark or System (follows the device), the colour (seven circles), and the language. The type is Firjar, bundled in `fonts/`.
 * **Home** – balance, this month’s income and spending, the next repeating bill, the five latest transactions with **See all**, and shared books.
@@ -37,7 +36,7 @@ equally / by exact amount / by % / by shares, see balances and suggested settle-
 * **Six languages** – English, हिन्दी, বাংলা, मराठी, తెలుగు, தமிழ். Auto-detected from your phone, chosen on the first-run setup page, switchable in Settings. Amounts and dates look the same on every device: Latin digits, "." before decimals, lakh grouping for rupee currencies and thousands for the rest. Translations live in `i18n.js`; a test checks that every string exists in every language and that no screen leaks English.
 * **Month by month** – on Insights, step through months to see income and spending by parent group (everyday, lent, borrowed, EMI, shared books), then category or person, with the accounts used.
 * **Insights** – net worth now and over 12 months, a *money check-up* score with findings (savings rate, spending pace, category spikes, fixed-bill load, cash runway, overdue loans, unusual spends, possible duplicates, missing receipts), cash-flow charts, subscriptions & bills, shared-book exposure.
-* **Receipts** – attach photos (auto-shrunk) or PDFs to any entry; stored on the device, synced to your Drive as separate files, downloaded on demand on other devices.
+* **Receipts** – attach photos (auto-shrunk) or PDFs to any entry; stored on the device, uploaded to your Drive as separate files when you tap Backup, downloaded on demand on other devices.
 * **Install prompt** – offered once on first visit (Android/desktop; Share → Add to Home Screen steps on iPhone) and always available in Settings until installed.
 * **My money** – the built-in personal space for **income and expenses**, no book needed: recurring salary/rent/bills, and spending by category under Insights.
 * **Accounts** – *My money* is split into accounts (bank, cash, credit card, wallet, deposit), each with its own currency and balance.
@@ -76,7 +75,8 @@ Plain scripts that share one global scope, loaded in the order listed in `index.
 | `src/icons.js` | the line icons used across the interface |
 | `src/data.js` | state, persistence, merging, record validation, identity, split and balance maths |
 | `src/accounts.js` | accounts, balances, transfers and suggestions, account screens |
-| `src/sync.js` | Google sign-in, Drive, sync engine |
+| `src/sync.js` | Google sign-in and Drive access |
+| `src/backup.js` | Backup, Restore and the 5-device limit |
 | `src/recurring.js` | recurring entries and loans |
 | `src/format.js` | categories, avatars, dates |
 | `src/receipts.js` | receipt files (IndexedDB and Drive) |
@@ -157,15 +157,13 @@ Google Search Console; keep it.
 
 * Designed for **one Google account across your devices**. To share a book with friends you'd enter
   their share as people in the book; they don't need the app.
-* Access tokens last 1 h; the app tries once to refresh silently. If the browser blocks the refresh popup,
-  Home shows *Reconnect to Google* — tap it. Nothing is shown about sync while it works.
-* Signing in with a different Google account asks first, then copies this device's data into that account.
+* Access tokens last 1 h; Backup and Restore ask for a new one when you tap them (Google may show its small sign-in window).
 * Amounts are stored as integer minor units, so splits never lose a cent (remainders use largest-remainder allocation).
 
 ## GitHub CI/CD & hosting (no local machine needed)
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
-syntax check + Playwright tests (mocked Google/Drive, offline sync, two-device merge).
+syntax check + Playwright tests (mocked Google/Drive, per-device backups and restore).
 Pushes to `main` that pass are deployed to **GitHub Pages**.
 
 One-time repo setup:

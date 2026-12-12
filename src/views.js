@@ -47,7 +47,7 @@ function render() {
     try { app.innerHTML = S.ui.view === 'book' ? bookView() : ({ transactions: transactionsView, accounts: accountsView, insights: insightsView, books: booksView, subscriptions: subscriptionsView, people: peopleView, notifications: notificationsView, settings: settingsView }[S.ui.view] || homeView)(); }
     catch (e) { console.error('render', e); app.innerHTML = `<div class="empty"><div class="ico">${icon('alert')}</div><b>${eT("Something went wrong")}</b><p>${eT("Your data is safe on this device")}.</p><button class="btn sm" onclick="location.hash='';location.reload()">${eT("Reload")}</button></div>`; }
     app.classList.toggle('with-nav', !!app.querySelector('.nav')); app.dataset.view = S.ui.view;
-    paintStatus(); fitAmounts(); moveDock();
+    fitAmounts(); moveDock();
     if (S.ui.view === 'accounts' || S.ui.view === 'insights') setTimeout(() => refreshPrices(), 0);      // does nothing while prices are fresh
   });
   hideSplash();
@@ -230,7 +230,7 @@ function homeView() {
   const name = (m && m.name !== 'Me' && m.name) || '';
   return `${topBar(name ? esc(name) : 'SplitBook')}
     <main><div class="toolbar head">${curSwitch()}${toolBtn('new-book', 'plus', T('New book'), T('New shared book'))}</div>${hero}
-      <div class="flow"><section class="blk attn"><div id="syncnote">${syncNote()}</div>${notifBanner()}</section>
+      <div class="flow"><section class="blk attn">${notifBanner()}</section>
       ${blk(`<div class="sec-row"><h2>${eT('Recent transactions')}</h2>${recent.length ? `<button class="link" data-act="nav" data-v="transactions">${eT('See all')}${icon('next')}</button>` : ''}</div>
       ${recent.length ? recent.map(e => anyRow(e, entryCur(e) || cur)).join('') : emptyNote(T('No transactions yet'))}`)}
       ${books.length ? blk(`<div class="sec-row"><h2>${eT("Shared books")}</h2><button class="link" data-act="nav" data-v="books">${eT('See all')}${icon('next')}</button></div>${owedCard(books)}<div class="list">${books.slice(0, HOME_BOOKS).map(bookCard).join('')}</div>`) : ''}</div></main>${navBar('home')}`;

@@ -20,16 +20,17 @@ const setRow = (title, sub, end, cls = '') => `<div class="ir ${cls}"><div class
 const setTog = (act, on, label, off) => `<button class="tog ${on ? 'on' : ''}" data-act="${act}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" ${off ? 'disabled' : ''}></button>`;
 const setLink = (act, title, sub, ico, v = '') => `<button class="ir" data-act="${act}" ${v ? `data-v="${esc(v)}"` : ''}>${ico ? `<span class="tile">${icon(ico)}</span>` : ''}<span class="t"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${icon('next')}</button>`;
 const NOTE_KINDS = () => [['bills', T('Bills and subscriptions'), T('Repeating payments')], ['loans', T('Loans and EMI'), T('Lent, borrowed, instalments')], ['invest', T('SIP and bond interest'), T('Instalments to match, interest due')],
-  ['activity', T('Shared books'), T('When someone adds or pays')], ['reminders', T('My reminders'), T('The ones you set')]];
+  ['reminders', T('My reminders'), T('The ones you set')]];
 function settingsBody(k) {
-  const u = S.meta.user, m = me(), st = statusInfo(), nn = S.meta.notif || {}, pushOn = !!(nn.on && notifGranted());
+  const u = S.meta.user, m = me(), nn = S.meta.notif || {}, pushOn = !!(nn.on && notifGranted());
   if (k === 'account') {
-    const name = (u && (u.name || u.email)) || T('Signed in'), chip = st.cls === 'err' ? 'err' : st.cls === 'ok' ? '' : 'busy';
-    const when = S.meta.lastSync ? ' · ' + T('last sync') + ' ' + new Date(S.meta.lastSync).toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' }) : '';
+    const name = (u && (u.name || u.email)) || T('Signed in');
     return (S.meta.wasSignedIn
-      ? `<div class="prof">${u && u.picture ? `<img class="av" src="${esc(u.picture)}" alt="" referrerpolicy="no-referrer">` : `<span class="av">${esc(name[0].toUpperCase())}</span>`}<div class="t"><b>${esc(name)}</b><small>${esc((u && u.email) || '')}</small><span class="sync-chip ${chip}">${esc(st.text + when)}</span></div></div>
-        ${S.sync.error ? `<p class="fhint" style="color:var(--neg)">${esc(S.sync.error)}</p>` : ''}
-        <div class="br" style="margin-top:18px"><button class="bt p" data-act="set-sync">${icon('refresh')} ${eT('Sync now')}</button><button class="bt dg" data-act="set-out">${eT('Sign out')}</button></div>`
+      ? `<div class="prof">${u && u.picture ? `<img class="av" src="${esc(u.picture)}" alt="" referrerpolicy="no-referrer">` : `<span class="av">${esc(name[0].toUpperCase())}</span>`}<div class="t"><b>${esc(name)}</b><small>${esc((u && u.email) || '')}</small></div></div>
+        <div class="gl">${eT('Backup')}</div><div class="il"><div class="ir"><span class="tile">${icon('cloud')}</span><span class="t"><b>${esc(S.meta.deviceName || deviceLabel())}</b><small>${esc(backupInfo())}</small></span></div></div>
+        <div class="br"><button class="bt p" data-act="set-backup">${icon('cloud')} ${eT('Backup')}</button><button class="bt" data-act="set-restore">${icon('refresh')} ${eT('Restore')}</button></div>
+        <p class="fhint">${eT('Each device keeps its own backup, up to {n} devices. Nothing is backed up by itself.', { n: BACKUP_MAX })}</p>
+        <div class="br one"><button class="bt dg" data-act="set-out">${eT('Sign out')}</button></div>`
       : `<div class="prof"><span class="av">${icon('cloud')}</span><div class="t"><b>${eT('Back up with Google Drive')}</b><small>${eT('For now your data is only on this device.')}</small></div></div>
         ${clientId() ? `<button class="bt p block" data-act="set-in" style="margin-top:16px">${eT('Continue with Google')}</button>` : `<p class="fhint">${eT("Google backup isn't enabled for this app yet. Everything still works and is saved on this device")}.</p>`}`)
       + `<div class="gl">${eT('Your name')}</div><div class="inl"><label class="fl"><input id="myname" value="${esc((m || {}).name || '')}" aria-label="${eT('Your name')}" autocomplete="off"></label><button class="bt" data-act="set-savename">${eT('Save')}</button></div>`;
@@ -60,7 +61,7 @@ function settingsBody(k) {
 function settingsView() {
   const fold = S.ui.fold === '' ? '' : ['account', 'appearance', 'notifications', 'common'].includes(S.ui.fold) ? S.ui.fold : 'account';
   const nn = S.meta.notif || {}, pushOn = !!(nn.on && notifGranted()), kinds = NOTE_KINDS().filter(([id]) => nn[id] !== false).length, u = S.meta.user;
-  const sections = [['account', 'user', T('Account'), S.meta.wasSignedIn ? ((u && (u.name || u.email)) || T('Signed in')) + ' · ' + statusInfo().text : T('Local only')],
+  const sections = [['account', 'user', T('Account'), S.meta.wasSignedIn ? ((u && (u.name || u.email)) || T('Signed in')) + ' · ' + backupInfo() : T('Local only')],
     ['appearance', 'sun', T('Appearance'), THEME_NAMES()[theme()] + ' · ' + accentName(accent()) + ' · ' + langInfo()[1]],
     ['notifications', 'bell', T('Notifications'), (pushOn ? T('Push on') : T('Push off')) + ' · ' + Tn(kinds, '{n} kind on', '{n} kinds on')],
     ['common', 'gear', T('Common'), T('Updates, prices, backup, erase')]];
@@ -76,7 +77,8 @@ async function settingsAct(x, t, d) {
   else if (x === 'pcur') { const c = await pickCurrency(personalBook().currency); if (c && c !== personalBook().currency) { changeCurrency(PERSONAL_ID, c); toast(T('Currency updated')); } }
   else if (x === 'in') await signIn();
   else if (x === 'out') signOut();
-  else if (x === 'sync') { t.disabled = true; t.textContent = T('Syncing…'); await sync(true); render(); toast(S.sync.state === 'err' ? T('Sync failed: {e}', { e: S.sync.error }) : T('Synced ✓')); }
+  else if (x === 'backup') await backupAction(t);
+  else if (x === 'restore') await restoreAction(t);
   else if (x === 'install') installSheet(true);
   else if (x === 'prices') pricesSheet(() => render());
   else if (x === 'upd-check') { const r = await checkForUpdate(); toast(r === 'found' ? T('A new version is ready') : r === 'offline' ? T('You are offline') : T("You're on the latest version")); }
@@ -94,7 +96,7 @@ async function settingsAct(x, t, d) {
   else if (x === 'n-on') { await setNotif(!(nn().on && notifGranted())); render(); }
   else if (x === 'n-lead') { nn().lead = +d.v; persist(); checkAlerts(true); render(); }
   else if (x === 'n-test') showNote({ key: 'test:' + now(), title: T('Notifications are on'), body: T('You will be reminded about bills, dues and payments.') });
-  else if (x.startsWith('n-') && ['bills', 'loans', 'invest', 'activity', 'reminders'].includes(x.slice(2))) { const k = x.slice(2); nn()[k] = nn()[k] === false; persist(); checkAlerts(true); render(); }
+  else if (x.startsWith('n-') && ['bills', 'loans', 'invest', 'reminders'].includes(x.slice(2))) { const k = x.slice(2); nn()[k] = nn()[k] === false; persist(); checkAlerts(true); render(); }
 }
 document.addEventListener('change', e => { if (e.target && e.target.id === 'n-at') { S.meta.notif = { ...(S.meta.notif || {}), at: e.target.value }; persist(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'myname') { e.preventDefault(); const b = $('[data-act=set-savename]'); b && b.click(); } });
@@ -107,7 +109,7 @@ function eraseSheet() {
     root.innerHTML = `<div class="sh-head"><h2>${eT('Erase all data')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
       <p class="note">${eT('Removes every book, account, entry, receipt and setting. This cannot be undone.')}</p>
       ${signed ? `<div class="pcs" id="escope">${[[true, T('This device and Google Drive')], [false, T('Only this device')]].map(([v, l]) => `<button class="pc ${drive === v ? 'on' : ''}" data-x="scope" data-v="${v}" aria-pressed="${drive === v}">${esc(l)}</button>`).join('')}</div>
-        <p class="note" id="ehint">${drive ? eT('Sign out on your other devices first, or they will upload their copy again.') : eT('You will be signed out here. The copy in Google Drive stays, and returns if you sign in again.')}</p>` : ''}
+        <p class="note" id="ehint">${drive ? eT('The backups of every device in this Google account are deleted too.') : eT('You will be signed out here. The backups in Google Drive stay, and can be restored if you sign in again.')}</p>` : ''}
       <div class="btns two"><button class="btn" data-x="export">${eT('Export a backup first')}</button></div>
       <div class="btns two"><button class="btn danger-fill" data-x="go">${icon('trash')} ${eT('Erase all data')}</button></div>`;
   };
@@ -125,7 +127,7 @@ function eraseSheet() {
         try {
           if (!haveToken()) await requestToken(true);
           erasing = true;                                                     // nothing new starts; what is running would write files again
-          while (syncing || rcSyncing) await new Promise(r => setTimeout(r, 100));
+          while (backingUp || rcSyncing) await new Promise(r => setTimeout(r, 100));
           await driveEraseAll();
         } catch (err) { erasing = false; busy = false; return toast(T('Could not erase the Google Drive copy: {e} The data on this device is unchanged.', { e: err.message })); }
       }
