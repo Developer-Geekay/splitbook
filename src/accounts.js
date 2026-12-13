@@ -183,9 +183,21 @@ function dismissTransfer(s) {
   const o = S.doc.entries[s.out.id]; if (!o) return;
   put('entries', { ...o, skip: [...(o.skip || []), s.cash ? 'cash' : s.in.id] });
 }
+/* Withdrawals before this year are long spent and cannot be recalled: confirming them records the spending on the day they were withdrawn, so cash and history tally. Later ones stay in cash until the user says what is left. */
+const CASH_SPENT_BEFORE = '2025-01-01';
 function confirmAllTransfers() {
-  const undo = []; batchPuts(() => { for (const s of transferSuggestions()) { const u = confirmTransfer(s); if (u) undo.push(u); } });
-  return { n: undo.length, undo: () => batchPuts(() => undo.reverse().forEach(u => u())) };
+  const undo = [], recent = [];
+  batchPuts(() => {
+    for (const s of transferSuggestions()) {
+      const u = confirmTransfer(s); if (!u) continue;
+      if (!s.cash) { undo.push(u); continue; }
+      if (s.out.date >= CASH_SPENT_BEFORE) { recent.push(s); undo.push(u); continue; }
+      const a = cashAccount(accountOf(s.out).currency), amount = s.out.amount, spent = { id: uid(), bookId: PERSONAL_ID, accountId: a.id, type: 'expense', desc: T('Cash spent'), amount, paidBy: me().id,
+        split: { [me().id]: amount }, method: 'equal', date: s.out.date, cat: '🧾', note: '', createdAt: now() };
+      put('entries', spent); undo.push(() => { u(); del('entries', spent.id); });
+    }
+  });
+  return { n: undo.length, recent: recent.length, undo: () => batchPuts(() => undo.reverse().forEach(u => u())) };
 }
 
 /* ───────────────────────── screens ───────────────────────── */
@@ -319,7 +331,8 @@ function transferSheet() {
     else if (x === 'allyes') {
       const n = transferSuggestions().length;
       if (!(await askConfirm({ title: Tn(n, 'Confirm {n} suggestion?', 'Confirm all {n} suggestions?'), message: T('They become transfers and leave your income and spending totals.'), ok: T('Confirm') }))) return;
-      const done = confirmAllTransfers(); closeSheet(); toast(Tn(done.n, '{n} transfer confirmed', '{n} transfers confirmed'), done.undo);
+      const cur = (transferSuggestions().find(x => x.cash) || {}).out, done = confirmAllTransfers(); closeSheet(); toast(Tn(done.n, '{n} transfer confirmed', '{n} transfers confirmed'), done.undo);
+      if (done.recent && cur) cashSheet(cashAccount(accountOf(cur).currency).id);      // withdrawals from 2025 on sit in cash: say what is really left, and the rest is recorded as spent
     }
   });
 }
