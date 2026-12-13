@@ -745,3 +745,46 @@ input,select,textarea,button{font-family:inherit}
 
 .curbtn{min-height:48px;padding:0 14px;background:var(--fill);box-shadow:none;border:1px solid var(--ovl);border-radius:var(--rc)}
 .tabs3 button{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-left:6px;padding-right:6px}
+
+/* Transactions: the filter bar stays at the top while the history scrolls under it */
+.txmain>.toolbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:6;margin-bottom:6px;padding:8px 0;background:var(--bg)}
+.txmain>.toolbar::after{content:"";position:absolute;left:0;right:0;top:100%;height:12px;background:linear-gradient(var(--bg),transparent);pointer-events:none}
+
+/* Home: a balance card for each currency */
+.cardrail{margin-bottom:14px}
+.cardrail.one .hero{margin-bottom:0}
+.cardrail .cards{display:grid;grid-auto-flow:column;grid-auto-columns:100%;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.cardrail .cards::-webkit-scrollbar{display:none}
+.cardrail .cardc{scroll-snap-align:start;margin-bottom:0}
+.cardc{display:block;padding:22px 24px 18px;border-radius:26px;min-width:0}
+.cardc .hero-n{font-size:36px}
+.cardc .hero-row{flex-direction:row;flex-wrap:nowrap;gap:10px;margin:16px 0 0;padding:14px 0 0;border-left:0;border-top:1px solid rgba(255,255,255,.18);min-width:0;align-self:auto}
+.cardc .hero-row>div{flex:1 1 0;min-width:0}.cardc .hero-row>div:nth-child(3){text-align:left}.cardc .hero-row b{font-size:16px}
+.hero-cur{margin-left:8px;padding:2px 8px;border-radius:8px;background:rgba(255,255,255,.16);font-size:11px;font-weight:700;letter-spacing:.04em}
+.card-nav{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px}
+.card-dots{display:flex;gap:7px}.card-dots button{width:8px;height:8px;border-radius:50%;background:var(--line);padding:0}.card-dots button.on{width:22px;border-radius:6px;background:var(--brand)}
+.card-arrow{width:34px;height:34px}
+.mv-up .ic{transform:rotate(90deg)}.mv-down .ic{transform:rotate(90deg)}
+.il .ir:has(.mv-up){gap:8px}.il .ir .bt.sq[disabled]{opacity:.35}
+/* a wide screen: as many cards side by side as fit, three at most */
+.cardrail{container-type:inline-size}
+@container (min-width:660px){.cardrail .cards{grid-auto-columns:calc((100% - 14px)/2)}}
+@container (min-width:980px){.cardrail .cards{grid-auto-columns:calc((100% - 28px)/3)}}
+@container (min-width:660px){.cardrail[data-n="2"] .card-nav{display:none}}
+@container (min-width:980px){.cardrail[data-n="3"] .card-nav,.cardrail[data-n="2"] .card-nav{display:none}}
+/* a phone: the cards are a deck — the one on top in front, the others peeking out behind it */
+@media (max-width:639px){
+  .cardrail:not(.one){padding-bottom:22px}
+  .cardrail:not(.one) .cards{display:grid;grid-auto-flow:row;grid-auto-columns:auto;overflow:visible;scroll-snap-type:none;touch-action:pan-y}
+  .cardrail:not(.one) .cardc{grid-area:1/1;transition:transform .25s ease,opacity .25s ease;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+  .cardc[data-pos="0"]{z-index:3;cursor:grab}
+  .cardc[data-pos="1"]{z-index:2;transform:translateY(12px) scale(.95);opacity:.92;pointer-events:none}
+  .cardc[data-pos="1"] .hero-row,.cardc[data-pos="1"] .hero-s{visibility:hidden}
+  .cardc:not([data-pos="0"]):not([data-pos="1"]){z-index:1;transform:translateY(22px) scale(.9);opacity:.7;pointer-events:none}
+  .cardc:not([data-pos="0"]) .hero-n,.cardc:not([data-pos="0"]) .hero-l{opacity:.0}
+  .cardc:not([data-pos="0"]){filter:saturate(.85)}
+  .card-arrow{display:none}
+}
+@media (min-width:640px){.cardc[data-pos]{transform:none}}
+.hero-oth.held{display:flex;align-items:center;gap:6px;width:100%;margin-top:12px;padding:0;text-align:left;color:inherit;opacity:.85}.hero-oth.held .ic{width:14px;height:14px;margin-left:auto}
+.mrow.tot{justify-content:space-between}.mrow.tot>b{width:auto;font-size:15px}

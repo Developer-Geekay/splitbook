@@ -223,13 +223,10 @@ function booksView() {
 function homeView() {
   const m = me(), books = sharedBooks();
   const cur = viewCurrency(), st = monthStats(PERSONAL_ID, isoDay(Date.now()).slice(0, 7), cur);
-  const hero = `<section class="hero"><div class="hero-l">${eT('Balance')}</div><div class="hero-n">${money(balanceOf(cur), cur)}</div>
-    <div class="hero-s">${new Date().toLocaleDateString(LOC(), { month: 'long', year: 'numeric' })}</div>
-    <div class="hero-row"><div><span class="dot pos"></span>${eT("Income")}<b>${fmt(st.inc, cur)}</b></div><div><span class="dot neg"></span>${eT("Spent")}<b>${fmt(st.exp, cur)}</b></div></div></section>`;
   const recent = live('entries').sort(newestFirst).slice(0, 5);
   const name = (m && m.name !== 'Me' && m.name) || '';
   return `${topBar(name ? esc(name) : 'SplitBook')}
-    <main><div class="toolbar head">${curSwitch()}${toolBtn('new-book', 'plus', T('New book'), T('New shared book'))}</div>${hero}
+    <main><div class="toolbar head">${toolBtn('new-book', 'plus', T('New book'), T('New shared book'))}</div>${homeCards()}
       <div class="flow"><section class="blk attn">${notifBanner()}</section>
       ${blk(`<div class="sec-row"><h2>${eT('Recent transactions')}</h2>${recent.length ? `<button class="link" data-act="nav" data-v="transactions">${eT('See all')}${icon('next')}</button>` : ''}</div>
       ${recent.length ? recent.map(e => anyRow(e, entryCur(e) || cur)).join('') : emptyNote(T('No transactions yet'))}`)}

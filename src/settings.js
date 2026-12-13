@@ -39,7 +39,7 @@ function settingsBody(k) {
     return `<div class="gl">${eT('Theme')}</div><div class="seg2 full" role="radiogroup" aria-label="${eT('Theme')}">${Object.entries(THEME_NAMES()).map(([v, l]) => `<button class="${theme() === v ? 'on' : ''}" data-act="set-theme" data-v="${v}" role="radio" aria-checked="${theme() === v}">${esc(l)}</button>`).join('')}</div>
       <p class="fhint">${eT('System follows your phone or computer.')}</p>
       <div class="gl">${eT('Colour')}</div><div class="sws" role="radiogroup" aria-label="${eT('Colour')}">${ACCENTS.map(a => `<button class="${accent() === a ? 'on' : ''}" data-act="set-accent" data-v="${a}" role="radio" aria-checked="${accent() === a}" aria-label="${esc(accentName(a))}"><i class="swatch" data-c="${a}"></i>${icon('check')}</button>`).join('')}</div>
-      <div class="gl">${eT('Language')}</div><div class="il">${setLink('set-lang', langInfo()[1], langInfo()[2], 'tag')}</div>`;
+      <div class="gl">${eT('Language')}</div><div class="il">${setLink('set-lang', langInfo()[1], langInfo()[2], 'tag')}</div>${currencies().length > 1 ? `<div class="gl">${eT('Home cards')}</div><div class="il">${setLink('set-cards', cardOrder().join(' · '), T('Which one is on top'), 'wallet')}</div>` : ''}`;
   }
   if (k === 'notifications') {
     const blocked = notifSupported() && Notification.permission === 'denied', lead = leadDays();
@@ -73,6 +73,7 @@ async function settingsAct(x, t, d) {
   if (x === 'fold') { S.ui.fold = S.ui.fold === d.v ? '' : d.v; render(); }
   else if (x === 'theme') { setTheme(d.v); render(); }
   else if (x === 'accent') { setAccent(d.v); render(); }
+  else if (x === 'cards') cardsSheet();
   else if (x === 'lang') { const c = await pickLanguage(); if (c && c !== LANG) { setLang(c); toast(T('Language changed')); } }
   else if (x === 'pcur') { const c = await pickCurrency(personalBook().currency); if (c && c !== personalBook().currency) { changeCurrency(PERSONAL_ID, c); toast(T('Currency updated')); } }
   else if (x === 'in') await signIn();

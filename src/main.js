@@ -39,6 +39,7 @@ document.addEventListener('click', e => {
   const a = t.dataset.act, d = t.dataset;
   if (a === 'back') { S.ui.acc = null; go(S.ui.view === 'book' && S.ui.fromList ? 'books' : S.ui.view === 'subscriptions' ? 'accounts' : ''); }
   else if (a === 'view-cur') setViewCurrency(d.v);
+  else if (a === 'card-go' || a === 'card-prev' || a === 'card-next') { const rail = t.closest('.cardrail'); if (rail) cardGo(rail, a === 'card-go' ? +d.v : null, a === 'card-prev' ? -1 : 1); }
   else if (a === 'filter') filterSheet();
   else if (a === 'filter-acc') { S.ui.acc = d.v || null; S.ui.limit = 40; render(); }
   else if (a === 'more') moreSheet();
