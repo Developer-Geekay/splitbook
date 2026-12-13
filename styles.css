@@ -788,3 +788,11 @@ input,select,textarea,button{font-family:inherit}
 @media (min-width:640px){.cardc[data-pos]{transform:none}}
 .hero-oth.held{display:flex;align-items:center;gap:6px;width:100%;margin-top:12px;padding:0;text-align:left;color:inherit;opacity:.85}.hero-oth.held .ic{width:14px;height:14px;margin-left:auto}
 .mrow.tot{justify-content:space-between}.mrow.tot>b{width:auto;font-size:15px}
+
+/* Home cards: the balance, account by account */
+.cardc .bank-rows{display:grid;gap:7px;margin:14px 0 0;padding-top:12px;border-top:1px solid rgba(255,255,255,.18)}
+.cardc .bank-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:13px}
+.cardc .bank-row span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.88}
+.cardc .bank-row b{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cardc .bank-rows+.hero-row{margin-top:12px}
+@media (max-width:639px){.cardc[data-pos="1"] .bank-rows{visibility:hidden}}

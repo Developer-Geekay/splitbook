@@ -13,12 +13,21 @@ function cardOrder() {
 }
 function setCardOrder(list) { S.meta.cardOrder = list; cardShift = 0; persist(); render(); }
 
+/* What makes up the balance, account by account: banks first, then cards, cash and deposits. Accounts at zero are left out. */
+const BANK_ORDER = ['bank', 'card', 'cash', 'deposit'];
+function bankRows(cur) {
+  const bal = accountBalances(), rank = a => { const i = BANK_ORDER.indexOf(a.type); return i < 0 ? 9 : i; };
+  const list = accountList().filter(a => a.currency === cur && bal[a.id]).sort((a, b) => rank(a) - rank(b));
+  if (list.length < 2) return '';
+  return `<div class="bank-rows">${list.map(a => `<div class="bank-row"><span>${esc(accountName(a))}</span><b class="${bal[a.id] < 0 ? 'neg' : ''}">${money(bal[a.id], cur)}</b></div>`).join('')}</div>`;
+}
 function balanceCard(cur, pos, many) {
   const ym = isoDay(Date.now()).slice(0, 7), st = monthStats(PERSONAL_ID, ym, cur), bal = balanceOf(cur);
   return `<section class="hero cardc" data-cur="${esc(cur)}" data-pos="${pos}" ${many ? `aria-label="${esc(cur)}"` : ''}>
     <div class="hero-l">${eT('Balance')}${many ? `<span class="hero-cur">${esc(cur)}</span>` : ''}</div>
     <div class="hero-n ${bal < 0 ? 'neg' : ''}">${money(bal, cur)}</div>
     <div class="hero-s">${new Date().toLocaleDateString(LOC(), { month: 'long', year: 'numeric' })}</div>
+    ${bankRows(cur)}
     <div class="hero-row"><div><span class="dot pos"></span>${eT('Income')}<b>${fmt(st.inc, cur)}</b></div><div><span class="dot neg"></span>${eT('Spent')}<b>${fmt(st.exp, cur)}</b></div></div></section>`;
 }
 
