@@ -38,9 +38,8 @@ const totals = () => ({ sarIn: 0, ...Object.fromEntries(['SAR', 'INR'].flatMap(c
   const before = await p.evaluate(totals);
   eq([before.SARbal, before.INRbal], [1000 + 10000 - 300 + 300 - 300 - 500 - 1000 + 20 - 20, 27500], 'each currency has its own balance');
   eq(await p.evaluate(() => [currencies().sort(), viewCurrency()]), [['INR', 'SAR'], 'INR'], 'both are offered; the default currency leads');
-  await p.click('.curswitch [data-v=SAR]');
-  ok(/SAR/.test(await p.innerText('main .hero')) && !/₹/.test(await p.innerText('main .hero')), 'switching shows riyals on Home');
-  await p.evaluate(() => { location.hash = 'insights'; }); await p.waitForSelector('#nw');
+  eq(await p.$$eval('main .cardc', e => e.map(x => [x.dataset.cur, /SAR/.test(x.innerText) && !/₹/.test(x.innerText)]).sort()), [['INR', false], ['SAR', true]], 'Home has a balance card for each currency, riyals only on the riyal card');
+  await p.evaluate(() => { location.hash = 'insights'; }); await p.waitForSelector('#nw'); await p.click('.curswitch [data-v=SAR]');
   ok(/SAR/.test(await p.innerText('#nw')) && /₹/.test(await p.innerText('.hero-oth')), 'Insights follows, listing the other currency apart');
   await p.click('.curswitch [data-v=INR]'); ok(/₹/.test(await p.innerText('#nw')), 'and switches back');
 
@@ -121,7 +120,7 @@ const totals = () => ({ sarIn: 0, ...Object.fromEntries(['SAR', 'INR'].flatMap(c
   const R = (await dev(makeDrive(), { riyal: true })).p; await R.evaluate(seed);
   eq(await R.evaluate(() => [fmt(123456, 'SAR'), fmt(-50, 'SAR'), curTitle('SAR'), fmt(123456, 'INR'), fmt(100, 'CHF'), parseMoney(fmt(123456, 'SAR'), 'SAR')]),
     ['\u20c1\u00a01,234.56', '-\u20c1\u00a00.50', '\u20c1 SAR', '₹1,234.56', 'CHF\u00a01.00', 123456], 'riyals carry the new sign, apart from the number, and read back; other currencies are as before');
-  await R.click('.curswitch [data-v=SAR]'); ok(/\u20c1/.test(await R.innerText('main .hero')), 'and it shows on screen');
+  ok(/\u20c1/.test(await R.innerText('main .cardc[data-cur=SAR]')), 'and it shows on screen');
   const N = (await dev(makeDrive(), { riyal: false })).p;
   eq(await N.evaluate(() => [fmt(123456, 'SAR'), curTitle('SAR')]), ['SAR\u00a01,234.56', 'SAR'], 'a device that cannot draw it shows the code instead of an empty box');
   const D = (await dev(makeDrive(), { riyal: 'device' })).p;
