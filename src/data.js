@@ -162,6 +162,7 @@ function cleanRecord(coll, id, r) {
     if (o.rate !== undefined) o.rate = Math.max(0, cleanNum(o.rate));
     if (o.limit !== undefined) o.limit = Math.max(0, Math.round(cleanNum(o.limit)));
     if (o.maturity !== undefined) o.maturity = isDay(o.maturity) ? o.maturity : '';
+    if (o.closedOn !== undefined && !isDay(o.closedOn)) delete o.closedOn;
     if (o.owing !== undefined) { const w = cleanOwing(o.owing); if (w) o.owing = w; else delete o.owing; }
     return o;
   }

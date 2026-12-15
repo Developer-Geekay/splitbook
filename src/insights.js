@@ -51,6 +51,7 @@ function insightsData(asOf = isoDay(Date.now())) {
   const held_ = pb ? heldWith(asOf).tot[cur] || 0 : 0;            // sent to friends and family: shown beside net worth, not in it
   const netWorth = cash + assets + owed - owe + mine.lent - mine.borrowed;
   const ledger = pb ? accountList().filter(a => a.currency === cur && a.opening).map(a => [a.openingDate || '0000-00-00', a.opening]) : [];
+  if (pb) for (const a of accountList()) if (a.currency === cur && isClosed(a, asOf)) { const left = accountBalances(asOf)[a.id]; if (left) ledger.push([a.closedOn, -left]); }      // closed: what was left stops counting
   /* what was bought without an entry, from that day; and today the difference between worth and money put in */
   for (const r of held) {
     if (r.a.cost) ledger.push([r.a.boughtOn || '0000-00-00', r.a.cost]);

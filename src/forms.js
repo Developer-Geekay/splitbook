@@ -92,12 +92,13 @@ function entrySheet(entryId, preset, bookId) {
   const accOf = id => accountList().find(a => a.id === id) || mainAccount(viewCurrency());
   const startAccount = () => {
     if (ex && ex.bookId === PERSONAL_ID) return accountOf(ex).id;
-    const wanted = accountById((preset && preset.accountId) || S.ui.acc); if (wanted) return wanted.id;
+    const wanted = accountById((preset && preset.accountId) || S.ui.acc); if (wanted && !isClosed(wanted)) return wanted.id;
     let last = null; try { last = accountById(localStorage.getItem('sb.acc')); } catch {}
-    return last && last.currency === viewCurrency() ? last.id : mainAccount(viewCurrency()).id;
+    if (last && !isClosed(last) && last.currency === viewCurrency()) return last.id;
+    const main = mainAccount(viewCurrency()); return (isClosed(main) && openAccounts().find(a => a.currency === main.currency) || main).id;
   };
   let accId = startAccount();
-  const pickTo = from => { const list = accountList().filter(a => a.id !== from), same = list.filter(a => a.currency === accOf(from).currency); return (same[0] || list[0] || {}).id || ''; };
+  const pickTo = from => { const list = openAccounts().filter(a => a.id !== from), same = list.filter(a => a.currency === accOf(from).currency); return (same[0] || list[0] || {}).id || ''; };
   const setBook = id => {
     bid = id; b = S.doc.books[id]; cur = b.personal ? accOf(accId).currency : b.currency;
     const used = ex && ex.bookId === id ? [ex.paidBy, ...Object.keys(ex.split)] : [];       // people on this entry stay editable
@@ -171,7 +172,7 @@ function entrySheet(entryId, preset, bookId) {
   const personGlyph = id => person(id) ? esc((person(id).name || '?')[0].toUpperCase()) : icon('user');
   const accountChips = (list, on, x) => list.slice().sort((a, b) => (b.currency === cur) - (a.currency === cur)).map(a => `<button class="pc ${a.id === on ? 'on' : ''}" data-x="${x}" data-v="${esc(a.id)}">${typeIcon(a.type)} <span class="pn">${esc(accountLabel(a))}</span></button>`).join('');
   function accountFields() {
-    const list = accountList();
+    const list = openAccounts(accId);
     if (E.type !== 'transfer') return list.length > 1 ? pickRow('pickacc', typeIcon(accOf(accId).type), E.type === 'income' ? T('Received in') : T('Paid from'), accountLabel(accOf(accId)), true) : attachRow();
     if (E.kind === 'person') return `${pickRow('pickacc', typeIcon(accOf(accId).type), E.dir === 'in' ? T('Into my account') : T('From my account'), accountLabel(accOf(accId)), true)}
       ${pickRow('pickperson', personGlyph(E.personId), E.dir === 'in' ? T('From person') : T('To person'), E.personId && person(E.personId) ? pname(E.personId) : T('Choose'))}`;
@@ -263,8 +264,8 @@ function entrySheet(entryId, preset, bookId) {
         .then(async v => { if (!v) return; const id = v === '__new' ? await newPerson() : v; if (id) act('person', id); }); },
     pickpurpose: () => pickOption({ title: T('Purpose'), rows: PURPOSES.map(([k, l]) => ({ v: k, g: icon('tag'), label: T(l), on: k === E.purpose })) }).then(v => { if (v) act('purpose', v); }),
     pickcat: () => { const list = E.type === 'income' ? INCOME_CATS : CATS; return pickOption({ title: T('Category'), rows: list.map(([c, l]) => ({ v: c, g: glyph(c), label: T(l), on: c === E.cat })) }).then(v => { const r = v != null && list.find(([c]) => c === v); if (r) act('cat', v, { dataset: { l: r[1] } }); }); },
-    pickacc: () => { const bal = accountBalances(); return pickOption({ title: E.type === 'income' ? T('Received in') : E.type === 'transfer' ? T('From') : T('Paid from'), rows: accountList().slice().sort((a, c) => (c.currency === cur) - (a.currency === cur)).map(a => ({ v: a.id, g: typeIcon(a.type), label: accountLabel(a), sub: fmt(bal[a.id] || 0, a.currency), on: a.id === accId })) }).then(v => { if (v) act('acc', v); }); },
-    picktoacc: () => { const bal = accountBalances(), list = accountList().filter(a => a.id !== accId), noCash = list.some(a => a.type === 'cash' && a.currency === cur) || accOf(accId).type === 'cash';
+    pickacc: () => { const bal = accountBalances(); return pickOption({ title: E.type === 'income' ? T('Received in') : E.type === 'transfer' ? T('From') : T('Paid from'), rows: openAccounts(accId).slice().sort((a, c) => (c.currency === cur) - (a.currency === cur)).map(a => ({ v: a.id, g: typeIcon(a.type), label: accountLabel(a), sub: fmt(bal[a.id] || 0, a.currency), on: a.id === accId })) }).then(v => { if (v) act('acc', v); }); },
+    picktoacc: () => { const bal = accountBalances(), list = openAccounts(E.toAccountId).filter(a => a.id !== accId), noCash = list.some(a => a.type === 'cash' && a.currency === cur) || accOf(accId).type === 'cash';
       return pickOption({ title: T('To'), rows: [...list.slice().sort((a, c) => (c.currency === cur) - (a.currency === cur)).map(a => ({ v: a.id, g: typeIcon(a.type), label: accountLabel(a), sub: fmt(bal[a.id] || 0, a.currency), on: a.id === E.toAccountId })), ...(noCash ? [] : [cashRow()])] }).then(v => { if (v) act(v === '__cash' ? 'newcash' : 'toacc', v); }); },
     pickpaid: () => pickOption({ title: E.type === 'settle' ? T('Who paid?') : T('Paid by'), rows: members.map(i => ({ v: i, g: avatar(i, 'xs'), label: pname(i), on: i === E.paidBy })) }).then(v => { if (v) act('paid', v); }),
     pickto: () => pickOption({ title: T('Paid to'), rows: members.filter(i => i !== E.paidBy).map(i => ({ v: i, g: avatar(i, 'xs'), label: pname(i), on: i === E.sel[0] })) }).then(v => { if (v) act('to', v); }),

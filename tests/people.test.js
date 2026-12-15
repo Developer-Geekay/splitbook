@@ -47,7 +47,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
 
   console.log('Net worth and the Money screen');
   await p.click('.nav [data-v=accounts]'); await p.waitForSelector('#worth');
-  const worth = await p.innerText('#worth'); ok(/Held with others/.test(worth) && /30,000/.test(worth), 'net worth counts the money held, with its own line');
+  const worth = await p.innerText('#worth'); ok(/Not counted: .*30,000/.test(worth), 'money held is shown beside net worth, not counted in it');
   eq(await p.evaluate(() => { const c = 'INR'; return balanceOf(c) + heldWith().tot[c]; }), 10000000, 'accounts plus held equals what you started with');
   const sec = await p.innerText('.blk:has([data-act=open-person])'); ok(/Friends & family/.test(sec) && /Dilip/.test(sec) && /Family/.test(sec) && /2 transfers/.test(sec) && /30,000/.test(sec), 'Money lists the person with what is held and the transfer count');
 

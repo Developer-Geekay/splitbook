@@ -182,7 +182,7 @@ function remForm(id) {
     return ds.map((d, i) => `<div><span>${esc(fullDate(d))}</span><span>${i ? '' : eT('next')}</span></div>`).join('') + (F.kind === 'rec' ? `<div><small>${esc(T('then') + ' ' + remEvery(F).toLowerCase())}</small><span></span></div>` : `<div><small>${eT('once, then it moves to Done')}</small><span></span></div>`);
   };
   const draw = () => {
-    const accs = accountList().filter(a => a.currency === F.currency);
+    const accs = openAccounts(F.accountId).filter(a => a.currency === F.currency);
     root.innerHTML = `<div class="sh-head"><h2>${ex ? eT('Edit reminder') : eT('Add a reminder')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
       <label class="field"><span>${eT('What for')}</span><input id="r-title" value="${esc(F.title)}" maxlength="80" autocomplete="off" placeholder="${esc(T('Pay credit card bill'))}"></label>
       <div class="row2"><label class="field"><span>${eT('Amount (optional)')}</span><div class="pre"><i>${esc(symbol(F.currency))}</i><input id="r-amt" inputmode="decimal" value="${esc(F.amountText)}" placeholder="0"></div></label>
@@ -219,7 +219,7 @@ function remForm(id) {
     else if (x === 'push') { keep(); F.push = !F.push; draw(); }
     else if (x === 'unit') { keep(); F.unit = t.dataset.v; draw(); }
     else if (x === 'lead') { keep(); F.lead = +t.dataset.v; draw(); }
-    else if (x === 'acc') { keep(); const accs = accountList().filter(a => a.currency === F.currency); pickOption({ title: T('Account'), rows: [{ v: '', g: icon('wallet'), label: '—', on: !F.accountId }, ...accs.map(a => ({ v: a.id, g: icon('wallet'), label: accountName(a), on: a.id === F.accountId }))] }).then(c => { if (c !== null && c !== undefined) { F.accountId = c; draw(); } }); }
+    else if (x === 'acc') { keep(); const accs = openAccounts(F.accountId).filter(a => a.currency === F.currency); pickOption({ title: T('Account'), rows: [{ v: '', g: icon('wallet'), label: '—', on: !F.accountId }, ...accs.map(a => ({ v: a.id, g: icon('wallet'), label: accountName(a), on: a.id === F.accountId }))] }).then(c => { if (c !== null && c !== undefined) { F.accountId = c; draw(); } }); }
   });
   root.addEventListener('input', () => { keep(); const n = q('#r-next'); if (n) n.innerHTML = preview(); });
   root.addEventListener('change', () => { keep(); const n = q('#r-next'); if (n) n.innerHTML = preview(); });
