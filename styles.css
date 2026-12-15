@@ -796,3 +796,12 @@ input,select,textarea,button{font-family:inherit}
 .cardc .bank-row b{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
 .cardc .bank-rows+.hero-row{margin-top:12px}
 @media (max-width:639px){.cardc[data-pos="1"] .bank-rows{visibility:hidden}}
+
+/* iPhone: dates and the "Show older" button sat at the top of their boxes; the filter's buttons stay in reach at the bottom of the sheet */
+.btn.more{display:flex;width:fit-content}
+.field input[type=date]{display:flex;align-items:center;line-height:1.2;padding-top:0;padding-bottom:0}
+.field input[type=date]::-webkit-date-and-time-value{text-align:left;min-height:1.2em;margin:0}
+.field input[type=date]::-webkit-datetime-edit{padding:0}
+#flt .fbar{position:sticky;bottom:calc(-22px - env(safe-area-inset-bottom));z-index:3;background:var(--bg);margin:14px -18px 0;padding:12px 18px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -1px 0 var(--ovl)}
+@media (max-width:899px){#flt .fbar{margin-inline:calc(-1 * var(--gut));padding-inline:var(--gut)}}
+@media (min-width:900px){#flt .fbar{bottom:-26px;margin-inline:-26px;padding-inline:26px}}
