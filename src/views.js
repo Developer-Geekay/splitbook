@@ -344,7 +344,7 @@ function filterSheet() {
 }
 
 function accountsView() {
-  return `${topBar(eT('Money'), false, toolBtn('add-account', 'plus', T('Add account')))}<main><div class="flow">${blk(netWorthCard())}${blk(`<div class="sec-row"><h2>${eT('Accounts')}</h2></div>${accountsTab()}`)}${blk(peopleSection())}${blk(owingSection('lent'))}${blk(owingSection('borrowed'))}${blk(assetSection())}${blk(subSection())}</div></main>${navBar('accounts')}`;
+  return `${topBar(eT('Money'), false, toolBtn('add-account', 'plus', T('Add account')))}<main><div class="flow">${blk(netWorthCard())}${blk(liabilitiesSection())}${blk(`<div class="sec-row"><h2>${eT('Accounts')}</h2></div>${accountsTab()}`)}${blk(peopleSection())}${blk(owingSection('lent'))}${blk(owingSection('borrowed'))}${blk(assetSection())}${blk(subSection())}</div></main>${navBar('accounts')}`;
 }
 
 function bookView() {
