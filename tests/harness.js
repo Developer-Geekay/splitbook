@@ -84,9 +84,10 @@ const layoutDetect = () => {
   const root = document.querySelector('.layer .sheet, .layer .dlg, .overlay .sheet, .setup'); if (!root) return ['no sheet'];
   const out = [], sr = root.getBoundingClientRect(), scroller = e => { for (let n = e.parentElement; n && n !== root; n = n.parentElement) { const o = getComputedStyle(n).overflowX; if (o === 'auto' || o === 'scroll') return true; } return false; };
   const els = [...root.querySelectorAll('input:not([type=checkbox]):not([type=file]),button,select,textarea,label.rc,.cur-row,.pc,.who label')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; });
+  const stuck = e => { for (let n = e; n && n !== root; n = n.parentElement) if (getComputedStyle(n).position === 'sticky') return true; return false; };      // a sticky bar sits over what scrolls beneath it, on purpose
   const nm = e => (e.id || e.dataset.x || e.className || e.tagName).toString().slice(0, 24);
   for (const e of els) { if (scroller(e)) continue; const r = e.getBoundingClientRect(); if (r.right > sr.right + 1 || r.left < sr.left - 1) out.push('OVERFLOW ' + nm(e) + ' ' + Math.round(r.left) + '..' + Math.round(r.right)); }
-  for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) { const a = els[i], c = els[j]; if (a.contains(c) || c.contains(a) || a.classList.contains('rc-x') || c.classList.contains('rc-x')) continue; const x = a.getBoundingClientRect(), y = c.getBoundingClientRect();
+  for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) { const a = els[i], c = els[j]; if (a.contains(c) || c.contains(a) || stuck(a) !== stuck(c) || a.classList.contains('rc-x') || c.classList.contains('rc-x')) continue; const x = a.getBoundingClientRect(), y = c.getBoundingClientRect();
     if (Math.min(x.right, y.right) - Math.max(x.left, y.left) > 2 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 2) out.push('OVERLAP ' + nm(a) + ' × ' + nm(c)); }
   if (document.documentElement.scrollWidth > innerWidth + 1) out.push('PAGE scrolls sideways');
   const a = document.querySelector('#ea'); if (a && a.scrollWidth > a.clientWidth + 1) out.push('AMOUNT clipped');
