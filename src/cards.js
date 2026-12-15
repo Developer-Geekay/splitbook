@@ -17,7 +17,7 @@ function setCardOrder(list) { S.meta.cardOrder = list; cardShift = 0; persist();
 const BANK_ORDER = ['bank', 'card', 'cash', 'deposit'];
 function bankRows(cur) {
   const bal = accountBalances(), rank = a => { const i = BANK_ORDER.indexOf(a.type); return i < 0 ? 9 : i; };
-  const list = accountList().filter(a => a.currency === cur && bal[a.id]).sort((a, b) => rank(a) - rank(b));
+  const list = accountList().filter(a => a.currency === cur && bal[a.id] && !isClosed(a)).sort((a, b) => rank(a) - rank(b));
   if (list.length < 2) return '';
   return `<div class="bank-rows">${list.map(a => `<div class="bank-row"><span>${esc(accountName(a))}</span><b class="${bal[a.id] < 0 ? 'neg' : ''}">${money(bal[a.id], cur)}</b></div>`).join('')}</div>`;
 }

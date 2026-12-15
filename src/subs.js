@@ -168,7 +168,7 @@ function subPay(id) {
   const matches = subMatches(s), today = isoDay(Date.now()), since = plusDays(today, -45), seen = new Set(matches.map(e => e.id));
   const near = bookEntries(PERSONAL_ID).filter(e => e.type === 'expense' && !e.owe && !e.asset && !e.repeat && !subOf(e) && !seen.has(e.id) && e.date >= since && entryCur(e) === s.currency && s.amount && Math.abs(e.amount - s.amount) <= s.amount * 0.2);
   const choices = [...matches, ...near].slice(0, 8);
-  const accounts = accountList().slice().sort((a, b) => (b.currency === s.currency) - (a.currency === s.currency));
+  const accounts = openAccounts(s.accountId).slice().sort((a, b) => (b.currency === s.currency) - (a.currency === s.currency));
   /* Suggested: its usual account, else the one that paid it last, else the one last used for an entry in this currency. */
   let last = null; try { last = localStorage.getItem('sb.acc'); } catch {}
   const latest = (subPayments().get(id) || [])[0];
@@ -226,7 +226,7 @@ function subForm(id) {
       <div class="lbl">${eT('Repeats')}</div><div class="pcs" id="units">${chips('unit', [['week', T('Weeks')], ['month', T('Months')], ['year', T('Years')], ['', T('No fixed date')]], F.unit)}</div>
       ${F.unit ? `<div class="row2">${field('every', eT('Every how many'), 'inputmode="numeric" autocomplete="off"')}${field('next', eT('Next due date'), 'type="date"')}</div>
         <div class="lbl">${eT('Remind me')}</div><div class="pcs">${chips('remind', [[0, T('On the day')], ...[1, 3, 7].map(n => [n, Tn(n, '{n} day before', '{n} days before')])], F.remind)}</div>` : ''}
-      <div class="lbl">${eT('Usually paid from')}</div><div class="pcs scroll" id="accs">${payerChips(inViewFirst(accountList(), F.currency), F.accId, false)}<button class="pc ${F.accId ? '' : 'on'}" data-x="acc" data-v="">${eT('Any account')}</button></div>
+      <div class="lbl">${eT('Usually paid from')}</div><div class="pcs scroll" id="accs">${payerChips(inViewFirst(openAccounts(F.accId), F.currency), F.accId, false)}<button class="pc ${F.accId ? '' : 'on'}" data-x="acc" data-v="">${eT('Any account')}</button></div>
       ${field('match', eT('Text on your statement'), `maxlength="60" autocomplete="off" placeholder="${eT('Helps find its payments')}"`)}
       ${field('note', eT('Note'), `maxlength="300" placeholder="${eT('Optional')}"`)}
       <button class="cta" data-x="save">${eT('Save')}</button>`;

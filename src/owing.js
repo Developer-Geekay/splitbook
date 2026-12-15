@@ -62,9 +62,9 @@ function sharedPosition() {
 function netWorthCard() {
   const shared = sharedPosition(), all = [...new Set([...currencies(), ...Object.keys(shared)])];
   const rows = all.map(c => {
-    const have = balanceOf(c), o = owingTotals(c), s = shared[c] || { owed: 0, owe: 0 }, owed = o.lent + s.owed, owe = o.borrowed + s.owe, held = assetsValue(c), others = heldWith().tot[c] || 0, worth = have + held + owed - owe + others;
-    const parts = owed || owe || held || others ? [[T('Accounts'), money(have, c)], held && [T('Assets'), fmt(held, c)], others && [T('Held with others'), money(others, c)], owed && [T('Owed to you'), fmt(owed, c)], owe && [T('You owe'), fmt(owe, c)]].filter(Boolean) : [];
-    return `<div class="worth"><div class="bal-top"><b>${esc(c)}</b><span class="${worth < 0 ? 'neg' : ''}">${money(worth, c)}</span></div>${parts.length ? `<small class="muted">${parts.map(([k, v]) => `<span>${esc(k)} ${esc(v)}</span>`).join(' · ')}</small>` : ''}</div>`;
+    const have = balanceOf(c), o = owingTotals(c), s = shared[c] || { owed: 0, owe: 0 }, owed = o.lent + s.owed, owe = o.borrowed + s.owe, held = assetsValue(c), others = heldWith().tot[c] || 0, worth = have + held + owed - owe;      // money held by friends and family is shown, not counted
+    const parts = owed || owe || held || others ? [[T('Accounts'), money(have, c)], held && [T('Assets'), fmt(held, c)], owed && [T('Owed to you'), fmt(owed, c)], owe && [T('You owe'), fmt(owe, c)]].filter(Boolean) : [];
+    return `<div class="worth"><div class="bal-top"><b>${esc(c)}</b><span class="${worth < 0 ? 'neg' : ''}">${money(worth, c)}</span></div>${parts.length ? `<small class="muted">${parts.map(([k, v]) => `<span>${esc(k)} ${esc(v)}</span>`).join(' · ')}</small>` : ''}${others > 0 ? `<small class="muted worth-held">${eT('Not counted: {amt} held with friends and family', { amt: fmt(others, c) })}</small>` : ''}</div>`;
   });
   return `<div class="sec-h">${eT('Net worth')}</div><div class="card pad" id="worth">${rows.join('')}</div>`;
 }
@@ -213,7 +213,7 @@ function owingForm(id, side = 'lent') {
     root.innerHTML = `<div class="sh-head">${fresh ? `<div class="seg2"><button data-x="side" data-v="lent" class="${lent ? 'on' : ''}">${eT('Lent')}</button><button data-x="side" data-v="borrowed" class="${lent ? '' : 'on'}">${eT('Borrowed')}</button></div>` : `<h2>${eT('Edit')}</h2>`}<button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
       <div class="pcs" id="o-groups">${groups.map(g => `<button class="pc ${F.group === g ? 'on' : ''}" data-x="group" data-v="${g}" aria-pressed="${F.group === g}">${esc(groupLabel(g))}</button>`).join('')}</div>
       ${field('name', lent ? eT('Who did you lend to?') : emi || F.group === 'loan' ? eT('Loan name or lender') : eT('Who did you borrow from?'), 'maxlength="40" autocomplete="off"')}
-      ${fresh ? `<div class="lbl">${lent ? eT('Paid from') : eT('Received in')}</div><div class="pcs scroll" id="accs">${payerChips(inViewFirst(accountList(), cur0), F.accId, true)}</div>${F.accId ? `<p class="note">${lent ? eT('It is added to your spending.') : eT('It is added to your income.')}</p>` : ''}` : ''}
+      ${fresh ? `<div class="lbl">${lent ? eT('Paid from') : eT('Received in')}</div><div class="pcs scroll" id="accs">${payerChips(inViewFirst(openAccounts(F.accId), cur0), F.accId, true)}</div>${F.accId ? `<p class="note">${lent ? eT('It is added to your spending.') : eT('It is added to your income.')}</p>` : ''}` : ''}
       ${fresh && !F.accId ? `<div class="field"><span>${eT('Currency')}</span><button class="curbtn" data-x="cur"><b>${esc(curTitle(F.currency))}</b><small>${esc(curName(F.currency))}</small>${icon('next')}</button></div>` : ''}
       ${amounts}
       ${emi ? field('date', eT('Borrowed on'), 'type="date"') : `<div class="row2">${field('date', lent ? eT('Lent on') : eT('Borrowed on'), 'type="date"')}${field('due', eT('Due date'), 'type="date"')}</div>`}
@@ -293,14 +293,15 @@ function owingMove(itemId, kind, entryId) {
   if (ex) kind = repays(item, ex) ? 'back' : 'more';
   const into = lent === (kind === 'back');                    // true when the money arrives in one of your accounts
   const cur = item.currency, oldItem = ex ? owingValue(ex) : 0;
-  const choices = () => inViewFirst(accountList(), cur);
+  let accId = ex ? accountOf(ex).id : '';
+  const choices = () => inViewFirst(openAccounts(accId), cur);
   /* Suggested: the account this person or loan last used, else the one last used for an entry, else the first in this currency. */
   const suggested = () => {
     let last = null; try { last = localStorage.getItem('sb.acc'); } catch {}
     const wanted = [...r.moves.map(e => accountOf(e).id), choices().some(a => a.id === last && a.currency === cur) ? last : null];
     return wanted.find(id => choices().some(a => a.id === id)) || (choices().find(a => a.currency === cur) || choices()[0]).id;
   };
-  let accId = ex ? accountOf(ex).id : suggested();
+  if (!ex) accId = suggested();
   const account = () => accountList().find(a => a.id === accId) || mainAccount(cur);
   const usual = kind === 'back' && r.emi ? Math.min(r.emi.amount, r.outstanding) : kind === 'back' ? r.outstanding : 0;
   const F = { amount: ex ? toInput(oldItem, cur) : usual > 0 ? toInput(usual, cur) : '', other: ex && account().currency !== cur ? toInput(ex.amount, account().currency) : '', date: ex ? ex.date : isoDay(Date.now()) };

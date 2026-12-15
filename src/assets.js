@@ -179,9 +179,10 @@ function assetMove(id, kind, entryId, pre = {}) {
   const r = assetReport().find(x => x.id === id), ex = entryId && S.doc.entries[entryId], priced = isPriced(a.group), stock = a.group === 'stocks';
   if (ex) kind = ex.type === 'income' ? 'sell' : 'buy';
   const buy = kind === 'buy', cur = a.currency;
-  const choices = () => inViewFirst(accountList(), cur);
+  let accId = ex ? accountOf(ex).id : '';
+  const choices = () => inViewFirst(openAccounts(accId), cur);
   let last = null; try { last = localStorage.getItem('sb.acc'); } catch {}
-  let accId = ex ? accountOf(ex).id : [r.moves[0] && accountOf(r.moves[0]).id, choices().some(x => x.id === last && x.currency === cur) && last].find(x => choices().some(c => c.id === x)) || (choices().find(c => c.currency === cur) || choices()[0]).id;
+  if (!ex) accId = [r.moves[0] && accountOf(r.moves[0]).id, choices().some(x => x.id === last && x.currency === cur) && last].find(x => choices().some(c => c.id === x)) || (choices().find(c => c.currency === cur) || choices()[0]).id;
   const account = () => accountList().find(x => x.id === accId) || mainAccount(cur);
   const F = { amount: ex ? toInput(assetValueOf(ex), cur) : pre.amount ? toInput(pre.amount, cur) : '', other: ex && account().currency !== cur ? toInput(ex.amount, account().currency) : '', qty: ex && ex.asset.qty ? fmtQty(ex.asset.qty) : '', date: ex ? ex.date : isoDay(Date.now()), all: !!pre.all,
     fee: ex && ex.asset.fee ? toInput(ex.asset.fee, cur) : '', px: '' };
@@ -328,7 +329,7 @@ function assetForm(id, group, pre = {}) {
       ${g === 'mf' ? `<div class="addrow"><input id="g-find" value="${esc(F.find)}" placeholder="${eT('Search funds by name')}" autocomplete="off"><button class="btn" data-x="find">${eT('Search')}</button></div><div id="gfunds">${fundList()}</div>${F.code ? `<p class="note">${eT('Fund number {n}', { n: F.code })}</p>` : ''}` : ''}
       ${field('name', eT('Name'), 'maxlength="80" autocomplete="off"')}
       ${g === 'gold' ? `<div class="lbl">${eT('Purity')}</div><div class="pcs" id="g-karats">${KARATS.map(k => `<button class="pc ${+F.karat === k ? 'on' : ''}" data-x="karat" data-v="${k}" aria-pressed="${+F.karat === k}">${k}K</button>`).join('')}</div>` : ''}
-      ${ex ? '' : `<div class="lbl">${eT('Paid from')}</div><div class="pcs scroll" id="accs">${payerChips(inViewFirst(accountList(), cur0), F.accId, true)}</div>${F.accId ? `<p class="note">${eT('It is added to your spending.')}</p>` : ''}`}
+      ${ex ? '' : `<div class="lbl">${eT('Paid from')}</div><div class="pcs scroll" id="accs">${payerChips(inViewFirst(openAccounts(F.accId), cur0), F.accId, true)}</div>${F.accId ? `<p class="note">${eT('It is added to your spending.')}</p>` : ''}`}
       ${!ex && !F.accId ? `<div class="field"><span>${eT('Currency')}</span><button class="curbtn" data-x="cur"><b>${esc(curTitle(F.currency))}</b><small>${esc(curName(F.currency))}</small>${icon('next')}</button></div>` : ''}
       ${priced && money_(!ex) ? number('qty', esc(qtyLabel(g))) : ''}
       ${money_(!ex) ? number('cost', `${eT('Amount paid')} (${esc(cur)})`) : ''}

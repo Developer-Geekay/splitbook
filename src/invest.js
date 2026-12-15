@@ -52,7 +52,7 @@ async function navOn(code, day) {
 /* ───────────────────────── dates and money helpers ───────────────────────── */
 const addDays = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); return ymd(new Date(y, m - 1, d + n)); };
 const monthsLater = (iso, n) => { const [y, m, d] = iso.split('-').map(Number), t = m - 1 + n, Y = y + Math.floor(t / 12), M = ((t % 12) + 12) % 12; return ymd(new Date(Y, M, Math.min(d, new Date(Y, M + 1, 0).getDate()))); };
-const inAccounts = cur => accountList().filter(a => a.currency === cur);
+const inAccounts = cur => openAccounts().filter(a => a.currency === cur);
 const pickAccount = (cur, last) => { const l = inAccounts(cur); let saved = last; if (!saved) try { saved = localStorage.getItem('sb.acc'); } catch {} return (l.find(a => a.id === saved) || mainAccount(cur) || l[0] || {}).id || ''; };
 const chipsFor = (cur, on) => { const l = inAccounts(cur); return l.length ? `<div class="pcs scroll" id="accs">${payerChips(l, on, true)}</div>` : `<p class="note">${eT('No account in {cur}. It is saved without spending.', { cur })}</p>`; };
 const fieldH = (key, label, val = '', extra = '') => `<label class="field"><span>${label}</span><input id="i-${key}" value="${esc(val)}" ${extra}></label>`;
