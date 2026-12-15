@@ -77,11 +77,11 @@ const seed = p => p.evaluate(() => {
     S.ui.cur = 'INR'; location.hash = 'insights'; route();
   });
   await I.waitForSelector('#nw');
-  const nw = await I.evaluate(() => { const D = insightsData(); return { sum: D.liquid + D.deposits + D.assets + D.owed - D.owe, net: D.netWorth, held: D.held, last: D.series[D.series.length - 1].v }; });
+  const nw = await I.evaluate(() => { const D = insightsData(); return { sum: D.liquid + D.deposits + D.assets + D.held + D.owed - D.owe, net: D.netWorth, held: D.held, last: D.series[D.series.length - 1].v }; });
   ok(nw.sum === nw.net && nw.last === nw.net, `net worth is the sum of its parts, and the chart ends on it (${nw.net})`);
-  eq(nw.held, 30000000, 'money sent to family is reported on its own');
+  eq(nw.held, 30000000, 'money sent to family is counted, on its own line');
   const text = await I.innerText('main');
-  ok(/Not counted/.test(text) && /3,00,000/.test(text), 'and the page says it is not counted');
+  ok(/Held with friends and family/.test(text) && /3,00,000/.test(text), 'and the page shows it');
   ok(/What your net worth is made of/i.test(text) && /Bank & cash/.test(text) && /Deposits/.test(text), 'a breakdown lists every part');
   eq(await I.evaluate(() => insightsData().deposits), 50000000, 'deposits are shown apart from the money you can spend');
 
