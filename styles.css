@@ -796,4 +796,3 @@ input,select,textarea,button{font-family:inherit}
 .cardc .bank-row b{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
 .cardc .bank-rows+.hero-row{margin-top:12px}
 @media (max-width:639px){.cardc[data-pos="1"] .bank-rows{visibility:hidden}}
-#worth .worth-held{display:block;margin-top:2px}
