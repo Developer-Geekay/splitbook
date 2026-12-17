@@ -114,7 +114,7 @@ function route() {
     if (page[1] === 'notifications') S.ui.ntab = ['done', 'reminders'].includes(page[2]) ? page[2] : 'due';
     else if (['account', 'appearance', 'notifications', 'common'].includes(page[2])) S.ui.fold = page[2];
   }
-  else if (['transactions', 'accounts', 'insights', 'books', 'subscriptions', 'people'].includes(hash)) S.ui.view = hash;
+  else if (['transactions', 'accounts', 'assets', 'liabilities', 'insights', 'books', 'subscriptions', 'people'].includes(hash)) S.ui.view = hash;
   else if (m && S.doc.books[m[1]] && !S.doc.books[m[1]].deleted) { S.ui.view = 'book'; S.ui.bookId = m[1]; }
   else S.ui.view = 'home';
   window.scrollTo(0, 0); render();

@@ -102,7 +102,7 @@ const notes = p => p.evaluate(() => window.__notes.map(n => n.title));
   await openSettings(p, 'account'); await p.fill('#myname', 'Asha'); await p.click('[data-act=set-savename]'); eq(await p.evaluate(() => me().name), 'Asha', 'the name is saved from Account');
 
   console.log('EPF');
-  await p.evaluate(() => { location.hash = 'accounts'; }); await p.waitForSelector('[data-act=add-asset]');
+  await p.evaluate(() => { location.hash = 'assets'; }); await p.waitForSelector('[data-act=add-asset]');
   await p.click('[data-act=add-asset]'); await p.click('.overlay [data-x=pf]'); await p.waitForSelector('.overlay [data-x=epf]');
   eq(await p.$$eval('.overlay .cur-row b', e => e.map(x => x.textContent)), ['Employees’ Provident Fund', 'Public Provident Fund', 'National Pension System', 'Atal Pension Yojana', 'Other fund or pension'], 'Provident fund & pension offers EPF, PPF, NPS, APY and others');
   await p.click('.overlay [data-x=epf]'); await p.waitForSelector('#e-name');

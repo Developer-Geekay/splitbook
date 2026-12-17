@@ -78,20 +78,13 @@ function subCosts(list) {
   return Object.entries(t).map(([c, v]) => [c, Math.round(v)]);
 }
 const subCard = rows => `<div class="card pad">${rows.map(subRow).join('')}</div>`;
-function subSection() {
-  const all = subReport(), urgent = all.filter(r => r.state === 'overdue' || r.state === 'due'), running = all.filter(r => r.state !== 'closed').length;
-  const costs = subCosts(all).map(([c, v]) => T('{amt}/mo', { amt: fmt(v, c) }));
-  const link = all.length ? `<button class="link" data-act="nav" data-v="subscriptions">${eT('See all')}${icon('next')}</button>` : `<button class="link" data-act="add-sub" aria-label="${eT('Add subscription')}">${icon('plus')}${eT('Add')}</button>`;
-  return `<div class="sec-row"><h2>${eT('Subscriptions')}${costs.length ? ` <small class="muted">${costs.map(esc).join(' · ')}</small>` : ''}</h2>${link}</div>
-    ${urgent.length ? subCard(urgent.slice(0, 3)) : all.length ? `<div class="card pad"><button class="mrow link-row" data-act="nav" data-v="subscriptions"><div class="grow"><b>${esc(Tn(running, '{n} active', '{n} active'))}</b></div><span class="muted">${eT('Nothing due')}</span></button></div>` : emptyNote(T('Nothing recorded'))}`;
-}
 function subscriptionsView() {
   const all = subReport(), due = all.filter(r => r.state === 'overdue' || r.state === 'due'), active = all.filter(r => r.state === 'ok' || r.state === 'open'), closed = all.filter(r => r.state === 'closed');
   const costs = subCosts(all);
   const group = (label, rows) => rows.length ? blk(`<div class="sec-row"><h2>${label} <small class="muted">${rows.length}</small></h2></div>${subCard(rows)}`) : '';
-  return `${topBar(eT('Subscriptions'), true, toolBtn('add-sub', 'plus', T('Add'), T('Add subscription')))}<main><div class="flow">
+  return `${topBar(eT('Subscriptions'), false, toolBtn('add-sub', 'plus', T('Add'), T('Add subscription')))}<main><div class="flow">
     ${costs.length ? `<section class="blk"><div class="card pad" id="subcost">${costs.map(([c, v]) => `<div class="worth"><div class="bal-top"><b>${esc(c)}</b><span>${eT('{amt}/mo', { amt: fmt(v, c) })}</span></div><small class="muted">${eT('{amt} a year', { amt: fmt(v * 12, c) })}</small></div>`).join('')}</div></section>` : ''}
-    ${group(eT('Due'), due)}${group(eT('Active'), active)}${group(eT('Closed'), closed)}</div>${all.length ? '' : emptyNote(T('Nothing recorded'))}</main>${navBar('accounts', true)}`;
+    ${group(eT('Due'), due)}${group(eT('Active'), active)}${group(eT('Closed'), closed)}</div>${all.length ? '' : emptyNote(T('Nothing recorded'))}</main>${navBar('subscriptions')}`;
 }
 
 /* ───────────────────────── one subscription ───────────────────────── */

@@ -20,7 +20,7 @@ const n = p => p.evaluate(() => live('entries').filter(e => e.bookId === PERSONA
   const srv = await start(), URL = 'http://localhost:' + srv.address().port + '/index.html', b = await chromium.launch(), devs = [];
   const { p } = await (async () => { const d = await newDevice(b, URL, makeDrive()); devs.push(d); return d; })();
   await p.evaluate(seed);
-  await p.click('.nav [data-v=accounts]'); await p.waitForSelector('#worth');
+  await p.evaluate(() => { location.hash = 'assets'; }); await p.waitForSelector('[data-act=add-owing][data-v=lent]');
   const form = async amount => { await p.click('[data-act=add-owing][data-v=lent]'); await p.fill('#o-name', 'Anu'); await p.click('.overlay [data-x=acc][data-v=bank]'); await p.fill('#o-amount', amount); await p.click('.overlay [data-x=save]'); };
 
   console.log('Lending: an entry that is already there');

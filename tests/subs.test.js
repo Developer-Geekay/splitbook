@@ -35,7 +35,7 @@ const sub = name => { const r = subReport().find(x => x.s.name === name); return
 
   console.log('Adding one');
   const start0 = await p.evaluate(money);
-  await p.click('.nav [data-v=accounts]'); await p.click('[data-act=add-sub]');
+  await p.evaluate(() => { location.hash = 'subscriptions'; }); await p.click('[data-act=add-sub]');
   await save(); ok(/enter a name/i.test(await toast()), 'a name is needed');
   await p.fill('#s-name', 'Netflix'); await p.fill('#s-amount', '649'); await p.fill('#s-every', '0'); await save(); ok(/1 to 120/.test(await toast()), 'and a sensible frequency');
   await p.fill('#s-every', '1'); await p.fill('#s-next', await day(28)); await p.click('#sform [data-x=remind][data-v="7"]'); await p.click('#sform [data-x=acc][data-v=card]'); await p.fill('#s-match', 'netflix'); await save();
@@ -59,7 +59,7 @@ const sub = name => { const r = subReport().find(x => x.s.name === name); return
     add('tv', 'NETFLIX gift card', 500000); const named = subMatches({ name: 'Netflix', match: '', amount: 64900, currency: 'INR' }).length, texted = subMatches({ name: 'x', match: 'netflix', amount: 64900, currency: 'INR' }).length, any = subMatches({ name: 'x', match: 'netflix', amount: 0, currency: 'INR' }).length; del('entries', 'tv'); return [named, texted, any]; }), [0, 0, 1], 'a very different amount is not suggested, unless the amount varies');
 
   console.log('Due, paid, skipped');
-  await p.evaluate(() => { location.hash = 'accounts'; }); await p.click('[data-act=nav][data-v=subscriptions] >> nth=0'); await p.click('[data-act=add-sub]');
+  await p.evaluate(() => { location.hash = 'subscriptions'; }); await p.click('[data-act=add-sub]');
   await p.fill('#s-name', 'Fitness club'); await p.fill('#s-amount', '1500'); await p.fill('#s-next', await day(-3)); await save(); await p.waitForSelector('#sview');
   eq(await p.evaluate(sub, 'Fitness club').then(s => [s.state, s.next]), ['overdue', await day(-3)], 'a passed date with no linked payment is overdue');
   await p.click('#sview [data-x=pay]'); eq(await p.$$eval('#choices [data-x=pick]', e => e.map(x => x.dataset.v)), ['gym'], 'the matching expense is offered first');
@@ -77,7 +77,7 @@ const sub = name => { const r = subReport().find(x => x.s.name === name); return
   await close();
 
   console.log('Reminders');
-  await p.evaluate(() => { location.hash = 'accounts'; }); await p.waitForSelector('#worth');
+  await p.evaluate(() => { location.hash = 'subscriptions'; }); await p.waitForSelector('.sec-row h2');
   ok(/Fitness club/.test(await p.innerText('main')) && /Overdue by 3 days/.test(await p.innerText('main')), 'the Money screen lists what is due');
   await p.evaluate(() => { location.hash = 'notifications'; }); await p.waitForSelector('[data-act=notif-item]:has-text("Fitness club")'); ok(/Overdue 3d/.test(await p.innerText('main')), 'Notifications lists it');
   await p.click('[data-act=notif-item]:has-text("Fitness club")'); await p.click('.sheet [data-x=go]'); await p.waitForSelector('#sview'); ok(true, 'and opens it'); await close();
@@ -106,7 +106,7 @@ const sub = name => { const r = subReport().find(x => x.s.name === name); return
   await p.click('[data-act=open-sub]:has-text("Netflix")'); await p.click('#sview [data-x=del]'); ok(/payments stay in your spending/i.test(await p.innerText('.dlg')), 'deleting says what stays'); await p.click('.dlg [data-x=ok]');
   eq(await p.evaluate(() => [subList().map(s => s.name), live('entries').filter(e => subOf(e)).length, live('entries').length].flat()), ['Gym', 0, start0.n], 'payments remain as ordinary expenses');
   await p.click('#toast button'); eq((await p.evaluate(sub, 'Netflix')).paid.length, 3, 'undo restores it with its payments');
-  await p.click('[data-act=back]'); await p.waitForSelector('#worth'); ok(true, 'Back returns to Money');
+  await p.evaluate(() => { location.hash = 'accounts'; }); await p.waitForSelector('#worth'); ok(true, 'Accounts still opens');
 
   console.log('Month by month');
   await p.evaluate(() => { location.hash = 'insights'; }); await p.waitForSelector('#month');

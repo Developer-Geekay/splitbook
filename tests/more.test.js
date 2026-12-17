@@ -13,17 +13,17 @@ const home = async p => { await p.evaluate(() => { location.hash = ''; }); await
   const { p } = await dev({ width: 390, height: 844 });
 
   console.log('The bottom bar on a phone');
-  eq(await p.$$eval('.dock .nav-i', e => e.filter(x => x.offsetParent).map(x => x.querySelector('span').textContent)), ['Home', 'Transactions', 'Money', 'More'], 'Home, Transactions, Money and More');
+  eq(await p.$$eval('.dock .nav-i', e => e.filter(x => x.offsetParent).map(x => x.querySelector('span').textContent)), ['Home', 'Transactions', 'Insights', 'More'], 'Home, Transactions, Insights and More');
   ok(await p.$$eval('.dock .nav-i', e => e.filter(x => x.offsetParent).every(x => { const s = x.querySelector('span'); return s.scrollWidth <= s.clientWidth && s.getBoundingClientRect().width <= x.getBoundingClientRect().width; })), 'every label fits inside its button');
   for (const w of [320, 360]) { await p.setViewportSize({ width: w, height: 700 }); ok(await p.$$eval('.dock .nav-i', e => e.filter(x => x.offsetParent).every(x => { const s = x.querySelector('span'); return s.scrollWidth <= s.clientWidth + 1; })), `${w}px: labels still fit`); }
   await p.setViewportSize({ width: 390, height: 844 });
 
   console.log('The More menu');
   await p.click('.dock [data-act=more]'); await p.waitForSelector('.more-list');
-  eq(await p.$$eval('.more-list .cur-row b', e => e.map(x => x.textContent)), ['Insights', 'Friends & family', 'Settings'], 'Insights, Friends & family and Settings (Notifications is the bell on every screen)');
+  eq(await p.$$eval('.more-list .cur-row b', e => e.map(x => x.textContent)), ['Accounts', 'Assets', 'Liabilities', 'Subscriptions', 'Friends & family', 'Settings'], 'Accounts, Assets, Liabilities, Subscriptions, Friends & family and Settings (Notifications is the bell on every screen)');
   eq(await p.evaluate(layoutDetect), [], 'the menu fits the screen');
-  await p.click('.more-list [data-x=insights]'); await p.waitForSelector('.dock .nav-m.on');
-  ok(await p.evaluate(() => location.hash === '#insights' && document.querySelector('.dock .nav-m').classList.contains('on')), 'Insights opens, and More stays highlighted');
+  await p.click('.more-list [data-x=assets]'); await p.waitForSelector('.dock .nav-m.on');
+  ok(await p.evaluate(() => location.hash === '#assets' && document.querySelector('.dock .nav-m').classList.contains('on')), 'Assets opens, and More stays highlighted');
   await p.click('.dock [data-act=more]'); await p.click('.more-list [data-x=people]'); await p.waitForFunction(() => location.hash === '#people' && /no one yet/i.test(document.querySelector('main').innerText));
   ok((await p.$$('[data-act=add-person]')).length >= 1 && /no one yet/i.test(await p.innerText('main')) && await p.evaluate(() => location.hash === '#people' && document.querySelector('.dock .nav-m').classList.contains('on')), 'Friends & family opens with an invitation to add someone');
   await home(p);
@@ -85,7 +85,7 @@ const home = async p => { await p.evaluate(() => { location.hash = ''; }); await
 
   console.log('On a laptop');
   const L = (await dev({ width: 1280, height: 800 })).p;
-  eq(await L.$$eval('.dock .nav-i', e => e.filter(x => x.offsetParent).map(x => x.querySelector('span').textContent)), ['Home', 'Transactions', 'Money', 'Insights', 'Friends & family'], 'the rail lists Insights and Friends & family directly');
+  eq(await L.$$eval('.dock .nav-i', e => e.filter(x => x.offsetParent).map(x => x.querySelector('span').textContent)), ['Home', 'Transactions', 'Insights', 'Accounts', 'Assets', 'Liabilities', 'Subscriptions', 'Friends & family'], 'the rail lists every page directly');
   ok(await L.isVisible('.nav .nav-set') && /Settings/.test(await L.innerText('.nav .nav-set')), 'and Settings sits at the bottom of the rail');
   await L.click('.dock [data-v=people]'); await L.waitForSelector('.empty'); await L.waitForSelector('.dock [data-v=people].on'); ok(await L.evaluate(() => location.hash === '#people' && document.querySelector('.dock [data-v=people]').classList.contains('on')), 'and highlights the one you are on');
   await L.click('.dock [data-v=insights]'); await L.waitForFunction(() => location.hash === '#insights'); ok(true, 'Insights is one click away');
