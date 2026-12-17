@@ -37,7 +37,7 @@ if (isIOS()) setTimeout(maybeAskInstall, 4000);
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-act]'); if (!t || t.closest('.overlay')) return;
   const a = t.dataset.act, d = t.dataset;
-  if (a === 'back') { S.ui.acc = null; go(S.ui.view === 'book' && S.ui.fromList ? 'books' : S.ui.view === 'subscriptions' ? 'accounts' : ''); }
+  if (a === 'back') { S.ui.acc = null; go(S.ui.view === 'book' && S.ui.fromList ? 'books' : ''); }
   else if (a === 'view-cur') setViewCurrency(d.v);
   else if (a === 'card-go' || a === 'card-prev' || a === 'card-next') { const rail = t.closest('.cardrail'); if (rail) cardGo(rail, a === 'card-go' ? +d.v : null, a === 'card-prev' ? -1 : 1); }
   else if (a === 'filter') filterSheet();

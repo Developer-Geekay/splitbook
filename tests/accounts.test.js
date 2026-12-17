@@ -86,24 +86,24 @@ const totals = () => ({ sarIn: 0, ...Object.fromEntries(['SAR', 'INR'].flatMap(c
   console.log('Entries and accounts');
   await p.click('.fab'); await pick(p, 'pickacc', 'card'); await p.fill('#ea', '75'); await p.fill('#ed', 'On the card'); await p.click('#savebtn');
   eq(await p.evaluate(() => live('entries').find(e => e.desc === 'On the card').accountId), 'card', 'an expense is recorded on the chosen account');
-  await p.click('.nav [data-v=accounts]'); await p.click('[data-act=add-account]'); await p.fill('#an', 'Fixed deposit'); await p.click('[data-x=atype][data-v=deposit]'); await p.fill('#ab', '2,000'); await p.fill('#ar', '5'); await p.click('[data-x=asave]');
+  await p.evaluate(() => { location.hash = 'accounts'; }); await p.click('[data-act=add-account]'); await p.fill('#an', 'Fixed deposit'); await p.click('[data-x=atype][data-v=deposit]'); await p.fill('#ab', '2,000'); await p.fill('#ar', '5'); await p.click('[data-x=asave]');
   ok(/Fixed deposit[\s\S]*5% a year/.test(await p.innerText('main')), 'a deposit account shows its balance and rate');
   await p.click('.acc:has-text("SNB")'); await p.waitForSelector('main .tx');
   eq(await p.evaluate(() => [location.hash, S.ui.acc, document.querySelectorAll('.tx').length > 0]), ['#transactions', 'snb', true], 'tapping an account lists its transactions');
-  await p.click('.nav [data-v=accounts]'); await p.click('[data-act=edit-account][data-id=snb]'); await p.click('[data-x=adel]'); ok(/has entries/i.test(await p.innerText('#toast')), 'an account with entries cannot be deleted');
+  await p.evaluate(() => { location.hash = 'accounts'; }); await p.click('[data-act=edit-account][data-id=snb]'); await p.click('[data-x=adel]'); ok(/has entries/i.test(await p.innerText('#toast')), 'an account with entries cannot be deleted');
   await p.click('.overlay [data-x=close]'); await p.click('.nav [data-v=transactions]');
   await p.click('[data-act=filter]'); await p.click('[data-x=facc][data-v=snb]'); await p.click('#flt [data-x=fapply]'); await p.waitForSelector('.tag.on');
   eq(await p.evaluate(() => [S.ui.acc, !!document.querySelector('.overlay'), [...document.querySelectorAll('main .tx')].every(t => /SNB/.test(t.textContent))]), ['snb', false, true], 'the Filter sheet shows one account’s transactions');
   await p.click('.tag.on'); eq(await p.evaluate(() => S.ui.acc), null, 'its tag clears the filter');
   await p.click('[data-act=filter]'); await p.click('[data-x=fcur][data-v=INR]'); eq(await p.evaluate(() => [viewCurrency(), [...document.querySelectorAll('[data-x=facc]')].map(b => b.dataset.v).includes('snb')]), ['SAR', false], 'choosing a currency offers that currency’s accounts, and changes nothing until Apply');
-  await p.click('[data-x=fcur][data-v=SAR]'); await p.click('.overlay [data-x=close]'); await p.click('.nav [data-v=accounts]');
+  await p.click('[data-x=fcur][data-v=SAR]'); await p.click('.overlay [data-x=close]'); await p.evaluate(() => { location.hash = 'accounts'; });
   await openSettings(p, 'common'); eq(await p.locator('[data-act=set-pcur]').count(), 0, 'with several currencies there is no switch-everything setting');
   eq(await p.evaluate(() => { changeCurrency('my-money', 'USD'); return currencies().sort(); }), ['INR', 'SAR'], 'and nothing can relabel every account');
 
   console.log('Cash in hand');
   const K = (await dev()).p; await K.evaluate(seed); await K.evaluate(() => { put('accounts', { id: 'hand', name: '', type: 'cash', currency: 'SAR', opening: 50000, openingDate: '', createdAt: now() }); setViewCurrency('SAR'); });
   const held = () => K.evaluate(() => [accountBalances().hand, live('entries').filter(e => e.accountId === 'hand').length]);
-  await K.click('.nav [data-v=accounts]'); await K.click('[data-act=cash-count][data-id=hand]');
+  await K.evaluate(() => { location.hash = 'accounts'; }); await K.click('[data-act=cash-count][data-id=hand]');
   await K.click('[data-x=csave]'); ok(/enter an amount/i.test(await K.innerText('#toast')), 'an amount is needed');
   await K.fill('#cv', '120'); eq([/SAR.380\.00 will be recorded as spent/.test(await K.innerText('#chint')), await K.isVisible('#ccats')], [true, true], 'less cash than shown: the rest will be spending, with a category');
   await K.click('[data-x=ccat][data-v="🛒"]'); await K.click('[data-x=csave]');

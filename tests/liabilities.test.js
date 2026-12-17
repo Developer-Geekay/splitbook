@@ -17,7 +17,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
     put('accounts', { id: 'frd', name: 'Ravi', type: 'bank', currency: 'INR', opening: 0, openingDate: '2026-01-01', createdAt: 5, updatedAt: 5, owing: { side: 'borrowed', group: 'friends', due: '', amount: 1000000, before: 0, note: '' } });
     const e = (id, acc, amt, type = 'expense') => put('entries', { id, bookId: 'my-money', accountId: acc, type, desc: id, amount: amt, paidBy: me().id, split: type === 'expense' ? { [me().id]: amt } : {}, method: 'equal', date: '2026-02-01', cat: '🧾', createdAt: 9, updatedAt: 9 });
     e('buy', 'card', 1200000); e('closed', 'card2', 700000);
-    S.ui.cur = 'INR'; location.hash = 'accounts'; route();
+    S.ui.cur = 'INR'; location.hash = 'liabilities'; route();
   });
   await p.waitForSelector('#liabs');
   const R = await p.evaluate(() => { const D = insightsData(), r = liabilityReport()[0]; return { dues: cardDues('INR'), total: r.total, groups: [r.loans.length, r.people.length, r.cards.length], owe: D.owe, liquid: D.liquid, bal: balanceOf('INR'), sum: D.liquid + D.deposits + D.assets + D.held + D.owed - D.owe, net: D.netWorth, last: D.series[D.series.length - 1].v }; });
@@ -29,11 +29,11 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   ok(R.sum === R.net && R.last === R.net, 'net worth is still the sum of its parts, and the chart ends on it');
   const text = await p.innerText('#liabs');
   ok(/Loans and EMIs/.test(text) && /Bike loan/.test(text) && /Credit card dues/.test(text) && /Visa/.test(text) && /Ravi/.test(text) && !/Old card/.test(text), 'the card lists each one under its heading');
-  ok(/Liabilities/.test(await p.innerText('#worth')), 'the Money net worth line is called Liabilities');
+  await p.evaluate(() => { location.hash = 'accounts'; }); await p.waitForSelector('#worth'); ok(/Liabilities/.test(await p.innerText('#worth')), 'the Money net worth line is called Liabilities'); await p.evaluate(() => { location.hash = 'liabilities'; }); await p.waitForSelector('#liabs');
   await p.click('#liabs [data-act=open-account][data-id=card]').catch(() => {}); await p.waitForTimeout(300);
   eq(await p.evaluate(() => [S.ui.acc, location.hash]), ['card', '#transactions'], 'a card row opens that account\'s transactions');
   /* a loan on an asset: the asset shows what is left to pay and what is really yours; net worth does not move */
-  await p.evaluate(() => { put('assets', { id: 'bike', name: 'Bike', group: 'vehicle', currency: 'INR', qty: 0, karat: 24, code: '', cost: 8000000, value: 8000000, valueAt: 1, price: 0, priceAt: 0, live: false, boughtOn: '2026-01-05', soldOn: '', note: '', createdAt: 5, updatedAt: 5 }); location.hash = 'accounts'; route(); });
+  await p.evaluate(() => { put('assets', { id: 'bike', name: 'Bike', group: 'vehicle', currency: 'INR', qty: 0, karat: 24, code: '', cost: 8000000, value: 8000000, valueAt: 1, price: 0, priceAt: 0, live: false, boughtOn: '2026-01-05', soldOn: '', note: '', createdAt: 5, updatedAt: 5 }); location.hash = 'assets'; route(); });
   const before = await p.evaluate(() => insightsData().netWorth);
   await p.evaluate(() => assetForm('bike')); await p.waitForSelector('#g-loans');
   ok(/No loan/.test(await p.innerText('#g-loans')) && /Bike loan/.test(await p.innerText('#g-loans')) && /Ravi/.test(await p.innerText('#g-loans')), 'the asset form offers the open loans');
@@ -42,7 +42,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   ok(/Loan left/.test(sheet) && /40,000/.test(sheet) && /You own/.test(sheet) && /40,000/.test(sheet), 'the asset shows the loan left and what you own of it');
   eq(await p.evaluate(() => { const r = assetReport().find(x => x.id === 'bike'), l = loanOnAsset(r); return [l.left, l.own]; }), [4000000, 4000000], 'you own the value less the loan left');
   await p.click('#gview [data-x=close]'); await p.waitForTimeout(200);
-  ok(/On Bike/.test(await p.innerText('#liabs')), 'the loan says what it was taken for');
+  await p.evaluate(() => { location.hash = 'liabilities'; }); await p.waitForSelector('#liabs'); ok(/On Bike/.test(await p.innerText('#liabs')), 'the loan says what it was taken for');
   eq(await p.evaluate(() => insightsData().netWorth), before, 'net worth does not change by linking');
   eq(devs.flatMap(x => x.p.errors), [], 'no page errors');
   await b.close(); srv.close(); console.log(`\nPASS (${pass})`);

@@ -28,7 +28,7 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   eq(drive.asked || [], [], 'with no assets nothing is fetched');
 
   console.log('Buying gold');
-  await p.click('.nav [data-v=accounts]'); await p.click('[data-act=add-asset]'); await p.click('.overlay [data-x=gold]');
+  await p.evaluate(() => { location.hash = 'assets'; }); await p.click('[data-act=add-asset]'); await p.click('.overlay [data-x=gold]');
   await save(); ok(/enter a name/i.test(await toast()), 'a name is needed');
   await p.fill('#g-name', 'Bracelet'); await save(); ok(/quantity/i.test(await toast()), 'and the grams');
   await p.fill('#g-qty', '10'); await save(); ok(/enter an amount/i.test(await toast()), 'and what was paid');
@@ -85,7 +85,7 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   eq(await p.evaluate(() => [insightsData().dups.length, insightsData().outliers.length, transferSuggestions().length]), [0, 0, 0], 'they raise no warnings or transfer suggestions');
 
   console.log('Valued by hand: PF');
-  await p.evaluate(() => { location.hash = 'accounts'; }); await p.click('[data-act=add-asset]'); await p.click('.overlay [data-x=pf]'); await p.click('.overlay [data-x=other]'); await p.fill('#g-name', 'Provident fund'); await p.click('.overlay [data-x=acc][data-v=""]'); await p.fill('#g-cost', '500000'); await p.fill('#g-value', '560000'); await save(); await p.waitForSelector('#gview');
+  await p.evaluate(() => { location.hash = 'assets'; }); await p.click('[data-act=add-asset]'); await p.click('.overlay [data-x=pf]'); await p.click('.overlay [data-x=other]'); await p.fill('#g-name', 'Provident fund'); await p.click('.overlay [data-x=acc][data-v=""]'); await p.fill('#g-cost', '500000'); await p.fill('#g-value', '560000'); await save(); await p.waitForSelector('#gview');
   eq(await p.evaluate(asset, 'Provident fund').then(a => [a.value, a.gain, a.atCost]), [56000000, 6000000, false], 'the typed value, and the gain over what was put in');
   await p.waitForTimeout(5); await p.click('#gview [data-x=buy]'); await p.fill('#g-amount', '5000'); await p.click('.overlay [data-x=acc][data-v=""]'); await save(); await p.waitForSelector('#gview');
   eq(await p.evaluate(asset, 'Provident fund').then(a => a.in), 50500000, 'a salary contribution is added without an entry');
@@ -96,12 +96,12 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   await p.click('[data-act=add-asset]'); await p.click('.overlay [data-x=gold]'); await p.fill('#g-name', 'Ring'); await p.click('#g-karats [data-v="24"]'); await p.click('.overlay [data-x=acc][data-v=""]'); await p.click('.overlay [data-x=cur]'); await p.fill('#cq', 'SAR'); await p.press('#cq', 'Enter');
   await p.fill('#g-qty', '20'); await p.fill('#g-cost', '8000'); await save(); await p.waitForFunction(() => { const r = assetReport().find(x => x.name === 'Ring'); return r && r.unit; });
   eq(await p.evaluate(asset, 'Ring').then(a => a.value), 750000, 'riyals follow the dollar peg: 20 g at 3.75 a dollar'); ok(drive.asked.includes('/price/XAU'), 'asked in dollars'); await close();
-  ok(await p.evaluate(() => { const t = document.querySelector('#worth').innerText; return /SAR/.test(t) && /Assets/.test(t); }), 'the net worth card shows assets per currency');
+  await p.evaluate(() => { location.hash = 'accounts'; }); await p.waitForSelector('#worth'); ok(await p.evaluate(() => { const t = document.querySelector('#worth').innerText; return /SAR/.test(t) && /Assets/.test(t); }), 'the net worth card shows assets per currency');
   eq(await p.evaluate(() => { const d = insightsData(); return [d.assets === assetsValue('INR'), d.netWorth === balanceOf('INR') + assetsValue('INR'), d.series[d.series.length - 1].v === d.netWorth]; }), [true, true, true], 'Insights agrees, line included');
 
   console.log('Deleting, backup, sync and bad data');
   const kept = await p.evaluate(books);
-  await p.click('[data-act=open-asset]:has-text("Index fund")'); await p.click('#gview [data-x=del]'); ok(/stay in your income and spending/i.test(await p.innerText('.dlg')), 'deleting says what stays'); await p.click('.dlg [data-x=ok]');
+  await p.evaluate(() => { location.hash = 'assets'; }); await p.click('[data-act=open-asset]:has-text("Index fund")'); await p.click('#gview [data-x=del]'); ok(/stay in your income and spending/i.test(await p.innerText('.dlg')), 'deleting says what stays'); await p.click('.dlg [data-x=ok]');
   eq(await p.evaluate(books).then(x => [x.n, x.out]), [kept.n, kept.out], 'its payments remain');
   await p.click('#toast button'); eq(await p.evaluate(asset, 'Index fund').then(a => a.in), 850000, 'undo restores it');
   await signIn(p); await backup(p);
@@ -112,7 +112,7 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   eq(await p.evaluate(() => { const c = cleanRecord('assets', 'x', { name: 3, group: '<b>', qty: -1, karat: 9, code: '1;drop', price: 'x', live: 'yes', boughtOn: 'once' }), e = (asset, type = 'expense') => cleanRecord('entries', 'y', { bookId: 'my-money', type, amount: 1, asset }).asset || null;
     return [c.name, c.group, c.qty, c.karat, c.code, c.price, c.live, c.boughtOn, e({ id: '<x>' }), e({ id: 'a' }, 'transfer'), e({ id: 'a', qty: -2, value: 5 })]; }), ['?', 'others', 0, 24, '', 0, false, '', null, null, { id: 'a', value: 5 }], 'bad records from outside are repaired');
   const bad = makeDrive(); bad.prices = { gold: {}, nav: {} }; const q = (await dev(bad)).p; await q.evaluate(seed);
-  await q.evaluate(() => { put('assets', { id: 'g', name: 'Coin', group: 'gold', currency: 'INR', qty: 1, karat: 24, cost: 100000, live: true, price: 0, priceAt: 0, value: 0, valueAt: 0, code: '', boughtOn: '', soldOn: '', note: '', createdAt: now() }); location.hash = 'accounts'; });
+  await q.evaluate(() => { put('assets', { id: 'g', name: 'Coin', group: 'gold', currency: 'INR', qty: 1, karat: 24, cost: 100000, live: true, price: 0, priceAt: 0, value: 0, valueAt: 0, code: '', boughtOn: '', soldOn: '', note: '', createdAt: now() }); location.hash = 'assets'; });
   await q.waitForTimeout(300); eq(await q.evaluate(asset, 'Coin').then(a => [a.value, a.atCost]), [100000, true], 'when no price can be had it stays at cost'); ok(/At cost/.test(await q.innerText('main')), 'and says so');
   await q.waitForTimeout(200); eq(bad.asked.length, 1, 'a failed fetch is not hammered');
 

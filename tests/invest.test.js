@@ -28,7 +28,7 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   const { p, ctx } = await dev();
   await p.evaluate(seed);
   const save = () => p.click('.overlay [data-x=save]'), close = () => p.click('.overlay [data-x=close]'), toast = () => p.innerText('#toast');
-  const open = async () => { await p.evaluate(() => { location.hash = 'accounts'; }); await p.waitForSelector('[data-act=add-asset]'); await p.click('[data-act=add-asset]'); await p.waitForSelector('.more-list'); };
+  const open = async () => { await p.evaluate(() => { location.hash = 'assets'; }); await p.waitForSelector('[data-act=add-asset]'); await p.click('[data-act=add-asset]'); await p.waitForSelector('.more-list'); };
 
   console.log('Adding: what are you adding?');
   await open();
@@ -198,7 +198,7 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   await p.click('#gmove [data-x=save]'); await p.waitForSelector('#gview'); eq(await p.evaluate(asset, 'HDFC Ltd 8.05% NCD 2029').then(a => [a.sold, a.got]), [true, 1080500], 'the bond is sold with its money back'); await close();
 
   console.log('Money screen, backup, sync');
-  await p.evaluate(() => { location.hash = 'accounts'; }); await p.waitForSelector('.sec-row h2');
+  await p.evaluate(() => { location.hash = 'assets'; }); await p.waitForSelector('.sec-row h2');
   ok(await p.$$eval('.sec-row h2', h => h.some(x => /Investments/.test(x.textContent))), 'investments have their own section on the Money screen');
   ok(/next/.test(await p.innerText('[data-act=open-asset]:has-text("SIP") >> nth=0')), 'the SIP row says so and when the next one is');
   eq(await p.evaluate(() => { const d = sanitizeDoc(JSON.parse(JSON.stringify(S.doc))), s = Object.values(d.assets).find(a => a.sip), bd = Object.values(d.assets).find(a => a.bond), e = Object.values(d.entries).find(x => x.asset && x.asset.sip && x.asset.est); return [s.sip.byType, s.sip.every, s.sip.skip.length, bd.bond.rate, bd.bond.count, !!e]; }), ['amt', 2, 1, 8.05, 10, true], 'the SIP, the bond and the estimate flag survive a save and reload');
@@ -208,7 +208,7 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   const n = (await dev(320)).p; await n.evaluate(seed);
   const bad = [];
   const check = async name => { await n.waitForTimeout(60); const r = await n.evaluate(layoutDetect); if (r.length) bad.push(name + ': ' + r.join('; ')); };
-  await n.evaluate(() => { location.hash = 'accounts'; }); await n.waitForSelector('[data-act=add-asset]');
+  await n.evaluate(() => { location.hash = 'assets'; }); await n.waitForSelector('[data-act=add-asset]');
   for (const [name, fn] of [['add', 'addAssetSheet()'], ['prices', 'pricesSheet()'], ['stock', 'stockForm()'], ['fund', 'fundForm()'], ['sip', 'sipForm()'], ['bond', 'bondForm()']]) { await n.evaluate(f => { closeSheet(); new Function(f)(); }, fn); await check(name); }
   await n.evaluate(() => { closeSheet(); }); ok(!bad.length, '320px: the new sheets fit' + bad.map(x => '\n      ' + x).join(''));
 

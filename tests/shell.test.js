@@ -13,10 +13,10 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
 
   console.log('Navigation');
   const A = await dev(), p = A.p;
-  eq(await p.$$eval('.nav-i span', e => e.filter(x => x.offsetParent).map(x => x.textContent)), ['Home', 'Transactions', 'Money', 'More'], 'four screens in the bottom bar');
+  eq(await p.$$eval('.nav-i span', e => e.filter(x => x.offsetParent).map(x => x.textContent)), ['Home', 'Transactions', 'Insights', 'More'], 'four screens in the bottom bar');
   eq((await p.$$('.fab')).length, 1, 'one Add button');
-  for (const [view, title] of [['transactions', 'Transactions'], ['accounts', 'Money'], ['insights', 'Insights'], ['home', 'SplitBook']]) {
-    if (view === 'insights') { await p.click('.dock [data-act=more]'); await p.click('.more-list [data-x=insights]'); await p.waitForSelector('.nav .nav-m.on'); } else { await p.click(`.nav [data-v=${view}]`); await p.waitForSelector(`.nav [data-v=${view}].on`); }
+  for (const [view, title] of [['transactions', 'Transactions'], ['insights', 'Insights'], ['accounts', 'Accounts'], ['home', 'SplitBook']]) {
+    if (view === 'accounts') { await p.click('.dock [data-act=more]'); await p.click('.more-list [data-x=accounts]'); await p.waitForSelector('.nav .nav-m.on'); } else { await p.click(`.nav [data-v=${view}]`); await p.waitForSelector(`.nav [data-v=${view}].on`); }
     eq(await p.evaluate(() => [S.ui.view, document.querySelector('.top h1').textContent, document.querySelectorAll('[aria-current=page]').length]), [view, title, 1], `${title}: its title, and its tab highlighted`);
     ok(await p.isVisible('.top .bell') && !(await p.$('[data-act=back]')), `${title}: the bell at the top, no back button`);
   }
@@ -28,9 +28,9 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   eq(await p.locator('main .tx').count(), 7, '“See all” opens the full list');
   await p.goBack(); await p.waitForSelector('.nav [data-v=home].on'); ok(true, 'the phone’s back button returns to Home');
   await p.evaluate(() => { S.doc.books.sb = { id: 'sb', name: 'Flat', emoji: '🏠', currency: 'INR', memberIds: [me().id], createdAt: 1, updatedAt: now() }; touched(); });
-  await p.click('.nav [data-v=accounts]'); await p.waitForSelector('.nav [data-v=accounts].on'); await p.click('.nav .fab');
+  await p.evaluate(() => { location.hash = 'accounts'; }); await p.waitForSelector('.nav .nav-m.on'); await p.click('.nav .fab');
   ok(await p.isVisible('.seg2 button:has-text("Income")'), 'Add on the Accounts screen records in My money'); await p.click('[data-x=close]');
-  await p.reload(); await p.waitForSelector('.nav [data-v=accounts].on'); ok(true, 'a reload stays on the same screen');
+  await p.reload(); await p.waitForSelector('.nav .nav-m.on'); ok(true, 'a reload stays on the same screen');
   await p.evaluate(() => { location.hash = 'book/my-money'; }); await p.waitForSelector('.nav [data-v=transactions].on');
   eq(await p.evaluate(() => location.hash), '#transactions', 'an old My money link opens Transactions');
   await p.click('.nav [data-v=home]'); await p.waitForSelector('.bk'); await p.click('.bk:has-text("Flat")'); await p.waitForSelector('.hero.compact');
@@ -98,7 +98,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   const writes = () => sd.uploads, wait = ms => y.waitForTimeout(ms);
   const change = id => y.evaluate(id => put('people', { id, name: id, createdAt: 1 }), id);
   let n = writes(); await change('one'); await wait(3000); eq(writes() - n, 0, 'a change is not uploaded on a timer');
-  for (const [where, hash] of [['Home', ''], ['Transactions', 'transactions'], ['Money', 'accounts'], ['Insights', 'insights'], ['Settings', 'settings']]) {
+  for (const [where, hash] of [['Home', ''], ['Transactions', 'transactions'], ['Accounts', 'accounts'], ['Insights', 'insights'], ['Settings', 'settings']]) {
     await y.evaluate(h => { location.hash = h; route(); window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('online')); document.dispatchEvent(new Event('visibilitychange')); }, hash); await wait(1200); eq(writes() - n, 0, `coming back to ${where} uploads nothing`);
   }
   eq(sd.files.size, 0, 'Drive stays empty until Backup is tapped');
