@@ -21,7 +21,7 @@ function appKeys() {
   } });
   walk.simple(ast, { CallExpression(n) { const c = n.callee; if (c.type !== 'Identifier') return; if (['T', 'eT', 'hT'].includes(c.name)) lit(n.arguments[0]); if (c.name === 'Tn') { lit(n.arguments[1]); lit(n.arguments[2]); } } });
   ['week', 'month', 'year', 'Language', 'Language changed', 'you'].forEach(k => keys.add(k));
-  for (const m of src.match(/const (?:CATS|INCOME_CATS) = \[.*\];/g)) for (const x of m.match(/'([A-Za-z ]+)'\]/g) || []) keys.add(x.slice(1, -2));
+  for (const m of src.match(/const (?:CATS|INCOME_CATS) = \[.*\];/g)) for (const x of m.match(/'([A-Za-z &]+)'\]/g) || []) keys.add(x.slice(1, -2));
   return [...keys].filter(k => /[A-Za-z]/.test(k));
 }
 const ALLOW = /^(SplitBook|Google|Drive|PDF|pdf|Safari|Windows|Chrome|Edge|Firefox|Android|iPhone|iPad|Mac|Linux|Opera|Chromebook|iPod|English|Hindi|Bengali|Marathi|Telugu|Tamil|[A-Z]{2,5})$/;   // brand/format words + the English sub-labels in the language picker
