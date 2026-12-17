@@ -184,8 +184,18 @@ function entrySheet(entryId, preset, bookId) {
   }
   const pc =(id, on, x) => `<button class="pc ${on ? 'on' : ''}" data-x="${x}" data-v="${esc(id)}">${avatar(id, 'xs')}<span class="pn">${esc(pname(id))}</span></button>`;
 
+  /* An EMI paid from the entry form: pick the loan, and the payment is ticked off it. */
+  const emiLoans = () => owingReport().filter(r => r.side === 'borrowed' && r.a.owing.emi && !r.settled && (r.currency === (b.personal ? accOf(accId).currency : cur) || r.id === E.emi));
+  E.emi = ex && ex.owe && ex.cat === '🏦' ? ex.owe.id : '';
+  const emiAuto = () => { const loans = emiLoans(); if (E.type === 'expense' && E.cat === '🏦' && !E.emiTouched && !E.emi && loans.length === 1) { E.emi = loans[0].id; if (!E.amount) E.amount = toInput(loans[0].a.owing.emi.amount, loans[0].currency); } };
+  const emiRow = () => {
+    const loans = emiLoans();
+    if (E.type !== 'expense' || E.cat !== '🏦') return '';
+    return `<div class="field" id="emirow"><span>${eT('Which EMI?')}</span><div class="tags">${loans.map(r => `<button class="pc ${E.emi === r.id ? 'on' : ''}" data-x="emi" data-v="${esc(r.id)}">${esc(r.name)}</button>`).join('')}<button class="pc" data-x="emi-new">${icon('plus')} ${eT('New EMI')}</button></div>${loans.length ? '' : `<small class="muted">${eT('No EMI yet. Add one to tick its payments off.')}</small>`}</div>`;
+  };
   const isLoanForm = () => !b.personal && E.type === 'expense' && E.cat === '💸' && E.sel.length === 1 && E.sel[0] !== E.paidBy && !(ex && ex.interestFor);
   function draw() {
+    emiAuto();
     const isS = E.type === 'settle', isP = !!b.personal, isI = E.type === 'income', isT = E.type === 'transfer', unit = E.method === 'percent' ? '%' : E.method === 'shares' ? '×' : cur;
     const books = live('books').sort((x, y) => (y.personal ? 1 : 0) - (x.personal ? 1 : 0));
     const fixedCur = !!ex || (isP && (isT || currencies().length > 1));          // the account sets it, or the entry already has one
@@ -199,7 +209,7 @@ function entrySheet(entryId, preset, bookId) {
       <div class="amt">${fixedCur ? `<span class="cur">${esc(symbol(cur))}</span>` : `<button class="curchip" data-x="cur" aria-label="${eT('Currency')}: ${cur}"><b>${esc(symbol(cur))}</b><small>${cur} ▾</small></button>`}<input id="ea" inputmode="decimal" autocomplete="off" value="${esc(E.amount)}" placeholder="0"></div>
       ${isS ? '' : `<input id="ed" class="desc" value="${esc(E.desc)}" placeholder="${isI ? T("Where from?") : T("What was it for?")}" maxlength="80" autocomplete="off">`}
       ${isT ? '' : pair}
-      ${isP ? accountFields() + (isT ? pair : '') : `      ${pickRow('pickpaid', avatar(E.paidBy, 'xs'), isS ? T("Who paid?") : T("Paid by"), pname(E.paidBy), !isS)}
+      ${isP ? accountFields() + emiRow() + (isT ? pair : '') : `      ${pickRow('pickpaid', avatar(E.paidBy, 'xs'), isS ? T("Who paid?") : T("Paid by"), pname(E.paidBy), !isS)}
       ${isS ? pickRow('pickto', E.sel[0] ? avatar(E.sel[0], 'xs') : icon('user'), T("Paid to"), E.sel[0] ? pname(E.sel[0]) : T('Choose')) :
       `<div class="lbl">${E.cat === '💸' ? T("Lent to") : T("Split between")} <button class="link" data-x="all">${E.sel.length === members.length ? T("Clear") : T("Everyone")}</button></div>
       ${E.custom ? `<div class="seg">${[['equal', T("Equal")], ['exact', T("Exact")], ['percent', '%'], ['shares', T("Shares")]].map(([k, l]) => `<button data-x="method" data-v="${k}" class="${E.method === k ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -294,6 +304,8 @@ function entrySheet(entryId, preset, bookId) {
       if (bookEntries(bid).length && !(await askConfirm({ title: T('Change currency for “{name}”?', { name: b.personal ? T('My money') : b.name }), message: T('All amounts in this book switch to {cur}. Numbers are kept, not converted.', { cur: c }), ok: T('Change') }))) return;
       pull(); changeCurrency(bid, c); setBook(bid); draw();
     }); }
+    else if (x === 'emi') { E.emiTouched = true; E.emi = E.emi === v ? '' : v; draw(); }
+    else if (x === 'emi-new') { closeSheet(); owingForm(null, 'borrowed', 'emi'); }
     else if (x === 'rep') { E.repeat = v; draw(); }
     else if (x === 'rview') { const r = E.receipts.find(z => z.id === v); r && viewReceipt(r); }
     else if (x === 'rdel') { E.receipts = E.receipts.filter(z => z.id !== v); if (E.fresh.includes(v)) { E.fresh = E.fresh.filter(z => z !== v); rcDB.del(v).catch(() => {}); } draw(); }
@@ -337,6 +349,7 @@ function entrySheet(entryId, preset, bookId) {
         const only = Object.keys(entry.split);
         if (E.cat === '💸' && only.length === 1 && only[0] !== E.paidBy && !(ex && ex.interestFor)) entry.loan = { rate: Math.max(0, toNumber(E.rate) || 0), due: E.due || '' };
       }
+      if (b.personal && E.type === 'expense' && E.cat === '🏦' && E.emi) entry.owe = { id: E.emi, linked: true };
       if (E.receipts.length && !isS) entry.receipts = E.receipts;
       if (ex && ex.fromRule) entry.fromRule = ex.fromRule;
       if (ex && ex.interestFor) entry.interestFor = ex.interestFor;
