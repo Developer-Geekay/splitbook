@@ -183,6 +183,7 @@ function cleanRecord(coll, id, r) {
     o.code = (o.group === 'stocks' ? /^[A-Za-z0-9.\-]{1,24}$/ : /^\d{1,12}$/).test(o.code) ? String(o.code) : '';          // a fund number, or a share symbol
     if (o.adj !== undefined) o.adj = Math.round(cleanNum(o.adj) * 10000) / 10000;                  // units added or taken off to match a statement (may be negative)
     o.cost = whole(o.cost); o.value = whole(o.value); o.price = num(o.price); o.priceAt = whole(o.priceAt); o.valueAt = whole(o.valueAt); o.live = o.live === true;
+    if (o.loanId !== undefined && !safeId(o.loanId)) delete o.loanId;
     o.boughtOn = isDay(o.boughtOn) ? o.boughtOn : ''; o.soldOn = isDay(o.soldOn) ? o.soldOn : ''; o.note = cleanStr(o.note, 300);
     if (o.sip !== undefined) { const s = cleanSip(o.sip); if (s) o.sip = s; else delete o.sip; }
     if (o.bond !== undefined) { const b = cleanBond(o.bond); if (b) o.bond = b; else delete o.bond; }
