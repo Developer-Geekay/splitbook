@@ -7,7 +7,7 @@ let pass = 0; const ok = (c, m) => { assert(c, m); pass++; console.log('  ✓', 
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
 
 (async () => {
-  const srv = await start(), URL = 'http://localhost:' + srv.address().port + '/index.html', b = await chromium.launch({ headless: false }), devs = [];
+  const srv = await start(), URL = 'http://localhost:' + srv.address().port + '/index.html', b = await chromium.launch(), devs = [];
   const d = await newDevice(b, URL, makeDrive(), { width: 390, height: 800 }); devs.push(d); const p = d.p;
   await p.evaluate(() => {
     put('accounts', { id: 'bank', name: 'HDFC', type: 'bank', currency: 'INR', opening: 100000000, openingDate: '2026-01-01', createdAt: 1, updatedAt: 1 });
