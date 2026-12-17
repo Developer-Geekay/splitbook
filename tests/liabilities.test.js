@@ -32,6 +32,18 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   ok(/Liabilities/.test(await p.innerText('#worth')), 'the Money net worth line is called Liabilities');
   await p.click('#liabs [data-act=open-account][data-id=card]').catch(() => {}); await p.waitForTimeout(300);
   eq(await p.evaluate(() => [S.ui.acc, location.hash]), ['card', '#transactions'], 'a card row opens that account\'s transactions');
+  /* a loan on an asset: the asset shows what is left to pay and what is really yours; net worth does not move */
+  await p.evaluate(() => { put('assets', { id: 'bike', name: 'Bike', group: 'vehicle', currency: 'INR', qty: 0, karat: 24, code: '', cost: 8000000, value: 8000000, valueAt: 1, price: 0, priceAt: 0, live: false, boughtOn: '2026-01-05', soldOn: '', note: '', createdAt: 5, updatedAt: 5 }); location.hash = 'accounts'; route(); });
+  const before = await p.evaluate(() => insightsData().netWorth);
+  await p.evaluate(() => assetForm('bike')); await p.waitForSelector('#g-loans');
+  ok(/No loan/.test(await p.innerText('#g-loans')) && /Bike loan/.test(await p.innerText('#g-loans')) && /Ravi/.test(await p.innerText('#g-loans')), 'the asset form offers the open loans');
+  await p.click('#g-loans [data-x=loan]:has-text("Bike loan")'); await p.click('[data-x=save]'); await p.waitForSelector('#gview');
+  const sheet = await p.innerText('#gview');
+  ok(/Loan left/.test(sheet) && /40,000/.test(sheet) && /You own/.test(sheet) && /40,000/.test(sheet), 'the asset shows the loan left and what you own of it');
+  eq(await p.evaluate(() => { const r = assetReport().find(x => x.id === 'bike'), l = loanOnAsset(r); return [l.left, l.own]; }), [4000000, 4000000], 'you own the value less the loan left');
+  await p.click('#gview [data-x=close]'); await p.waitForTimeout(200);
+  ok(/On Bike/.test(await p.innerText('#liabs')), 'the loan says what it was taken for');
+  eq(await p.evaluate(() => insightsData().netWorth), before, 'net worth does not change by linking');
   eq(devs.flatMap(x => x.p.errors), [], 'no page errors');
   await b.close(); srv.close(); console.log(`\nPASS (${pass})`);
 })().catch(e => { console.error('FAIL', e.message || e); process.exit(1); });

@@ -70,7 +70,8 @@ function netWorthCard() {
 }
 const dueText = r => r.overdue ? Tn(-r.daysLeft, 'Overdue by {n} day', 'Overdue by {n} days') : r.daysLeft === 0 ? T('Due today') : T('Due {date}', { date: shortDate(r.due) });
 function owingRow(r) {
-  const sub = [groupLabel(r.group), r.emi && T('{a} of {b} paid', { a: r.emi.paid, b: r.emi.months })].filter(Boolean).map(esc).join(' · ');
+  const bought = r.side === 'borrowed' && assetList().find(a => a.loanId === r.id);
+  const sub = [groupLabel(r.group), bought && T('On {name}', { name: bought.name }), r.emi && T('{a} of {b} paid', { a: r.emi.paid, b: r.emi.months })].filter(Boolean).map(esc).join(' · ');
   return `<button class="mrow link-row owe" data-act="open-owing" data-id="${esc(r.id)}"><span class="tx-ico sm">${icon('loan')}</span>
     <div class="grow"><b>${esc(r.name)}</b><br><small class="muted">${sub}</small>${r.due ? `<br><small class="${r.overdue ? 'neg' : 'muted'}">${esc(dueText(r))}</small>` : ''}</div>
     <span>${r.settled ? `<small class="muted">${eT('Settled')}</small>` : fmt(r.outstanding, r.currency)}</span></button>`;
