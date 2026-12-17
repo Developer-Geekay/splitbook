@@ -59,7 +59,7 @@ const icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" ari
    Anything without a match, such as the symbol someone picked for a book, is shown as it is. */
 const EMOJI_ICONS = {
   '🧾': 'receipt', '🍽️': 'food', '🛒': 'cart', '🚗': 'car', '🏠': 'home', '🎬': 'film', '✈️': 'plane', '💡': 'bulb', '🎁': 'gift', '🏥': 'health',
-  '🔁': 'repeat', '💸': 'loan', '💼': 'briefcase', '💻': 'laptop', '📈': 'trend', '↩️': 'refund', '➕': 'plus', '🤝': 'settle',
+  '🔁': 'repeat', '💸': 'loan', '🏦': 'bank', '💼': 'briefcase', '💻': 'laptop', '📈': 'trend', '↩️': 'refund', '➕': 'plus', '🤝': 'settle',
   '✅': 'check', '⚠️': 'alert', '🔴': 'alert', '📉': 'trenddown', '💳': 'card', '🔍': 'search', '📎': 'clip',
 };
 const glyph = emoji => (EMOJI_ICONS[emoji] ? icon(EMOJI_ICONS[emoji]) : esc(emoji));

@@ -187,13 +187,13 @@ const inViewFirst = (list, cur) => list.slice().sort((a, b) => (b.currency === c
 const keepChosenInSight = root => { const row = $('#accs', root), on = row && row.querySelector('.on'); if (on) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - 8); };
 
 /* Adding a person or loan, or editing one. */
-function owingForm(id, side = 'lent') {
+function owingForm(id, side = 'lent', group0) {
   const ex = id && accountById(id), w = ex && ex.owing, fresh = !ex, untouched0 = !!ex && !owingMoves().has(ex.id);
   const cur0 = ex ? ex.currency : viewCurrency(), show = (v, c = cur0) => v ? toInput(v, c) : '';
   const F = ex
     ? { side: w.side, group: w.group, name: ex.name, accId: '', currency: ex.currency, date: ex.openingDate, due: w.due, note: w.note || '', amount: show(w.amount), before: show(w.before),
         emiAmt: w.emi ? show(w.emi.amount) : '', months: w.emi ? String(w.emi.months) : '', first: w.emi ? w.emi.first : '', paid: w.emi && w.before ? String(Math.round(w.before / w.emi.amount)) : '', received: '' }
-    : { side, group: 'friends', name: '', accId: mainAccount(cur0).id, currency: cur0, date: isoDay(Date.now()), due: '', note: '', amount: '', before: '', emiAmt: '', months: '', first: addMonthsTo(isoDay(Date.now()), 1), paid: '', received: '' };
+    : { side, group: group0 || 'friends', name: '', accId: mainAccount(cur0).id, currency: cur0, date: isoDay(Date.now()), due: '', note: '', amount: '', before: '', emiAmt: '', months: '', first: addMonthsTo(isoDay(Date.now()), 1), paid: '', received: '' };
   const o = openSheet('<div id="oform"></div>'), root = $('#oform', o);
   const isEmi = () => F.side === 'borrowed' && (ex ? !!w.emi : F.group === 'emi');
   const account = () => F.accId ? accountList().find(a => a.id === F.accId) : null;

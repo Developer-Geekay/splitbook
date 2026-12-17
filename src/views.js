@@ -352,7 +352,7 @@ function assetsView() {
   return `${topBar(eT('Assets'), false, toolBtn('add-asset', 'plus', T('Add asset')))}<main><div class="flow">${blk(assetSection())}${blk(owingSection('lent'))}</div></main>${navBar('assets')}`;
 }
 function liabilitiesView() {
-  return `${topBar(eT('Liabilities'), false, '')}<main><div class="flow">${blk(liabilitiesSection())}${blk(owingSection('borrowed'))}</div></main>${navBar('liabilities')}`;
+  return `${topBar(eT('Liabilities'), false, toolBtn('add-emi', 'plus', T('Add EMI')))}<main><div class="flow">${blk(liabilitiesSection())}${blk(owingSection('borrowed'))}</div></main>${navBar('liabilities')}`;
 }
 
 function bookView() {

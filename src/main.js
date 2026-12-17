@@ -62,6 +62,7 @@ document.addEventListener('click', e => {
   else if (a === 'add-sub') subForm();
   else if (a === 'open-sub') subSheet(d.id);
   else if (a === 'add-owing') owingForm(null, d.v);
+  else if (a === 'add-emi') owingForm(null, 'borrowed', 'emi');
   else if (a === 'open-owing') owingSheet(d.id);
   else if (a === 'edit-account') accountSheet(d.id);
   else if (a === 'review-transfers') transferSheet();
