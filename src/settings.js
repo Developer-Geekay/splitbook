@@ -52,6 +52,7 @@ function settingsBody(k) {
           <div class="il" style="margin-top:12px">${setLink('ntab', T('My reminders'), Tn(remList().length, '{n} reminder · recurring or fixed', '{n} reminders · recurring or fixed'), '', 'reminders')}</div></div></div>`;
   }
   return `<div class="cols"><div><div class="gl">${eT('App')}</div><div class="il">${canInstall() ? setLink('set-install', T('Install app'), T('Add SplitBook to your home screen'), 'plus') : ''}${setLink('set-upd-check', T('Check for updates'), T('Looks for a newer version'), 'refresh')}${setLink('set-upd-reset', T('Reset app cache'), T('Reloads the latest files. Your data stays.'), 'repeat')}</div>
+      <div class="gl">${eT('Categories')}</div><div class="il">${setLink('set-sortcats', T('Sort uncategorised entries'), T('Name a category for entries marked Other, such as imported statements'), 'tag')}</div>
       <div class="gl">${eT('Prices')}</div><div class="il">${setLink('set-prices', T('Stock price key'), stockKey() ? T('Key saved · follows you through Drive') : T('Key needed'), 'lock')}</div>
       ${personalBook() && currencies().length === 1 ? `<div class="gl">${eT('My money currency')}</div><div class="il">${setLink('set-pcur', curTitle(personalBook().currency), curName(personalBook().currency), 'cash')}</div>` : ''}</div>
     <div><div class="gl">${eT('Backup')}</div><div class="br" style="margin-top:0"><button class="bt s" data-act="set-export">${icon('file')} ${eT('Export')}</button><button class="bt" data-act="set-import">${eT('Import')}</button></div><p class="fhint">${eT('An exported file leaves out the stock price key.')}</p>
@@ -82,6 +83,7 @@ async function settingsAct(x, t, d) {
   else if (x === 'restore') await restoreAction(t);
   else if (x === 'install') installSheet(true);
   else if (x === 'prices') pricesSheet(() => render());
+  else if (x === 'sortcats') sortUncategorised();
   else if (x === 'upd-check') { const r = await checkForUpdate(); toast(r === 'found' ? T('A new version is ready') : r === 'offline' ? T('You are offline') : T("You're on the latest version")); }
   else if (x === 'upd-reset') { if (await askConfirm({ title: T('Reset app cache?'), message: T('This clears the saved app files and reloads the latest version. Your books and entries are not deleted.'), ok: T('Reset') })) resetAppCache(); }
   else if (x === 'savename') { const m = me(), n = ($('#myname') || {}).value.trim(); if (m && n) { put('people', { ...m, name: n }); toast(T('Saved')); } }

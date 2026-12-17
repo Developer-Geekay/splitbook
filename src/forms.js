@@ -125,6 +125,8 @@ function entrySheet(entryId, preset, bookId) {
   E.repeat = ex ? (ex.repeat || '') : ''; E.rate = ex && ex.loan && ex.loan.rate ? String(ex.loan.rate) : ''; E.due = ex && ex.loan ? (ex.loan.due || '') : '';
   E.kind = ex && ex.with ? 'person' : 'own'; E.dir = ex && ex.with ? ex.dir : 'out'; E.personId = ex && ex.with ? ex.with : ''; E.purpose = ex && ex.with ? ex.purpose : 'backup';
   if (preset) Object.assign(E, preset);
+  E.catTouched = !!ex || !!(preset && preset.cat && preset.cat !== '🧾'); E.catSuggested = false; E.asked = false;
+  if (!E.catTouched && E.desc) { const g = guessCat(E.desc, E.type); if (g) { E.cat = g.cat; E.catSuggested = true; } }       // a category you chose is never changed by a guess
   E.more = !!(E.note || E.repeat || E.rate || E.due || E.custom || (ex && ex.fromRule));      // the quiet extras open by themselves when this entry already uses them
   const o = openSheet('<div id="form"></div>'), root = $('#form', o);
   sheetCleanup = () => { if (!saved) E.fresh.forEach(id => rcDB.del(id).catch(() => {})); };   // after openSheet, which runs the previous form's cleanup
@@ -168,6 +170,7 @@ function entrySheet(entryId, preset, bookId) {
   }
   const attachBtn = () => `<button class="attach" data-x="attach" aria-label="${eT('Receipts')}" aria-haspopup="dialog">${icon('clip')}${E.receipts.length ? `<em>${E.receipts.length}</em>` : ''}</button>`;
   const attachRow = () => `<button class="pick" data-x="attach" aria-haspopup="dialog"><span class="g">${icon('clip')}</span><span class="grow"><small>${eT('Receipts')}</small><b>${E.receipts.length ? esc(Tn(E.receipts.length, '{n} attached', '{n} attached')) : eT('Add photo or PDF')}</b></span><span class="ch" aria-hidden="true">+</span></button>`;
+  const catRow = () => pickRow('pickcat', glyph(E.cat), T('Category'), (catName(E.cat) || T('Other')) + (E.catSuggested ? ' · ' + T('Suggested') : ''));
   const pickRow = (x, g, label, value, att) => { const btn = `<button class="pick${att ? ' flex1' : ''}" data-x="${x}" aria-haspopup="dialog"><span class="g">${g}</span><span class="grow"><small>${esc(label)}</small><b>${esc(value)}</b></span><span class="ch" aria-hidden="true">▾</span></button>`; return att ? `<div class="withicon">${btn}${attachBtn()}</div>` : btn; };
   const personGlyph = id => person(id) ? esc((person(id).name || '?')[0].toUpperCase()) : icon('user');
   const accountChips = (list, on, x) => list.slice().sort((a, b) => (b.currency === cur) - (a.currency === cur)).map(a => `<button class="pc ${a.id === on ? 'on' : ''}" data-x="${x}" data-v="${esc(a.id)}">${typeIcon(a.type)} <span class="pn">${esc(accountLabel(a))}</span></button>`).join('');
@@ -201,7 +204,7 @@ function entrySheet(entryId, preset, bookId) {
     const fixedCur = !!ex || (isP && (isT || currencies().length > 1));          // the account sets it, or the entry already has one
     const kindBar = `<div class="seg2 full">${[['own', T('My accounts')], ['person', T('Friends & family')]].map(([k, l]) => `<button data-x="tkind" data-v="${k}" class="${E.kind === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>${E.kind === 'person' ? `<div class="seg2 full">${[['out', T('I sent')], ['in', T('I received')]].map(([k, l]) => `<button data-x="tdir" data-v="${k}" class="${E.dir === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>` : ''}`;
     const dateField = `<label class="pick datepick"><span class="g">${icon('calendar')}</span><span class="grow"><small>${eT('Date')}</small><input id="edt" type="date" value="${E.date}"></span></label>`;
-    const pair = `<div class="pair">${isS || isT ? '' : pickRow('pickcat', glyph(E.cat), T('Category'), catName(E.cat) || T('Other'))}${dateField}${isT && E.kind === 'person' ? pickRow('pickpurpose', icon('tag'), T('Purpose'), T((PURPOSES.find(p => p[0] === E.purpose) || PURPOSES[2])[1])) : ''}</div>`;
+    const pair = `<div class="pair">${isS || isT ? '' : catRow()}${dateField}${isT && E.kind === 'person' ? pickRow('pickpurpose', icon('tag'), T('Purpose'), T((PURPOSES.find(p => p[0] === E.purpose) || PURPOSES[2])[1])) : ''}</div>`;
     root.innerHTML = `<div class="sh-head"><div class="seg2"><button data-x="type" data-v="expense" class="${E.type === 'expense' ? 'on' : ''}">${eT("Expense")}</button><button data-x="type" data-v="${isP ? 'income' : 'settle'}" class="${E.type === (isP ? 'income' : 'settle') ? 'on' : ''}">${esc(isP ? T('Income') : T('Payment'))}</button>${isP ? `<button data-x="type" data-v="transfer" class="${isT ? 'on' : ''}">${eT('Transfer')}</button>` : ''}</div>
         <button class="iconbtn" data-x="close" aria-label="${eT("Close")}">${icon('close')}</button></div>
       ${!ex && books.length > 1 ? `<div class="pcs scroll">${books.map(k => `<button class="pc ${k.id === bid ? 'on' : ''}" data-x="book" data-v="${esc(k.id)}">${esc(k.emoji || '📒')} ${esc(k.personal ? T('My money') : k.name)}</button>`).join('')}</div>` : ''}
@@ -239,7 +242,18 @@ function entrySheet(entryId, preset, bookId) {
     if (e.target.dataset.val) { E.vals[e.target.dataset.val] = e.target.value; updateCalc(); }
     else if (e.target.id === 'ea') { E.amount = e.target.value; fitAmount(); updateCalc(); }
     else if (e.target.id === 'eta') { E.toAmount = e.target.value; updateCalc(); }
+    else if (e.target.id === 'ed') { E.desc = e.target.value; suggestCat(); }
   });
+  const defCat = () => E.type === 'income' ? '💼' : '🧾';
+  /* While typing: name the category from the words, until you pick one yourself. */
+  function suggestCat() {
+    if (E.catTouched || (E.type !== 'expense' && E.type !== 'income')) return;
+    const g = guessCat(E.desc, E.type), next = g ? g.cat : defCat(), was = E.cat, wasS = E.catSuggested;
+    E.cat = next; E.catSuggested = !!g;
+    if (next === was && E.catSuggested === wasS) return;
+    if (next === '🏦' || was === '🏦') { const d = $('#ed', root), p = d.selectionStart; draw(); const n = $('#ed', root); n.focus(); n.setSelectionRange(p, p); return; }   // the EMI row comes or goes
+    const btn = $('[data-x=pickcat]', root); if (btn) btn.outerHTML = catRow();
+  }
   function setType(v) {
     const from = E.type; E.type = v;
     if (v === 'transfer' && E.desc.trim() === catName(E.cat)) E.desc = '';           // a description made from the category does not describe a transfer
@@ -309,7 +323,7 @@ function entrySheet(entryId, preset, bookId) {
     else if (x === 'rep') { E.repeat = v; draw(); }
     else if (x === 'rview') { const r = E.receipts.find(z => z.id === v); r && viewReceipt(r); }
     else if (x === 'rdel') { E.receipts = E.receipts.filter(z => z.id !== v); if (E.fresh.includes(v)) { E.fresh = E.fresh.filter(z => z !== v); rcDB.del(v).catch(() => {}); } draw(); }
-    else if (x === 'cat') { E.cat = v; if (!E.desc.trim()) E.desc = t.dataset.l === 'Other' ? '' : T(t.dataset.l); if (v === '💸' && !ex && E.sel.length !== 1) E.sel = [members.find(i => i !== E.paidBy)].filter(Boolean); draw(); $('#ed', root).focus(); }
+    else if (x === 'cat') { E.cat = v; E.catTouched = true; E.catSuggested = false; if (!E.desc.trim()) E.desc = t.dataset.l === 'Other' ? '' : T(t.dataset.l); if (v === '💸' && !ex && E.sel.length !== 1) E.sel = [members.find(i => i !== E.paidBy)].filter(Boolean); draw(); $('#ed', root).focus(); }
     else if (x === 'paid') { E.paidBy = v; if (E.type === 'settle' && E.sel[0] === v) E.sel = [members.find(i => i !== v)]; draw(); }
     else if (x === 'to') { E.sel = [v]; draw(); }
     else if (x === 'tog') { const i = E.sel.indexOf(v); i < 0 ? E.sel.push(v) : E.sel.splice(i, 1); draw(); }
@@ -324,6 +338,12 @@ function entrySheet(entryId, preset, bookId) {
     else if (x === 'method') { E.method = v; if (v === 'shares') E.sel.forEach(i => E.vals[i] = E.vals[i] || 1); else E.vals = {}; draw(); }
     else if (x === 'del') { const old = del('entries', ex.id); closeSheet(); toast(T('Entry deleted'), () => { put('entries', old); toast(T('Restored')); }); }
     else if (x === 'save') {
+      if (!window.SB_NO_ASK && !E.asked && !E.catTouched && !E.catSuggested && !ex && (E.type === 'expense' || E.type === 'income') && E.cat === defCat() && E.desc.trim().length >= 3) {
+        E.asked = true;                                      // a description with no known category: ask once, and remember the answer
+        const list = (E.type === 'income' ? INCOME_CATS : CATS).filter(([c]) => c !== defCat());
+        pickOption({ title: T('What for?'), rows: list.map(([c, l]) => ({ v: c, g: glyph(c), label: T(l) })) }).then(v => { const r = v != null && list.find(([c]) => c === v); if (r) act('cat', v, { dataset: { l: r[1] } }); const sb = $('#savebtn', root); if (sb) sb.click(); });
+        return;
+      }
       const c = compute(), total = amt();
       if (total <= 0) { toast(T('Enter an amount')); return $('#ea', root).focus(); }
       if (E.type === 'transfer' && E.kind === 'person') {
@@ -355,6 +375,7 @@ function entrySheet(entryId, preset, bookId) {
       if (ex && ex.interestFor) entry.interestFor = ex.interestFor;
       if (ex && ex.sub && b.personal && entry.type === 'expense') entry.sub = ex.sub;
       if (b.personal) { entry.accountId = storeAccount(accOf(accId)).id; if (ex && ex.skip) entry.skip = ex.skip; try { localStorage.setItem('sb.acc', entry.accountId); } catch {} }
+      if (E.catTouched && E.desc.trim() && E.cat !== defCat() && (!ex || E.cat !== ex.cat) && (E.type === 'expense' || E.type === 'income')) rememberCat(E.desc, E.cat);
       saved = true; saveEntry(entry, ex); materializeRecurring(); buzz(); closeSheet();
       try { localStorage.setItem('sb.last', bid); } catch {}
       if (S.ui.view === 'book' && S.ui.bookId !== bid) go('book/' + bid);
