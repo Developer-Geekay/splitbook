@@ -155,6 +155,59 @@ def hdfc_statement(path):
     return reconcile(dict(file=path.name, rows=rows, opening=opening, closing=closing, debits=debits, credits=credits, counts=counts))
 
 
+def hdfc_pdf_statement(path):
+    """An HDFC account statement downloaded as a PDF (the 2019-2021 ones). Needs pdfplumber.
+
+    A row is the line carrying the date; its narration is wrapped on the lines above and below it, so every narration
+    line goes to the nearest dated line. The statement's own summary and the running balance check the result."""
+    import pdfplumber
+    dated, loose, summary = [], [], None
+    with pdfplumber.open(path) as pdf:
+        for page in pdf.pages:
+            lines = {}
+            for w in page.extract_words():
+                lines.setdefault(round(w['top']), []).append(w)
+            keys = sorted(lines)
+            start = next((k for k in keys if any(w['text'] == 'Narration' for w in lines[k])), None)
+            stop = next((k for k in keys if any(w['text'].startswith('SUMMARY') for w in lines[k])), None)
+            firsts = [k for k in keys if min(w['x0'] for w in lines[k]) < 40 and re.fullmatch(r'\d\d/\d\d/\d{4}', min(lines[k], key=lambda w: w['x0'])['text'])]
+            if start is None:                                   # later pages repeat no header: the rows begin a line above the first date
+                start = (firsts[0] - 12) if firsts else None
+            for k in keys:
+                words = sorted(lines[k], key=lambda w: w['x0'])
+                text = ' '.join(w['text'] for w in words)
+                if stop is not None and k > stop and summary is None and re.fullmatch(r'[\d,.]+ \d+ \d+ [\d,.]+ [\d,.]+ [\d,.]+', text):
+                    f = text.split()
+                    summary = dict(opening=minor(f[0]), counts=(int(f[1]), int(f[2])), debits=minor(f[3]), credits=minor(f[4]), closing=minor(f[5]))
+                if start is None or k <= start or (stop is not None and k >= stop):
+                    continue
+                first = words[0]
+                if first['x0'] < 40 and re.fullmatch(r'\d\d/\d\d/\d{4}', first['text']):
+                    nums = [w['text'] for w in words if w['x0'] > 500]
+                    if len(nums) != 3:
+                        fail(f"{path.name}: cannot read the amounts of the row dated {first['text']}")
+                    dated.append(dict(y=(len(dated), page.page_number, k), date=first['text'], page=page.page_number, top=k,
+                                      ref=' '.join(w['text'] for w in words if 280 < w['x0'] < 405),
+                                      out=minor(nums[0]), into=minor(nums[1]), balance=minor(nums[2]), narration=[]))
+                else:
+                    narr = [w['text'] for w in words if 60 < w['x0'] < 280]
+                    if narr:
+                        loose.append((page.page_number, k, ' '.join(narr)))
+    if summary is None or not dated:
+        fail(f'{path.name}: not an HDFC statement PDF (no summary or no rows)')
+    for page_no, k, text in loose:                                # the nearest dated line on the same page takes the text
+        near = [d for d in dated if d['page'] == page_no]
+        if not near:
+            fail(f'{path.name}: narration with no row on page {page_no}')
+        min(near, key=lambda d: (abs(d['top'] - k), d['top'] > k))['narration'].append((k, text))
+    rows = []
+    for d in dated:
+        narration = ' '.join(t for _, t in sorted(d['narration']))
+        rows.append(row(f"page {d['page']}", datetime.strptime(d['date'], '%d/%m/%Y').date(), narration, d['out'], d['into'], hdfc_describe(narration), d['balance']))
+    return reconcile(dict(file=path.name, rows=rows, **summary))
+
+
+
 def hdfc_deposits(path):
     import xlrd
     sheet = xlrd.open_workbook(path).sheet_by_index(0)
