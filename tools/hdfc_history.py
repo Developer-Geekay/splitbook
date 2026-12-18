@@ -1,10 +1,10 @@
 """Adds older HDFC statements to a SplitBook backup, as an import file and as an updated backup.
 
     pip install xlrd==2.0.1
-    python tools/hdfc_history.py <folder with the .xls statements> <backup.json> [--account hdfc-nro] [--last4 6721] [--out sample_data/generated]
+    python tools/hdfc_history.py <folder with the .xls / .pdf statements> <backup.json> [--account hdfc-nro] [--last4 6721] [--begins 2022-01-01] [--out sample_data/generated]
 
 What it does
-    * reads every HDFC account statement (.xls) in the folder (only those of the account, when --last4 is given),
+    * reads every HDFC account statement (.xls, or .pdf as downloaded for the years before 2022; needs pdfplumber) in the folder (only those of the account, when --last4 is given),
     * keeps the ones that end before the account's data in the backup begins (its opening date), and ignores the rest and exact repeats,
     * checks each statement against its own balances, that they follow on from one another, and that the last of them ends
       at exactly the opening balance the backup holds,
@@ -38,6 +38,13 @@ def account_number(path):
     return None
 
 
+def pdf_account_number(path):
+    import pdfplumber
+    with pdfplumber.open(path) as pdf:
+        found = re.search(r'Account (?:No|number)\s*:?\s*(\d{8,})', pdf.pages[0].extract_text() or '')
+    return found.group(1) if found else None
+
+
 def balance_of(account_id, entries, opening):
     total = opening
     for e in entries.values():
@@ -55,6 +62,7 @@ def main():
     ap.add_argument('folder'), ap.add_argument('backup')
     ap.add_argument('--account', default='hdfc-nro', help='id of the account in the backup (default hdfc-nro)')
     ap.add_argument('--last4', help='only statements of the account whose number ends like this')
+    ap.add_argument('--begins', help='the day the backup\'s own rows begin (default: the account\'s opening date; give it when that date is only a placeholder)')
     ap.add_argument('--out', default='sample_data/generated')
     args = ap.parse_args()
 
@@ -64,20 +72,21 @@ def main():
         conv.fail(f'the backup has no account {args.account}')
     if not account.get('openingDate'):
         conv.fail(f'{args.account} has no opening date in the backup, so it is not clear where its data begins')
-    begins = account['openingDate']                           # the opening balance is the balance at the end of this day
+    begins = args.begins or account['openingDate']                           # the opening balance is the balance at the end of this day
     bank, slug = args.account.split('-', 1)
     if bank != 'hdfc':
         conv.fail('this reads HDFC statements: the account id should start with hdfc-')
 
     # read what is in the folder
     found, skipped = [], []
-    for path in sorted(Path(args.folder).glob('*.xls')):
-        number = account_number(path)
+    for path in sorted(list(Path(args.folder).glob('*.xls')) + list(Path(args.folder).glob('*.pdf'))):
+        pdf = path.suffix.lower() == '.pdf'
+        number = pdf_account_number(path) if pdf else account_number(path)
         if args.last4 and number and not number.endswith(args.last4):
             skipped.append(f'{path.name}: another account ({number[-4:]})'); continue
         if args.last4 and not number and args.last4 not in path.name:
             skipped.append(f'{path.name}: cannot tell which account it is'); continue
-        statement = conv.hdfc_statement(path)                 # stops here unless the statement reconciles
+        statement = conv.hdfc_pdf_statement(path) if pdf else conv.hdfc_statement(path)                 # stops here unless the statement reconciles
         first, last = min(r['date'] for r in statement['rows']).isoformat(), max(r['date'] for r in statement['rows']).isoformat()
         if last > begins:
             skipped.append(f'{path.name}: runs past {begins}, so the backup already has it'); continue
@@ -114,6 +123,8 @@ def main():
     entries = {k: v for k, v in result['entries'].items() if k not in backup['entries']}
     stamp = int(time.time() * 1000)
     new_account = dict(backup['accounts'][args.account], opening=statements[0]['opening'], openingDate=(min(r['date'] for r in statements[0]['rows']) - timedelta(days=1)).isoformat(), updatedAt=stamp)
+    if statements[0]['opening'] == 0 and account.get('openingDate') and account['openingDate'] < new_account['openingDate']:
+        new_account['openingDate'] = account['openingDate']         # a new account: it was opened (empty) on the date the backup already had
     history = dict(v=1, people={}, books={}, accounts={args.account: new_account}, entries=entries, subs={}, assets={})
 
     merged = json.loads(json.dumps(backup))
