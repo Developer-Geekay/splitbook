@@ -8,7 +8,7 @@ function openSheet(html) {
   closeSheet(); hideToast();   // a lingering toast (e.g. Undo) must never cover the new sheet's buttons
   const o = document.createElement('div'); o.className = 'overlay';
   o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
-  o.addEventListener('pointerdown', e => { if (e.target === o) closeSheet(); });
+  closeOnBackdrop(o, closeSheet);
   document.body.appendChild(o); document.body.classList.add('noscroll'); return o;
 }
 function closeSheet() { if (sheetCleanup) { const f = sheetCleanup; sheetCleanup = null; f(); } const o = $('.overlay'); if (o) { o.remove(); document.body.classList.remove('noscroll'); } }
@@ -187,18 +187,8 @@ function entrySheet(entryId, preset, bookId) {
   }
   const pc =(id, on, x) => `<button class="pc ${on ? 'on' : ''}" data-x="${x}" data-v="${esc(id)}">${avatar(id, 'xs')}<span class="pn">${esc(pname(id))}</span></button>`;
 
-  /* An EMI paid from the entry form: pick the loan, and the payment is ticked off it. */
-  const emiLoans = () => owingReport().filter(r => r.side === 'borrowed' && r.a.owing.emi && !r.settled && (r.currency === (b.personal ? accOf(accId).currency : cur) || r.id === E.emi));
-  E.emi = ex && ex.owe && ex.cat === '🏦' ? ex.owe.id : '';
-  const emiAuto = () => { const loans = emiLoans(); if (E.type === 'expense' && E.cat === '🏦' && !E.emiTouched && !E.emi && loans.length === 1) { E.emi = loans[0].id; if (!E.amount) E.amount = toInput(loans[0].a.owing.emi.amount, loans[0].currency); } };
-  const emiRow = () => {
-    const loans = emiLoans();
-    if (E.type !== 'expense' || E.cat !== '🏦') return '';
-    return `<div class="field" id="emirow"><span>${eT('Which EMI?')}</span><div class="tags">${loans.map(r => `<button class="pc ${E.emi === r.id ? 'on' : ''}" data-x="emi" data-v="${esc(r.id)}">${esc(r.name)}</button>`).join('')}<button class="pc" data-x="emi-new">${icon('plus')} ${eT('New EMI')}</button></div>${loans.length ? '' : `<small class="muted">${eT('No EMI yet. Add one to tick its payments off.')}</small>`}</div>`;
-  };
   const isLoanForm = () => !b.personal && E.type === 'expense' && E.cat === '💸' && E.sel.length === 1 && E.sel[0] !== E.paidBy && !(ex && ex.interestFor);
   function draw() {
-    emiAuto();
     const isS = E.type === 'settle', isP = !!b.personal, isI = E.type === 'income', isT = E.type === 'transfer', unit = E.method === 'percent' ? '%' : E.method === 'shares' ? '×' : cur;
     const books = live('books').sort((x, y) => (y.personal ? 1 : 0) - (x.personal ? 1 : 0));
     const fixedCur = !!ex || (isP && (isT || currencies().length > 1));          // the account sets it, or the entry already has one
@@ -212,7 +202,7 @@ function entrySheet(entryId, preset, bookId) {
       <div class="amt">${fixedCur ? `<span class="cur">${esc(symbol(cur))}</span>` : `<button class="curchip" data-x="cur" aria-label="${eT('Currency')}: ${cur}"><b>${esc(symbol(cur))}</b><small>${cur} ▾</small></button>`}<input id="ea" inputmode="decimal" autocomplete="off" value="${esc(E.amount)}" placeholder="0"></div>
       ${isS ? '' : `<input id="ed" class="desc" value="${esc(E.desc)}" placeholder="${isI ? T("Where from?") : T("What was it for?")}" maxlength="80" autocomplete="off">`}
       ${isT ? '' : pair}
-      ${isP ? accountFields() + emiRow() + (isT ? pair : '') : `      ${pickRow('pickpaid', avatar(E.paidBy, 'xs'), isS ? T("Who paid?") : T("Paid by"), pname(E.paidBy), !isS)}
+      ${isP ? accountFields() + (isT ? pair : '') : `      ${pickRow('pickpaid', avatar(E.paidBy, 'xs'), isS ? T("Who paid?") : T("Paid by"), pname(E.paidBy), !isS)}
       ${isS ? pickRow('pickto', E.sel[0] ? avatar(E.sel[0], 'xs') : icon('user'), T("Paid to"), E.sel[0] ? pname(E.sel[0]) : T('Choose')) :
       `<div class="lbl">${E.cat === '💸' ? T("Lent to") : T("Split between")} <button class="link" data-x="all">${E.sel.length === members.length ? T("Clear") : T("Everyone")}</button></div>
       ${E.custom ? `<div class="seg">${[['equal', T("Equal")], ['exact', T("Exact")], ['percent', '%'], ['shares', T("Shares")]].map(([k, l]) => `<button data-x="method" data-v="${k}" class="${E.method === k ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -251,7 +241,6 @@ function entrySheet(entryId, preset, bookId) {
     const g = guessCat(E.desc, E.type), next = g ? g.cat : defCat(), was = E.cat, wasS = E.catSuggested;
     E.cat = next; E.catSuggested = !!g;
     if (next === was && E.catSuggested === wasS) return;
-    if (next === '🏦' || was === '🏦') { const d = $('#ed', root), p = d.selectionStart; draw(); const n = $('#ed', root); n.focus(); n.setSelectionRange(p, p); return; }   // the EMI row comes or goes
     const btn = $('[data-x=pickcat]', root); if (btn) btn.outerHTML = catRow();
   }
   function setType(v) {
@@ -318,8 +307,6 @@ function entrySheet(entryId, preset, bookId) {
       if (bookEntries(bid).length && !(await askConfirm({ title: T('Change currency for “{name}”?', { name: b.personal ? T('My money') : b.name }), message: T('All amounts in this book switch to {cur}. Numbers are kept, not converted.', { cur: c }), ok: T('Change') }))) return;
       pull(); changeCurrency(bid, c); setBook(bid); draw();
     }); }
-    else if (x === 'emi') { E.emiTouched = true; E.emi = E.emi === v ? '' : v; draw(); }
-    else if (x === 'emi-new') { closeSheet(); owingForm(null, 'borrowed', 'emi'); }
     else if (x === 'rep') { E.repeat = v; draw(); }
     else if (x === 'rview') { const r = E.receipts.find(z => z.id === v); r && viewReceipt(r); }
     else if (x === 'rdel') { E.receipts = E.receipts.filter(z => z.id !== v); if (E.fresh.includes(v)) { E.fresh = E.fresh.filter(z => z !== v); rcDB.del(v).catch(() => {}); } draw(); }
@@ -369,7 +356,6 @@ function entrySheet(entryId, preset, bookId) {
         const only = Object.keys(entry.split);
         if (E.cat === '💸' && only.length === 1 && only[0] !== E.paidBy && !(ex && ex.interestFor)) entry.loan = { rate: Math.max(0, toNumber(E.rate) || 0), due: E.due || '' };
       }
-      if (b.personal && E.type === 'expense' && E.cat === '🏦' && E.emi) entry.owe = { id: E.emi, linked: true };
       if (E.receipts.length && !isS) entry.receipts = E.receipts;
       if (ex && ex.fromRule) entry.fromRule = ex.fromRule;
       if (ex && ex.interestFor) entry.interestFor = ex.interestFor;
@@ -382,30 +368,7 @@ function entrySheet(entryId, preset, bookId) {
       toast(T(ex ? 'Entry updated' : isS ? 'Payment recorded' : E.type === 'income' ? 'Income added' : 'Expense added'));
     }
   }
-  /* Receipts: a small sheet of their own, opened from the paperclip beside the account. */
-  function attachSheet() {
-    const L = openLayer('<div class="sheet picker" role="dialog" aria-modal="true" aria-label="' + eT('Receipts') + '"><div id="rcsheet"></div></div>', 'bottom'), box = $('#rcsheet', L.el);
-    const paint = () => { box.innerHTML = `<div class="grab"></div><div class="sh-head"><h2>${eT('Receipts')} · ${E.receipts.length} / ${RC_MAX}</h2><button class="iconbtn" data-x="x" aria-label="${eT('Close')}">${icon('close')}</button></div>
-      ${E.receipts.length ? `<div class="rcpts">${E.receipts.map(r => `<div class="rc"><button class="rc-th" data-x="rview" data-v="${esc(r.id)}" data-rid="${esc(r.id)}" data-rtype="${esc(r.type)}" aria-label="${eT('View {name}', { name: r.name })}">${r.type === 'application/pdf' ? icon('file') + '<small>' + eT('PDF') + '</small>' : ''}</button><button class="rc-x" data-x="rdel" data-v="${esc(r.id)}" aria-label="${eT("Remove receipt")}">×</button></div>`).join('')}</div>` : ''}
-      ${E.receipts.length < RC_MAX ? `<label class="cur-row"><input type="file" id="rcam" accept="image/*" capture="environment" hidden><span class="cur-sym">${icon('camera')}</span><span class="grow"><b>${eT('Take a photo')}</b></span></label><label class="cur-row"><input type="file" id="rfile" accept="image/*,application/pdf" multiple hidden><span class="cur-sym">${icon('plus')}</span><span class="grow"><b>${eT('Upload image or PDF')}</b></span></label>` : ''}`; hydrateReceipts(box); };
-    paint();
-    L.el.addEventListener('change', async e => {
-      if (e.target.id !== 'rcam' && e.target.id !== 'rfile') return;
-      const files = [...e.target.files]; e.target.value = '';
-      for (const f of files) {
-        if (E.receipts.length >= RC_MAX) { toast(T('Up to {n} receipts per entry', { n: RC_MAX })); break; }
-        try { const m = await addReceiptFile(f); E.receipts.push(m); E.fresh.push(m.id); } catch (err) { toast(err.message || T('Could not add that file')); }
-      }
-      paint();
-    });
-    L.el.addEventListener('click', e => {
-      const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x, v = t.dataset.v;
-      if (x === 'x') L.close();
-      else if (x === 'rview') { const r = E.receipts.find(z => z.id === v); r && viewReceipt(r); }
-      else if (x === 'rdel') { E.receipts = E.receipts.filter(z => z.id !== v); if (E.fresh.includes(v)) { E.fresh = E.fresh.filter(z => z !== v); rcDB.del(v).catch(() => {}); } paint(); }
-    });
-    L.done.then(() => draw());
-  }
+  const attachSheet = () => receiptsSheet(E, draw);
   draw();
   if (!ex && !(preset && preset.type === 'settle')) setTimeout(() => { const a = $('#ea', root); a && a.focus(); }, 80);
 }
@@ -460,3 +423,29 @@ function saveEntry(entry, ex) {
     put('entries', entry);
   });
 }
+
+/* Receipts (or any proof): a small sheet of their own. `R` holds `receipts` and `fresh` (added in this sitting, removed again if nothing is saved). */
+function receiptsSheet(E, onClose) {
+    const L = openLayer('<div class="sheet picker" role="dialog" aria-modal="true" aria-label="' + eT('Receipts') + '"><div id="rcsheet"></div></div>', 'bottom'), box = $('#rcsheet', L.el);
+    const paint = () => { box.innerHTML = `<div class="grab"></div><div class="sh-head"><h2>${eT('Receipts')} · ${E.receipts.length} / ${RC_MAX}</h2><button class="iconbtn" data-x="x" aria-label="${eT('Close')}">${icon('close')}</button></div>
+      ${E.receipts.length ? `<div class="rcpts">${E.receipts.map(r => `<div class="rc"><button class="rc-th" data-x="rview" data-v="${esc(r.id)}" data-rid="${esc(r.id)}" data-rtype="${esc(r.type)}" aria-label="${eT('View {name}', { name: r.name })}">${r.type === 'application/pdf' ? icon('file') + '<small>' + eT('PDF') + '</small>' : ''}</button><button class="rc-x" data-x="rdel" data-v="${esc(r.id)}" aria-label="${eT("Remove receipt")}">×</button></div>`).join('')}</div>` : ''}
+      ${E.receipts.length < RC_MAX ? `<label class="cur-row"><input type="file" id="rcam" accept="image/*" capture="environment" hidden><span class="cur-sym">${icon('camera')}</span><span class="grow"><b>${eT('Take a photo')}</b></span></label><label class="cur-row"><input type="file" id="rfile" accept="image/*,application/pdf" multiple hidden><span class="cur-sym">${icon('plus')}</span><span class="grow"><b>${eT('Upload image or PDF')}</b></span></label>` : ''}`; hydrateReceipts(box); };
+    paint();
+    L.el.addEventListener('change', async e => {
+      if (e.target.id !== 'rcam' && e.target.id !== 'rfile') return;
+      const files = [...e.target.files]; e.target.value = '';
+      for (const f of files) {
+        if (E.receipts.length >= RC_MAX) { toast(T('Up to {n} receipts per entry', { n: RC_MAX })); break; }
+        try { const m = await addReceiptFile(f); E.receipts.push(m); E.fresh.push(m.id); } catch (err) { toast(err.message || T('Could not add that file')); }
+      }
+      paint();
+    });
+    L.el.addEventListener('click', e => {
+      const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x, v = t.dataset.v;
+      if (x === 'x') L.close();
+      else if (x === 'rview') { const r = E.receipts.find(z => z.id === v); r && viewReceipt(r); }
+      else if (x === 'rdel') { E.receipts = E.receipts.filter(z => z.id !== v); if (E.fresh.includes(v)) { E.fresh = E.fresh.filter(z => z !== v); rcDB.del(v).catch(() => {}); } paint(); }
+    });
+    L.done.then(() => onClose());
+  }
+

@@ -15,11 +15,18 @@ function setLang(c) {
 }
 
 /* ───────────────────────── in-app dialogs (no native confirm/alert/prompt/select) ───────────────────────── */
+/* Tapping the dimmed area closes a sheet. It closes on the tap's *click*, not when the finger goes down: closing at the touch-down removes the
+   sheet before the click arrives, and on a phone that click lands on whatever was underneath it (a ghost tap on the screen behind). */
+function closeOnBackdrop(el, close) {
+  let down = null;
+  el.addEventListener('pointerdown', e => { down = e.target; });
+  el.addEventListener('click', e => { if (e.target === el && down === el) { e.preventDefault(); e.stopPropagation(); close(); } down = null; });
+}
 function openLayer(html, cls = '') {
   hideToast(); let res; const done = new Promise(r => { res = r; });
   const el = document.createElement('div'); el.className = 'layer ' + cls; el.innerHTML = html;
   const close = v => { if (el.isConnected) { el.remove(); res(v); } };
-  el._close = close; el.addEventListener('pointerdown', e => { if (e.target === el) close(null); });
+  el._close = close; closeOnBackdrop(el, () => close(null));
   document.body.appendChild(el); return { el, done, close };
 }
 function askConfirm({ title, message = '', ok = T('OK'), cancel = T('Cancel'), danger = false }) {

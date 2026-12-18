@@ -62,7 +62,9 @@ document.addEventListener('click', e => {
   else if (a === 'add-sub') subForm();
   else if (a === 'open-sub') subSheet(d.id);
   else if (a === 'add-owing') owingForm(null, d.v);
-  else if (a === 'add-emi') owingForm(null, 'borrowed', 'emi');
+  else if (a === 'add-liability') pickOption({ title: T('What do you owe?'), rows: [
+    { v: 'emi', g: icon('loan'), label: T('Loan or EMI'), sub: T('From a bank or finance company, paid every month') },
+    { v: 'friends', g: icon('user'), label: T('Borrowed from someone'), sub: T('A friend, family or anyone else') }] }).then(v => { if (v) owingForm(null, 'borrowed', v); });
   else if (a === 'open-owing') owingSheet(d.id);
   else if (a === 'edit-account') accountSheet(d.id);
   else if (a === 'review-transfers') transferSheet();
