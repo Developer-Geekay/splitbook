@@ -815,8 +815,8 @@ input,select,textarea,button{font-family:inherit}
 .mrow.sch small{min-width:46px;text-align:right}
 /* Backup and restore progress: four steps, the current one with a bar */
 .steps{margin-top:14px;display:grid;gap:2px}
-.step{display:flex;gap:12px;align-items:flex-start;padding:9px 0}.step b{font-weight:600;font-size:15px}.step small{display:block;color:var(--muted);font-size:13px;margin-top:1px}
-.step.wait{opacity:.5}.step .bar{height:7px;margin-top:8px}.step .bar i{background:linear-gradient(90deg,var(--brand),var(--brand2))}
+.bkstep{display:flex;gap:12px;align-items:flex-start;padding:9px 0}.bkstep b{font-weight:600;font-size:15px}.bkstep small{display:block;color:var(--muted);font-size:13px;margin-top:1px}
+.bkstep.wait{opacity:.5}.bkstep .bar{height:7px;margin-top:8px;isolation:isolate}.bkstep .bar i{background:linear-gradient(90deg,var(--brand),var(--brand2))}
 .st{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;margin-top:1px}
 .st.ok{background:var(--pos-bg);border-color:transparent;color:var(--pos)}.st.ok svg{width:14px;height:14px}
 .st.now{border-color:var(--brand);border-top-color:transparent;animation:stspin 1s linear infinite}

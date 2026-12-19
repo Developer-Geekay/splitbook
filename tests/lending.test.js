@@ -13,7 +13,7 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
   await p.evaluate(() => { put('accounts', { id: 'bank', name: 'My bank', type: 'bank', currency: 'INR', opening: 10000000, openingDate: '', createdAt: now() }); setViewCurrency('INR'); });
   const day = n => p.evaluate(n => isoDay(Date.now() + n * 864e5), n);
   const save = async () => { await p.click('.overlay [data-x=save]'); await p.waitForTimeout(150); };
-  const open = async () => { await p.evaluate(() => { location.hash = 'assets'; }); await p.waitForSelector('[data-act=add-owing][data-v=lent]'); await p.click('[data-act=add-owing][data-v=lent]'); };
+  const open = async () => { await p.evaluate(() => { location.hash = 'assets'; }); await p.waitForSelector('[data-act=add-asset]'); await p.click('[data-act=add-asset]'); await p.click('.overlay [data-x=lent]'); };
 
   console.log('How will it come back?');
   await open();
@@ -81,6 +81,9 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
   eq(await p.$$eval('#pview [data-act=open-owing] b', e => e.map(x => x.textContent).sort()), ['Dilip (2024)', 'Dilip (HDFC loan)'], 'the sheet lists each lend');
   ok(/Lent in all/.test(await p.innerText('#pview')) && /50,000/.test(await p.innerText('#pview')), 'and the total lent');
   await p.click('#pview [data-act=open-owing]:has-text("2024")'); await p.waitForSelector('#oview'); ok(/Dilip \(2024\)/.test(await p.innerText('#oview')), 'tapping one opens it');
+  await p.evaluate(() => closeSheet()); await p.evaluate(() => { location.hash = 'assets'; route(); }); await p.waitForSelector('[data-act=add-asset]');
+  ok((await p.$$eval('.sec-row .link', e => e.length)) === 0 && (await p.$$eval('[data-act=add-asset]', e => e.length)) === 1, 'one Add button, at the top; the sections have none');
+  await p.click('[data-act=add-asset]'); ok(/Lent/.test(await p.innerText('.overlay .more-list')), 'and the Add asset popup lists Lent'); await p.evaluate(() => closeSheet());
   eq(await p.evaluate(() => 0), 0, 'done');
   console.log(failures.length ? '\nLENDING FAIL\n' + failures.join('\n') : `\nLENDING PASS (${pass} checks)`);
   process.exit(failures.length ? 1 : 0);

@@ -32,7 +32,7 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
 
   console.log('Adding: what are you adding?');
   await open();
-  eq(await p.$$eval('.more-list .cur-row b', e => e.map(x => x.textContent)), ['Stock', 'Mutual fund', 'SIP', 'Bond', 'Gold', 'Property, vehicle, others', 'Provident fund & pension'], 'a list of what can be added, investments first');
+  eq(await p.$$eval('.more-list .cur-row b', e => e.map(x => x.textContent)), ['Stock', 'Mutual fund', 'SIP', 'Bond', 'Gold', 'Property, vehicle, others', 'Provident fund & pension', 'Lent'], 'a list of what can be added, investments first');
   eq(await p.evaluate(layoutDetect), [], 'it fits the screen'); await close();
 
   console.log('A share: the free key, search, buy');

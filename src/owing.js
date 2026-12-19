@@ -109,7 +109,7 @@ function owingSection(side) {
   const totals = [...new Set(open.map(r => r.currency))].map(c => fmt(open.filter(r => r.currency === c).reduce((s, r) => s + r.outstanding, 0), c));
   const books = Object.entries(sharedPosition()).filter(([, v]) => lent ? v.owed : v.owe).map(([c, v]) => fmt(lent ? v.owed : v.owe, c));
   const shared = books.length ? `<button class="mrow link-row" data-act="nav" data-v="books"><span class="tx-ico sm">${icon('settle')}</span><div class="grow"><b>${eT('Shared books')}</b></div><span>${books.map(esc).join('<br>')}</span></button>` : '';
-  return `<div class="sec-row"><h2>${lent ? eT('Lent') : eT('Borrowed')}${totals.length ? ` <small class="muted">${totals.map(esc).join(' · ')}</small>` : ''}</h2><button class="link" data-act="add-owing" data-v="${side}" aria-label="${lent ? eT('Add money lent') : eT('Add money borrowed')}">${icon('plus')}${eT('Add')}</button></div>
+  return `<div class="sec-row"><h2>${lent ? eT('Lent') : eT('Borrowed')}${totals.length ? ` <small class="muted">${totals.map(esc).join(' · ')}</small>` : ''}</h2></div>
     ${open.length || shared ? `<div class="card pad">${owingRows(open)}${shared}</div>` : done.length ? '' : emptyNote(T('Nothing recorded'))}
     ${done.length ? `<details class="settled"><summary>${eT('Settled')} · ${done.length}</summary><div class="card pad">${done.map(owingRow).join('')}</div></details>` : ''}`;
 }

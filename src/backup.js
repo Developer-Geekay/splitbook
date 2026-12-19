@@ -30,7 +30,7 @@ const bytesText = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.ma
 const bk = { on: false, steps: [], cancel: null, done: null, error: '' };
 const stepIcon = st => st === 'done' ? `<span class="st ok">${icon('check')}</span>` : st === 'now' ? `<span class="st now"></span>` : `<span class="st"></span>`;
 function stepsHtml(steps) {
-  return `<div class="steps">${steps.map(x => `<div class="step ${x.state}">${stepIcon(x.state)}<div class="grow"><b>${esc(x.label)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}${x.state === 'now' && x.pct !== undefined ? `<div class="bar" role="progressbar" aria-valuenow="${Math.round(x.pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.max(2, x.pct)}%"></i></div>` : ''}</div></div>`).join('')}</div>`;
+  return `<div class="steps">${steps.map(x => `<div class="bkstep ${x.state}">${stepIcon(x.state)}<div class="grow"><b>${esc(x.label)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}${x.state === 'now' && x.pct !== undefined ? `<div class="bar" role="progressbar" aria-valuenow="${Math.round(x.pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.max(2, x.pct)}%"></i></div>` : ''}</div></div>`).join('')}</div>`;
 }
 function backupProgressHtml() {
   if (bk.on) return `<div id="bksteps">${stepsHtml(bk.steps)}</div><div class="br one"><button class="bt" data-act="set-cancel">${eT('Cancel')}</button></div>`;

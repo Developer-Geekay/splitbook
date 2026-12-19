@@ -123,13 +123,13 @@ const assetIcon = (group, sip) => ({ gold: 'coin', stocks: 'trend', mf: sip ? 'r
 const isInvestment = g => g === 'stocks' || g === 'mf' || g === 'bonds';
 function assetSection() {
   const all = assetReport(), held = all.filter(r => !r.sold), sold = all.filter(r => r.sold);
-  const part = (rows, title, add) => {
+  const part = (rows, title) => {
     const totals = [...new Set(rows.map(r => r.currency))].map(c => fmt(rows.filter(r => r.currency === c).reduce((s, r) => s + r.value, 0), c));
-    return `<div class="sec-row"><h2>${title}${totals.length ? ` <small class="muted">${totals.map(esc).join(' · ')}</small>` : ''}</h2>${add ? `<button class="link" data-act="add-asset" aria-label="${eT('Add asset')}">${icon('plus')}${eT('Add')}</button>` : ''}</div>
+    return `<div class="sec-row"><h2>${title}${totals.length ? ` <small class="muted">${totals.map(esc).join(' · ')}</small>` : ''}</h2></div>
       ${rows.length ? `<div class="card pad">${rows.map(assetRow).join('')}</div>` : sold.length ? '' : emptyNote(T('Nothing recorded'))}`;
   };
   const inv = held.filter(r => isInvestment(r.group)), other = held.filter(r => !isInvestment(r.group));
-  return (inv.length ? part(inv, eT('Investments'), true) : '') + (other.length || !inv.length ? part(other, inv.length ? eT('Other assets') : eT('Assets'), !inv.length) : '') + `
+  return (inv.length ? part(inv, eT('Investments')) : '') + (other.length || !inv.length ? part(other, inv.length ? eT('Other assets') : eT('Assets')) : '') + `
     ${sold.length ? `<details class="settled"><summary>${eT('Sold')} · ${sold.length}</summary><div class="card pad">${sold.map(assetRow).join('')}</div></details>` : ''}`;
 }
 
