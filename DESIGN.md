@@ -40,6 +40,8 @@ The older `.btn`, `.btn.primary`, `.btn.danger` and `.cta` still exist and look 
 
 Choices: `.seg2` for two to four short options (add `full` to fill the width), `.pcs > .pc` chips for a set that can grow, `.tog` (a `<button role="switch" aria-checked>`) for on/off.
 
+**Dates.** Every date field is a normal `<input type="date">` (its value stays `YYYY-MM-DD`), but tapping it opens the app's own picker (`pickDate` in `src/datepicker.js`), never the device's. Do not build another calendar: give the input `min`/`max` if the range is limited. The picker is a bottom sheet layer: the month's days, the chosen day in the brand colour, today ringed, the heading opens months then years, and Today and Cancel below. On touch screens the field is read-only so the device's wheel cannot open.
+
 ## Groups
 
 A small caps label (`.gl`), then one card of rows: `.gcard` on a page or in a sheet, `.il` inside a fold. A row is `.ir`: an optional `.tile` icon, `.t` with `<b>` title and `<small>` line, and one control at the end (chevron icon, `.tog`, or `.end` with an amount and a tag). Dividers are hairlines, never borders on each row. A destructive row adds `danger`.
