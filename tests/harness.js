@@ -33,7 +33,7 @@ async function newDevice(browser, appUrl, drive, opts = {}) {
     if (m === 'DELETE' && /^\/drive\/v3\/files\/[^/]+$/.test(u.pathname)) { if (drive.failDelete) return r.fulfill({ status: 500, body: '' }); return drive.files.delete(u.pathname.split('/').pop()) ? r.fulfill({ status: 204, body: '' }) : r.fulfill({ status: 404, body: '' }); }
     if (m === 'GET' && /^\/drive\/v3\/files\/[^/]+$/.test(u.pathname)) {      // content (alt=media) or metadata
       const f = drive.files.get(u.pathname.split('/').pop()); if (!f) return r.fulfill({ status: 404, body: '' });
-      if (u.searchParams.get('alt') !== 'media') return r.fulfill({ json: { version: String(f.version) } });
+      if (u.searchParams.get('alt') !== 'media') return r.fulfill({ json: { version: String(f.version), size: String(f.body.length) } });
       drive.downloads++; return r.fulfill({ status: 200, contentType: f.mime, body: f.body });
     }
     if (m === 'POST' && u.pathname === '/upload/drive/v3/files') { const p = parseMultipart(req), id = drive.nextId(); drive.uploads++; drive.files.set(id, { id, name: p.meta.name, mime: p.mime, body: p.body, version: 1, props: p.meta.appProperties, modified: Date.now() }); return r.fulfill({ json: { id, version: '1' } }); }

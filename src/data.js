@@ -125,6 +125,7 @@ function cleanOwing(w) {
   const emi = isObj(p) && isDay(p.first) && whole(p.amount) ? { amount: whole(p.amount), months: Math.min(600, Math.max(1, whole(p.months))), first: p.first } : null;
   return { side: w.side, group: OWE_GROUPS[w.side].includes(w.group) ? w.group : 'others', due: isDay(w.due) ? w.due : '', amount: whole(w.amount), before: whole(w.before), note: cleanStr(w.note, 300), ...(emi ? { emi } : {}),
     ...(cleanStr(w.lender, 60) ? { lender: cleanStr(w.lender, 60) } : {}),
+    ...(whole(w.forgiven) ? { forgiven: whole(w.forgiven) } : {}),
     ...(Array.isArray(w.charges) && w.charges.length ? { charges: w.charges.filter(c => isObj(c) && whole(c.amount)).slice(0, 8).map(c => ({ label: cleanStr(c.label, 40), amount: whole(c.amount) })) } : {}) };
 }
 function cleanRecord(coll, id, r) {
