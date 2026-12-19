@@ -31,7 +31,7 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
   const start0 = await p.evaluate(books);
 
   console.log('Lending from an account');
-  await p.evaluate(() => { location.hash = 'assets'; }); await p.waitForSelector('[data-act=add-owing][data-v=lent]'); await p.click('[data-act=add-owing][data-v=lent]');
+  await p.evaluate(() => { location.hash = 'assets'; }); await p.waitForSelector('[data-act=add-asset]'); await p.click('[data-act=add-asset]'); await p.click('.overlay [data-x=lent]');
   await save(); ok(/enter a name/i.test(await toast()), 'a name is needed');
   await p.fill('#o-name', 'Ravi'); await save(); ok(/enter an amount/i.test(await toast()), 'and an amount');
   await p.click('#o-groups [data-v=family]'); await p.click('.overlay [data-x=acc][data-v=bank]'); await p.fill('#o-amount', '20000'); await p.fill('#o-due', await day(3)); await save();
@@ -64,7 +64,7 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
 
   console.log('Money lent before it was recorded here');
   const beforeOld = await p.evaluate(books);
-  await p.evaluate(() => { location.hash = 'assets'; }); await p.waitForSelector('[data-act=add-owing][data-v=lent]'); await p.click('[data-act=add-owing][data-v=lent]'); await p.fill('#o-name', 'Old friend'); await p.click('.overlay [data-x=acc][data-v=""]');
+  await p.evaluate(() => { location.hash = 'assets'; }); await p.waitForSelector('[data-act=add-asset]'); await p.click('[data-act=add-asset]'); await p.click('.overlay [data-x=lent]'); await p.fill('#o-name', 'Old friend'); await p.click('.overlay [data-x=acc][data-v=""]');
   await p.fill('#o-amount', '5000'); await p.fill('#o-before', '6000'); await save(); ok(/more than the amount/i.test(await toast()), 'returned cannot exceed the amount');
   await p.fill('#o-before', '1500'); await save();
   eq(await p.evaluate(item, 'Old friend').then(r => [r.given, r.back, r.left]), [500000, 150000, 350000], 'what had already come back is remembered');
@@ -75,7 +75,7 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
 
   console.log('A loan repaid monthly');
   const beforeLoan = await p.evaluate(books);
-  await p.evaluate(() => { location.hash = 'liabilities'; }); await p.waitForSelector('[data-act=add-owing][data-v=borrowed]'); await p.click('[data-act=add-owing][data-v=borrowed]'); await p.click('#o-groups [data-v=loan]'); await p.click('#o-instal [data-v="1"]'); await p.fill('#o-name', 'Phone EMI');
+  await p.evaluate(() => { location.hash = 'liabilities'; }); await p.waitForSelector('[data-act=add-liability]'); await p.evaluate(() => owingForm(null, 'borrowed')); await p.click('#o-groups [data-v=loan]'); await p.click('#o-instal [data-v="1"]'); await p.fill('#o-name', 'Phone EMI');
   await p.click('.overlay [data-x=acc][data-v=bank]'); await p.fill('#o-emiAmt', '9000'); await save(); ok(/number of months/i.test(await toast()), 'the months are needed');
   await p.fill('#o-months', '12'); ok(/₹1,08,000\.00 to repay in all/.test(await p.innerText('#o-total')), 'the total is worked out');
   await p.fill('#o-first', await day(2)); await p.fill('#o-received', '120000'); await save(); ok(/cannot be more than what you repay/i.test(await toast()), 'more than the repayments cannot arrive');
@@ -95,7 +95,7 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
   eq(await p.evaluate(item, 'Phone EMI').then(r => [r.given, r.back, r.left]), [12600000, 900000, 11700000], 'a changed plan changes what is left');
   eq(await p.evaluate(books).then(b => b.in), beforeLoan.in + 10000000, 'without changing the money that was received');
   await close();
-  await p.evaluate(() => { location.hash = 'liabilities'; }); await p.waitForSelector('[data-act=add-owing][data-v=borrowed]'); await p.click('[data-act=add-owing][data-v=borrowed]'); await p.click('#o-groups [data-v=loan]'); await p.click('#o-instal [data-v="1"]'); await p.fill('#o-name', 'Bike EMI');
+  await p.evaluate(() => { location.hash = 'liabilities'; }); await p.waitForSelector('[data-act=add-liability]'); await p.evaluate(() => owingForm(null, 'borrowed')); await p.click('#o-groups [data-v=loan]'); await p.click('#o-instal [data-v="1"]'); await p.fill('#o-name', 'Bike EMI');
   await p.click('.overlay [data-x=acc][data-v=""]'); await p.fill('#o-emiAmt', '2500'); await p.fill('#o-months', '24'); await p.fill('#o-first', '2026-01-31'); await p.fill('#o-paid', '25'); await save(); ok(/cannot be more than the number/i.test(await toast()), 'paid instalments cannot exceed the months');
   await p.fill('#o-paid', '1'); await save();
   eq(await p.evaluate(item, 'Bike EMI').then(r => [r.paid, r.left, r.due]), [1, 5750000, '2026-02-28'], 'an old plan starts part paid, and month ends are handled');
@@ -103,7 +103,7 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
   ok(/Overdue by/.test(await p.innerText('main')), 'and is marked');
 
   console.log('Another currency');
-  await p.evaluate(() => { location.hash = 'liabilities'; }); await p.waitForSelector('[data-act=add-owing][data-v=borrowed]'); await p.click('[data-act=add-owing][data-v=borrowed]'); await p.fill('#o-name', 'Colleague'); await p.click('.overlay [data-x=acc][data-v=riyal]'); await p.fill('#o-amount', '500'); await save();
+  await p.evaluate(() => { location.hash = 'liabilities'; }); await p.waitForSelector('[data-act=add-liability]'); await p.evaluate(() => owingForm(null, 'borrowed')); await p.fill('#o-name', 'Colleague'); await p.click('.overlay [data-x=acc][data-v=riyal]'); await p.fill('#o-amount', '500'); await save();
   await p.click('[data-act=open-owing]:has-text("Colleague")'); await p.click('#oview [data-x=back]'); await p.fill('#m-amount', '100'); await p.click('.overlay [data-x=acc][data-v=bank]');
   await save(); ok(/enter an amount/i.test(await toast()), 'paying from another currency asks for that amount too');
   const bankBefore = await p.evaluate(() => accountBalances().bank); await p.fill('#m-other', '2250'); await save(); await p.waitForSelector('#oview');
@@ -144,7 +144,7 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
     add('s1', 'bank', 'expense', 'NEFT to MANOJ', 3000000, 40); add('s2', 'bank', 'income', 'NEFT from MANOJ', 1000000, 20); add('s3', 'wallet', 'income', 'Cash from Manoj', 500000, 5); add('other', 'bank', 'income', 'Refund', 100000, 1); add('sar', 'riyal', 'income', 'Manoj in riyals', 10000, 2);
     location.hash = 'accounts'; });
   const unlinked = await p.evaluate(books);
-  await p.evaluate(() => { location.hash = 'assets'; }); await p.waitForSelector('[data-act=add-owing][data-v=lent]'); await p.click('[data-act=add-owing][data-v=lent]'); await p.fill('#o-name', 'Manoj'); await p.click('.overlay [data-x=acc][data-v=""]'); ok(/link recorded entries next/i.test(await p.innerText('.overlay')), 'a person can be added with no amount'); await save();
+  await p.evaluate(() => { location.hash = 'assets'; }); await p.waitForSelector('[data-act=add-asset]'); await p.click('[data-act=add-asset]'); await p.click('.overlay [data-x=lent]'); await p.fill('#o-name', 'Manoj'); await p.click('.overlay [data-x=acc][data-v=""]'); ok(/link recorded entries next/i.test(await p.innerText('.overlay')), 'a person can be added with no amount'); await save();
   await p.waitForSelector('#olink'); ok(true, 'which goes straight to linking');
   await p.click('#olink [data-x=close]'); await p.click('#oview [data-x=close]'); ok(await p.isVisible('[data-act=open-owing]:has-text("Manoj")') && !(await p.evaluate(item, 'Manoj')).settled, 'and is listed as open, not settled');
   await p.click('[data-act=open-owing]:has-text("Manoj")'); ok(!(await p.$('#oview [data-x=back]')), 'with nothing to repay yet'); await p.click('#oview [data-x=link]');
