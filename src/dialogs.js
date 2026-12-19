@@ -15,18 +15,21 @@ function setLang(c) {
 }
 
 /* ───────────────────────── in-app dialogs (no native confirm/alert/prompt/select) ───────────────────────── */
-/* Tapping the dimmed area closes a sheet. It closes on the tap's *click*, not when the finger goes down: closing at the touch-down removes the
-   sheet before the click arrives, and on a phone that click lands on whatever was underneath it (a ghost tap on the screen behind). */
-function closeOnBackdrop(el, close) {
-  let down = null;
-  el.addEventListener('pointerdown', e => { down = e.target; });
-  el.addEventListener('click', e => { if (e.target === el && down === el) { e.preventDefault(); e.stopPropagation(); close(); } down = null; });
+/* Tapping the dimmed area does not close a sheet or a dialog: it is easy to do by accident, and it can lose what was typed. They close with their
+   own Close or Cancel button, or the Escape key. The tap is taken here so it reaches nothing behind, and the sheet gives a small nudge to show it is still there. */
+function holdOnBackdrop(el) {
+  el.addEventListener('click', e => {
+    if (e.target !== el) return;
+    e.preventDefault(); e.stopPropagation();
+    const box = el.querySelector('.sheet, .dlg, .rview'); if (!box) return;
+    box.classList.remove('nudge'); void box.offsetWidth; box.classList.add('nudge');
+  });
 }
 function openLayer(html, cls = '') {
   hideToast(); let res; const done = new Promise(r => { res = r; });
   const el = document.createElement('div'); el.className = 'layer ' + cls; el.innerHTML = html;
   const close = v => { if (el.isConnected) { el.remove(); res(v); } };
-  el._close = close; closeOnBackdrop(el, () => close(null));
+  el._close = close; holdOnBackdrop(el);
   document.body.appendChild(el); return { el, done, close };
 }
 function askConfirm({ title, message = '', ok = T('OK'), cancel = T('Cancel'), danger = false }) {
@@ -115,12 +118,13 @@ function route() {
   const hash = location.hash.slice(1), m = hash.match(/^book\/(.+)$/), from = S.ui.view;
   S.ui.bookId = null;
   if (m && from !== 'book') S.ui.fromList = from === 'books';              // Back returns to the list a book was opened from
-  const page = hash.match(/^(notifications|settings)(?:\/(\w+))?$/);
+  const page = hash.match(/^(notifications|settings)(?:\/(\w+))?$/), guide = hash.match(/^guide(?:\/([a-z]+))?$/);
   if (page) {
     S.ui.view = page[1];
     if (page[1] === 'notifications') S.ui.ntab = ['done', 'reminders'].includes(page[2]) ? page[2] : 'due';
     else if (['account', 'appearance', 'notifications', 'common'].includes(page[2])) S.ui.fold = page[2];
   }
+  else if (guide) { S.ui.view = 'guide'; S.ui.guide = guide[1] || null; }
   else if (['transactions', 'accounts', 'assets', 'liabilities', 'insights', 'books', 'subscriptions', 'people'].includes(hash)) S.ui.view = hash;
   else if (m && S.doc.books[m[1]] && !S.doc.books[m[1]].deleted) { S.ui.view = 'book'; S.ui.bookId = m[1]; }
   else S.ui.view = 'home';

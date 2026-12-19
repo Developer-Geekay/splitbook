@@ -75,12 +75,12 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
 
   console.log('A loan repaid monthly');
   const beforeLoan = await p.evaluate(books);
-  await p.evaluate(() => { location.hash = 'liabilities'; }); await p.waitForSelector('[data-act=add-owing][data-v=borrowed]'); await p.click('[data-act=add-owing][data-v=borrowed]'); await p.click('#o-groups [data-v=emi]'); await p.fill('#o-name', 'Phone EMI');
+  await p.evaluate(() => { location.hash = 'liabilities'; }); await p.waitForSelector('[data-act=add-owing][data-v=borrowed]'); await p.click('[data-act=add-owing][data-v=borrowed]'); await p.click('#o-groups [data-v=loan]'); await p.click('#o-instal [data-v="1"]'); await p.fill('#o-name', 'Phone EMI');
   await p.click('.overlay [data-x=acc][data-v=bank]'); await p.fill('#o-emiAmt', '9000'); await save(); ok(/number of months/i.test(await toast()), 'the months are needed');
   await p.fill('#o-months', '12'); ok(/₹1,08,000\.00 to repay in all/.test(await p.innerText('#o-total')), 'the total is worked out');
   await p.fill('#o-first', await day(2)); await p.fill('#o-received', '120000'); await save(); ok(/cannot be more than what you repay/i.test(await toast()), 'more than the repayments cannot arrive');
   await p.fill('#o-received', '100000'); await save();
-  eq(await p.evaluate(item, 'Phone EMI'), { side: 'borrowed', group: 'emi', given: 10800000, back: 0, left: 10800000, settled: false, cur: 'INR', paid: 0, due: await day(2) }, 'everything still to pay is owed');
+  eq(await p.evaluate(item, 'Phone EMI'), { side: 'borrowed', group: 'loan', given: 10800000, back: 0, left: 10800000, settled: false, cur: 'INR', paid: 0, due: await day(2) }, 'everything still to pay is owed');
   eq(await p.evaluate(books), { ...beforeLoan, in: beforeLoan.in + 10000000, bank: beforeLoan.bank + 10000000, have: beforeLoan.have + 10000000, worth: beforeLoan.worth - 800000 }, 'the money arrives as income, and the charges lower net worth');
   ok(await p.evaluate(() => /Phone EMI/.test(document.querySelector('#app').innerText)), 'listed under Borrowed');
   await p.evaluate(() => { location.hash = 'notifications'; }); await p.waitForSelector('[data-act=notif-item]:has-text("Phone EMI")'); ok(/Phone EMI/.test(await p.innerText('main')) && /Due in 2d/.test(await p.innerText('main')), 'Notifications lists it before the instalment is due');
@@ -88,14 +88,14 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
   await p.click('#oview [data-x=back]'); eq(await p.inputValue('#m-amount'), '9000.00', 'the instalment is filled in'); await save(); await p.waitForSelector('#oview');
   const second = await p.evaluate(() => addMonthsTo(isoDay(Date.now() + 2 * 864e5), 1));
   eq(await p.evaluate(item, 'Phone EMI').then(r => [r.paid, r.left, r.due]), [1, 9900000, second], 'one paid; the next date moves on a month');
-  eq(await p.evaluate(() => { const e = live('entries').find(x => x.desc === 'EMI · Phone EMI'), who = owingOf(e); return [e.type, e.amount, owingLabel(who), accountName(accountOf(e))]; }), ['expense', 900000, 'EMI', 'My bank'], 'the instalment is an expense under the EMI group, from the account used');
+  eq(await p.evaluate(() => { const e = live('entries').find(x => x.desc === 'EMI · Phone EMI'), who = owingOf(e); return [e.type, e.amount, owingLabel(who), accountName(accountOf(e))]; }), ['expense', 900000, 'Loan', 'My bank'], 'the instalment is an expense under the Loan group, from the account used');
   ok(!(await p.$('#oview [data-x=more]')), 'a fixed plan offers no “borrow more”');
   await p.click('#oview [data-x=edit]'); await p.fill('#o-months', '10'); await save(); ok(/cannot be more than what you repay/i.test(await toast()), 'a plan cannot repay less than was received');
   await p.fill('#o-months', '14'); await save(); await p.waitForSelector('#oview');
   eq(await p.evaluate(item, 'Phone EMI').then(r => [r.given, r.back, r.left]), [12600000, 900000, 11700000], 'a changed plan changes what is left');
   eq(await p.evaluate(books).then(b => b.in), beforeLoan.in + 10000000, 'without changing the money that was received');
   await close();
-  await p.evaluate(() => { location.hash = 'liabilities'; }); await p.waitForSelector('[data-act=add-owing][data-v=borrowed]'); await p.click('[data-act=add-owing][data-v=borrowed]'); await p.click('#o-groups [data-v=emi]'); await p.fill('#o-name', 'Bike EMI');
+  await p.evaluate(() => { location.hash = 'liabilities'; }); await p.waitForSelector('[data-act=add-owing][data-v=borrowed]'); await p.click('[data-act=add-owing][data-v=borrowed]'); await p.click('#o-groups [data-v=loan]'); await p.click('#o-instal [data-v="1"]'); await p.fill('#o-name', 'Bike EMI');
   await p.click('.overlay [data-x=acc][data-v=""]'); await p.fill('#o-emiAmt', '2500'); await p.fill('#o-months', '24'); await p.fill('#o-first', '2026-01-31'); await p.fill('#o-paid', '25'); await save(); ok(/cannot be more than the number/i.test(await toast()), 'paid instalments cannot exceed the months');
   await p.fill('#o-paid', '1'); await save();
   eq(await p.evaluate(item, 'Bike EMI').then(r => [r.paid, r.left, r.due]), [1, 5750000, '2026-02-28'], 'an old plan starts part paid, and month ends are handled');
@@ -117,7 +117,7 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
 
   console.log('Among the other transactions');
   await p.evaluate(() => { setViewCurrency('INR'); location.hash = 'transactions'; }); await p.waitForSelector('.tx');
-  ok(/Lent · Family · My bank/.test(await p.innerText('.tx:has-text("Lent to Ravi") >> nth=0')) && /EMI · My bank/.test(await p.innerText('.tx:has-text("EMI · Phone EMI")')), 'each row shows the parent group, category and account');
+  ok(/Lent · Family · My bank/.test(await p.innerText('.tx:has-text("Lent to Ravi") >> nth=0')) && /Loan · My bank/.test(await p.innerText('.tx:has-text("EMI · Phone EMI")')), 'each row shows the parent group, category and account');
   await p.click('.tx:has-text("Returned by Ravi") >> nth=0'); ok(/Edit payment/.test(await p.innerText('.sheet')), 'it opens in the payment form'); await close();
   await p.click('#oview [data-x=close]');
   eq(await p.evaluate(() => { entrySheet(null, null, 'my-money'); document.querySelector('[data-x=type][data-v=transfer]').click(); const t = document.querySelector('.overlay').innerText; closeSheet(); return /Ravi|Colleague|Phone EMI/.test(t); }), false, 'people are not offered as accounts');
@@ -129,10 +129,10 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
   await p.waitForSelector('#month');
   const D = await p.evaluate(() => { const d = monthBreakdown(isoDay(Date.now()).slice(0, 7), 'INR'), flat = g => g.map(x => [x.name, x.v, x.rows.map(r => [r.name, r.v, r.accounts.map(a => a[0]).sort()])]); const r = costRows('INR').filter(x => x.date.startsWith(isoDay(Date.now()).slice(0, 7)));
     return { inc: flat(d.inc), exp: flat(d.exp), sums: [sumBy(d.inc, x => x.v) === sumBy(r, x => x.inc), sumBy(d.exp, x => x.v) === sumBy(r, x => x.cost)] }; });
-  eq(D.exp.map(g => g[0]).sort(), ['Borrowed', 'EMI', 'Everyday', 'Lent'], 'spending is grouped by parent');
+  eq(D.exp.map(g => g[0]).sort(), ['Borrowed', 'Everyday', 'Lent', 'Loan'], 'spending is grouped by parent');
   eq(D.exp.find(g => g[0] === 'Everyday'), ['Everyday', 25000, [['Food', 25000, ['Pocket']]]], 'then by category, with the account');
-  eq(D.exp.find(g => g[0] === 'EMI'), ['EMI', 900000, [['Phone EMI', 900000, ['My bank']]]], 'instalments show the loan and the account that paid');
-  eq(D.inc.map(g => g[0]).sort(), ['EMI', 'Earnings', 'Lent'], 'income is grouped the same way');
+  eq(D.exp.find(g => g[0] === 'Loan'), ['Loan', 900000, [['Phone EMI', 900000, ['My bank']]]], 'instalments show the loan and the account that paid');
+  eq(D.inc.map(g => g[0]).sort(), ['Earnings', 'Lent', 'Loan'], 'income is grouped the same way');
   eq(D.sums, [true, true], 'and the groups add up to the month’s totals');
   const card = await p.innerText('#month'); ok(/Income/.test(card) && /Spending/.test(card) && /Phone EMI/.test(card) && /Pocket/.test(card), 'shown on Insights');
   ok(await p.isDisabled('#month [data-act=month][data-v="1"]'), 'there is no month after this one');
@@ -222,7 +222,7 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
     }
     for (const side of ['lent', 'borrowed']) {
       await n.evaluate(s => owingForm(null, s), side); await check('add ' + side);
-      if (side === 'borrowed') { await n.click('#o-groups [data-v=emi]'); await n.fill('#o-emiAmt', '1234567.89'); await n.fill('#o-months', '360'); await check('add emi'); await n.click('.overlay [data-x=acc][data-v=""]'); await check('add emi, no account'); }
+      if (side === 'borrowed') { await n.click('#o-groups [data-v=loan]'); await n.click('#o-instal [data-v="1"]'); await n.fill('#o-emiAmt', '1234567.89'); await n.fill('#o-months', '360'); await check('add emi'); await n.click('.overlay [data-x=acc][data-v=""]'); await check('add emi, no account'); }
       await n.evaluate(() => closeSheet());
     }
     if (lang !== 'en') { const left = await n.evaluate(() => { owingForm(null, 'borrowed'); const t = document.querySelector('.overlay').innerText; closeSheet(); return (t + document.querySelector('main').innerText).match(/\b(Lent|Borrowed|Friends|Family|Amount|Due date|Who|Save|Note)\b/g); }); if (left) bad.push(lang + ' English left: ' + left.join()); }

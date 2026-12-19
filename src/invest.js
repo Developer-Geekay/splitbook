@@ -64,9 +64,9 @@ const newAsset = (over) => ({ id: uid(), price: 0, priceAt: 0, value: 0, valueAt
 /* ───────────────────────── what to add ───────────────────────── */
 function addAssetSheet() {
   const row = (go, ico, title, sub) => `<button class="cur-row" data-x="${go}"><span class="cur-sym">${icon(ico)}</span><span class="grow"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${icon('next')}</button>`;
-  const o = openSheet(`${closeHead(eT('Add an investment'))}<div class="clist more-list">${row('stock', 'trend', T('Stock'), T('Buy and sell, with a live price'))}${row('fund', 'chart', T('Mutual fund'), T('A one-time purchase, units from the price'))}
-    ${row('sip', 'repeat', T('SIP'), T('A fund you buy on a schedule'))}${row('bond', 'lock', T('Bond'), T('Interest, maturity date, what you get back'))}
-    <div class="lbl" style="margin-top:12px">${eT('Other assets')}</div>${row('gold', 'trend', T('Gold'), T('Grams and purity, market price'))}${row('others', 'bank', T('Property, vehicle, others'), T('One value that you type'))}${row('pf', 'lock', T('Provident fund & pension'), T('EPF, PPF, NPS, APY'))}</div>`);
+  const o = openSheet(`${closeHead(eT('Add an investment'))}<div class="clist more-list">${row('stock', assetIcon('stocks'), T('Stock'), T('Buy and sell, with a live price'))}${row('fund', assetIcon('mf'), T('Mutual fund'), T('A one-time purchase, units from the price'))}
+    ${row('sip', assetIcon('mf', true), T('SIP'), T('A fund you buy on a schedule'))}${row('bond', assetIcon('bonds'), T('Bond'), T('Interest, maturity date, what you get back'))}
+    <div class="lbl" style="margin-top:12px">${eT('Other assets')}</div>${row('gold', assetIcon('gold'), T('Gold'), T('Grams and purity, market price'))}${row('others', assetIcon('house'), T('Property, vehicle, others'), T('One value that you type'))}${row('pf', assetIcon('pf'), T('Provident fund & pension'), T('EPF, PPF, NPS, APY'))}</div>`);
   o.addEventListener('click', e => {
     const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x; closeSheet();
     if (x === 'stock') stockForm(); else if (x === 'fund') fundForm(); else if (x === 'sip') sipForm(); else if (x === 'bond') bondForm();

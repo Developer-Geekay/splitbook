@@ -37,7 +37,8 @@ if (isIOS()) setTimeout(maybeAskInstall, 4000);
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-act]'); if (!t || t.closest('.overlay')) return;
   const a = t.dataset.act, d = t.dataset;
-  if (a === 'back') { S.ui.acc = null; go(S.ui.view === 'book' && S.ui.fromList ? 'books' : ''); }
+  if (a === 'back') { S.ui.acc = null; go(S.ui.view === 'book' && S.ui.fromList ? 'books' : S.ui.view === 'guide' ? 'guide' : ''); }
+  else if (a === 'open-guide') go('guide/' + d.v);
   else if (a === 'view-cur') setViewCurrency(d.v);
   else if (a === 'card-go' || a === 'card-prev' || a === 'card-next') { const rail = t.closest('.cardrail'); if (rail) cardGo(rail, a === 'card-go' ? +d.v : null, a === 'card-prev' ? -1 : 1); }
   else if (a === 'filter') filterSheet();
@@ -62,10 +63,9 @@ document.addEventListener('click', e => {
   else if (a === 'add-sub') subForm();
   else if (a === 'open-sub') subSheet(d.id);
   else if (a === 'add-owing') owingForm(null, d.v);
-  else if (a === 'add-liability') pickOption({ title: T('What do you owe?'), rows: [
-    { v: 'emi', g: icon('loan'), label: T('Loan or EMI'), sub: T('From a bank or finance company, paid every month') },
-    { v: 'friends', g: icon('user'), label: T('Borrowed from someone'), sub: T('A friend, family or anyone else') }] }).then(v => { if (v) owingForm(null, 'borrowed', v); });
+  else if (a === 'add-liability') owingForm(null, 'borrowed', 'loan');
   else if (a === 'open-owing') owingSheet(d.id);
+  else if (a === 'open-lender') lenderSheet(d.key, d.cur);
   else if (a === 'edit-account') accountSheet(d.id);
   else if (a === 'review-transfers') transferSheet();
   else if (a === 'setlang') setLang(d.v);

@@ -67,6 +67,20 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
   await p.fill('#o-each', '50000'); await save();
   eq(await p.evaluate(item, 'Sathish').then(r => r.parts), [0, 4], 'a bigger part means fewer parts, counted again from what is back');
 
+  console.log('Several lends to one person');
+  await p.evaluate(() => closeSheet());
+  await p.evaluate(() => {
+    for (const [id, name, amt] of [['d1', 'Dilip (HDFC loan)', 4000000], ['d2', 'Dilip (2024)', 1000000], ['d3', 'Anu', 300000]])
+      put('accounts', { id, name, type: 'bank', currency: 'INR', opening: 0, openingDate: '2026-06-01', createdAt: now(), owing: { side: 'lent', group: 'friends', due: '', amount: amt, before: id === 'd2' ? 250000 : 0, note: '' } });
+  });
+  await p.evaluate(() => { location.hash = 'assets'; route(); }); await p.waitForSelector('[data-act=open-lender]');
+  eq(await p.$$eval('[data-act=open-lender]', e => e.map(x => x.querySelector('b').textContent)), ['Dilip'], 'lends to the same person are one row, named without the brackets');
+  const row = await p.innerText('[data-act=open-lender]'); ok(/2 lends/.test(row) && /₹?\s*47,500/.test(row), 'with how many, and what is left in all: ' + row.replace(/\n+/g, ' | '));
+  ok(!!(await p.$('[data-act=open-owing]:has-text("Anu")')), 'one lend stays a row of its own');
+  await p.click('[data-act=open-lender]'); await p.waitForSelector('#pview');
+  eq(await p.$$eval('#pview [data-act=open-owing] b', e => e.map(x => x.textContent).sort()), ['Dilip (2024)', 'Dilip (HDFC loan)'], 'the sheet lists each lend');
+  ok(/Lent in all/.test(await p.innerText('#pview')) && /50,000/.test(await p.innerText('#pview')), 'and the total lent');
+  await p.click('#pview [data-act=open-owing]:has-text("2024")'); await p.waitForSelector('#oview'); ok(/Dilip \(2024\)/.test(await p.innerText('#oview')), 'tapping one opens it');
   eq(await p.evaluate(() => 0), 0, 'done');
   console.log(failures.length ? '\nLENDING FAIL\n' + failures.join('\n') : `\nLENDING PASS (${pass} checks)`);
   process.exit(failures.length ? 1 : 0);

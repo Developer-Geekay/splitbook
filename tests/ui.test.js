@@ -39,7 +39,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await p.keyboard.press('Escape');
   ok(!(await p.$('.layer')) && await p.isVisible('#bn'), 'Esc closes only the picker; the book form stays open');
   await p.click('[data-x=cur]'); await p.mouse.click(10, 10);
-  ok(!(await p.$('.layer')), 'tapping outside closes the picker');
+  ok(!!(await p.$('.layer')), 'tapping outside does not close the picker'); await p.keyboard.press('Escape'); ok(!(await p.$('.layer')), 'Escape does');
   await p.click('[data-x=cur]'); await p.fill('#cq', 'yen'); await p.keyboard.press('Enter');
   ok(!(await p.$('.layer')) && /JPY/.test(await p.innerText('.curbtn')), 'Enter picks the first match (yen → JPY)');
   eq(await p.inputValue('#bn'), 'Japan trip', 'name typed before opening the picker is kept');
@@ -76,7 +76,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await p.waitForTimeout(80); eq(await p.evaluate(() => document.activeElement.dataset.x), 'no', 'focus starts on Cancel (safe default)');
   await p.click('.dlg [data-x=no]'); ok(!(await p.$('.dlg')) && (await p.evaluate(() => location.hash)).startsWith('#book/'), 'Cancel keeps the book');
   await p.click('[data-x=del]'); await p.keyboard.press('Escape'); ok(!(await p.$('.dlg')) && !!(await p.evaluate(() => live('books').find(x => x.name === 'Japan trip'))), 'Esc cancels');
-  await p.click('[data-x=del]'); await p.mouse.click(5, 5); ok(!(await p.$('.dlg')) && !!(await p.evaluate(() => live('books').find(x => x.name === 'Japan trip'))), 'tapping outside cancels');
+  await p.click('[data-x=del]'); await p.mouse.click(5, 5); ok(!!(await p.$('.dlg')) && !!(await p.evaluate(() => live('books').find(x => x.name === 'Japan trip'))), 'tapping outside neither cancels nor deletes'); await p.click('.dlg [data-x=no]'); ok(!(await p.$('.dlg')), 'Cancel closes it');
   await p.click('[data-x=del]'); await p.click('.dlg [data-x=ok]');
   ok(!(await p.evaluate(() => live('books').find(x => x.name === 'Japan trip'))) && (await p.evaluate(() => location.hash)) === '', 'Delete removes it and returns home');
   await p.click('#toast button'); ok(!!(await p.evaluate(() => live('books').find(x => x.name === 'Japan trip'))), 'Undo restores it');

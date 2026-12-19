@@ -159,7 +159,7 @@ async function restoreAction(btn) {
 function restoreSheet(all) {
   let list = all, busy = false, chosen = null;
   const o = openSheet('<div id="rview"></div>'), root = $('#rview', o);
-  const devices = () => list.filter(b => !b.legacy).length;
+  const devices = () => list.filter(b => !b.legacy).length, latest = () => list.findIndex(b => !b.legacy);
   const draw = () => {
     if (chosen) {
       root.innerHTML = `<div class="sh-head"><h2>${eT('Restore')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
@@ -171,7 +171,7 @@ function restoreSheet(all) {
     }
     root.innerHTML = `<div class="sh-head"><h2>${eT('Restore')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
       <p class="note">${eT('Choose a backup to restore.')} ${eT('Devices with a backup: {n} of {max}', { n: devices(), max: BACKUP_MAX })}</p>
-      ${list.length ? `<div class="il">${list.map((b, i) => `<div class="ir bk-row"><button class="bk-main" data-x="pick" data-v="${i}"><span class="tile">${icon(b.legacy ? 'cloud' : 'file')}</span><span class="t"><b>${esc(b.name)}${b.mine ? ` <span class="itag">${eT('This device')}</span>` : ''}</b><small>${esc(backupWhen(b.at))}${b.entries !== null ? ' · ' + esc(Tn(b.entries, '{n} entry', '{n} entries')) : ''}</small></span></button>
+      ${list.length ? `<div class="il">${list.map((b, i) => `<div class="ir bk-row"><button class="bk-main" data-x="pick" data-v="${i}"><span class="tile">${icon(b.legacy ? 'cloud' : 'file')}</span><span class="t"><b>${esc(b.name)}${i === latest() ? ` <span class="itag brand">${eT('Latest')}</span>` : ''}${b.mine ? ` <span class="itag">${eT('This device')}</span>` : ''}</b><small>${esc(backupWhen(b.at))}${b.entries !== null ? ' · ' + esc(Tn(b.entries, '{n} entry', '{n} entries')) : ''}${b.size ? ' · ' + esc(bytesText(b.size)) : ''}</small></span></button>
         <button class="bt sq" data-x="del" data-v="${i}" aria-label="${esc(T('Delete'))}: ${esc(b.name)}">${icon('trash')}</button></div>`).join('')}</div>` : `<p class="empty">${eT('No backups found in this Google account')}</p>`}`;
   };
   draw();

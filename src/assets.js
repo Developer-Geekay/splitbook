@@ -114,10 +114,12 @@ const loanOnAsset = r => { const l = r.a.loanId && !r.sold ? owingReport().find(
 const gainText = r => r.atCost ? T('At cost') : (r.gain >= 0 ? '+' : '−') + fmt(Math.abs(r.gain), r.currency);
 function assetRow(r) {
   const ln = loanOnAsset(r), line = investLine(r) || [ASSET_LABEL(r.group), !r.sold && r.qty && isPriced(r.group) && qtyText(r.a, r.qty), ln && T('Loan left') + ' ' + fmt(ln.left, r.currency)].filter(Boolean).join(' · ');
-  return `<button class="mrow link-row owe asset" data-act="open-asset" data-id="${esc(r.id)}"><span class="tx-ico sm">${icon(r.group === 'house' || r.group === 'land' ? 'bank' : r.group === 'pf' || r.group === 'bonds' ? 'lock' : r.group === 'mf' ? (r.a.sip ? 'repeat' : 'chart') : 'trend')}</span>
+  return `<button class="mrow link-row owe asset" data-act="open-asset" data-id="${esc(r.id)}"><span class="tx-ico sm">${icon(assetIcon(r.group, r.a.sip))}</span>
     <div class="grow"><b>${esc(r.name)}</b><br><small class="muted">${esc(line)}</small></div>
     <span>${r.sold ? `<small class="muted">${eT('Sold')}</small>` : `${fmt(r.value, r.currency)}<br><small class="${r.atCost ? 'muted' : r.gain >= 0 ? 'pos' : 'neg'}">${esc(gainText(r))}</small>`}</span></button>`;
 }
+/* One icon for each kind, the same in the lists and in the picker, so no two look alike. */
+const assetIcon = (group, sip) => ({ gold: 'coin', stocks: 'trend', mf: sip ? 'repeat' : 'chart', bonds: 'receipt', pf: 'shield', house: 'home', land: 'tag', vehicle: 'car', others: 'wallet' })[group] || 'wallet';
 const isInvestment = g => g === 'stocks' || g === 'mf' || g === 'bonds';
 function assetSection() {
   const all = assetReport(), held = all.filter(r => !r.sold), sold = all.filter(r => r.sold);
@@ -127,7 +129,7 @@ function assetSection() {
       ${rows.length ? `<div class="card pad">${rows.map(assetRow).join('')}</div>` : sold.length ? '' : emptyNote(T('Nothing recorded'))}`;
   };
   const inv = held.filter(r => isInvestment(r.group)), other = held.filter(r => !isInvestment(r.group));
-  return (inv.length ? part(inv, eT('Investments'), true) : '') + (other.length || !inv.length ? part(other, eT('Assets'), !inv.length) : '') + `
+  return (inv.length ? part(inv, eT('Investments'), true) : '') + (other.length || !inv.length ? part(other, inv.length ? eT('Other assets') : eT('Assets'), !inv.length) : '') + `
     ${sold.length ? `<details class="settled"><summary>${eT('Sold')} · ${sold.length}</summary><div class="card pad">${sold.map(assetRow).join('')}</div></details>` : ''}`;
 }
 

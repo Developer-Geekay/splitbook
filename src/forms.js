@@ -8,7 +8,7 @@ function openSheet(html) {
   closeSheet(); hideToast();   // a lingering toast (e.g. Undo) must never cover the new sheet's buttons
   const o = document.createElement('div'); o.className = 'overlay';
   o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
-  closeOnBackdrop(o, closeSheet);
+  holdOnBackdrop(o);
   document.body.appendChild(o); document.body.classList.add('noscroll'); return o;
 }
 function closeSheet() { if (sheetCleanup) { const f = sheetCleanup; sheetCleanup = null; f(); } const o = $('.overlay'); if (o) { o.remove(); document.body.classList.remove('noscroll'); } }
