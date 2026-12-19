@@ -27,7 +27,7 @@ function liabilitiesSection() {
   const many = rep.length > 1, head = t => `<div class="lbl liab-h">${esc(t)}</div>`;
   const cardRow = r => `<button class="mrow link-row owe" data-act="open-account" data-id="${esc(r.a.id)}"><span class="tx-ico sm">${typeIcon('card')}</span><div class="grow"><b>${esc(accountName(r.a))}</b><br><small class="muted">${esc(typeLabel('card'))}</small></div><span class="neg">${fmt(r.amount, r.a.currency)}</span></button>`;
   const body = c => `${many ? `<div class="sec-h">${esc(c.cur)} · ${fmt(c.total, c.cur)}</div>` : ''}
-    ${c.loans.length ? head(T('Loans and EMIs')) + c.loans.map(owingRow).join('') : ''}
+    ${c.loans.length ? head(T('Loans')) + c.loans.map(owingRow).join('') : ''}
     ${c.people.length ? head(T('Borrowed')) + c.people.map(owingRow).join('') : ''}
     ${c.cards.length ? head(T('Credit card dues')) + c.cards.map(cardRow).join('') : ''}
     ${c.book ? head(T('Shared books')) + `<button class="mrow link-row" data-act="nav" data-v="books"><span class="tx-ico sm">${icon('settle')}</span><div class="grow"><b>${eT('Shared books')}</b></div><span class="neg">${fmt(c.book, c.cur)}</span></button>` : ''}`;

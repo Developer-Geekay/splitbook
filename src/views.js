@@ -44,7 +44,7 @@ function render() {
     ? { value: old.value, focus: document.activeElement === old, from: old.selectionStart, to: old.selectionEnd } : null;
   renderedDay = isoDay(Date.now());
   cached(() => {
-    try { app.innerHTML = S.ui.view === 'book' ? bookView() : ({ transactions: transactionsView, accounts: accountsView, assets: assetsView, liabilities: liabilitiesView, insights: insightsView, books: booksView, subscriptions: subscriptionsView, people: peopleView, notifications: notificationsView, settings: settingsView }[S.ui.view] || homeView)(); }
+    try { app.innerHTML = S.ui.view === 'book' ? bookView() : ({ transactions: transactionsView, accounts: accountsView, assets: assetsView, liabilities: liabilitiesView, insights: insightsView, books: booksView, subscriptions: subscriptionsView, people: peopleView, guide: guideView, notifications: notificationsView, settings: settingsView }[S.ui.view] || homeView)(); }
     catch (e) { console.error('render', e); app.innerHTML = `<div class="empty"><div class="ico">${icon('alert')}</div><b>${eT("Something went wrong")}</b><p>${eT("Your data is safe on this device")}.</p><button class="btn sm" onclick="location.hash='';location.reload()">${eT("Reload")}</button></div>`; }
     app.classList.toggle('with-nav', !!app.querySelector('.nav')); app.dataset.view = S.ui.view;
     fitAmounts(); moveDock();
@@ -84,13 +84,14 @@ const topBar = (title, back, action = '', gear) => `<header class="top">${back ?
 /* On a phone: a floating dock for the four main screens, with Add beside it. On a wide screen the same markup is a side rail,
    with the name on top. `sub` is for screens that are not one of the four (a book, the books list): the rail shows there, the dock does not. */
 const NAV_ORDER = ['home', 'transactions', 'insights', 'accounts', 'assets', 'liabilities', 'subscriptions', 'people'];   // the side rail lists all of them; the phone dock has the first three and More
-const MORE_PAGES = ['accounts', 'assets', 'liabilities', 'subscriptions', 'people', 'settings', 'notifications'];
+const MORE_PAGES = ['accounts', 'assets', 'liabilities', 'subscriptions', 'people', 'guide', 'settings', 'notifications'];
 const navAt = v => { const i = NAV_ORDER.indexOf(v), wide = window.matchMedia && matchMedia('(min-width:900px)').matches; return wide ? i : i >= 0 && i < 3 ? i : 3; };
 let dockX = 0, dockW = 0;                                 // where the highlight was drawn last, so that it can glide from there
 function navBar(on, sub) {
   const item = (view, ico, label, cls = '') => `<button class="nav-i ${cls} ${on === view ? 'on' : ''}" data-act="nav" data-v="${view}" ${on === view ? 'aria-current="page"' : ''}>${icon(ico)}<span>${esc(label)}</span></button>`;
   return `<nav class="nav${sub ? ' sub' : ''}" aria-label="SplitBook"><span class="nav-brand"><img src="icons/icon-192.png" alt="" width="32" height="32">SplitBook</span><div class="dock" data-at="${navAt(on)}" style="--x:${dockX}px;--w:${dockW}px"><i class="dock-ind" aria-hidden="true"></i>
     ${item('home', 'home', T('Home'))}${item('transactions', 'list', T('Transactions'))}${item('insights', 'chart', T('Insights'))}${item('accounts', 'wallet', T('Accounts'), 'nav-d')}${item('assets', 'trend', T('Assets'), 'nav-d')}${item('liabilities', 'loan', T('Liabilities'), 'nav-d')}${item('subscriptions', 'repeat', T('Subscriptions'), 'nav-d')}${item('people', 'user', T('Friends & family'), 'nav-d')}<button class="nav-i nav-m ${MORE_PAGES.includes(on) ? 'on' : ''}" data-act="more" aria-haspopup="dialog">${icon('more')}<span>${eT('More')}</span></button></div>
+    <button class="nav-i nav-guide ${on === 'guide' ? 'on' : ''}" data-act="nav" data-v="guide" ${on === 'guide' ? 'aria-current="page"' : ''}>${icon('book')}<span>${eT('Guide')}</span></button>
     <button class="nav-i nav-set ${on === 'settings' ? 'on' : ''}" data-act="nav" data-v="settings" ${on === 'settings' ? 'aria-current="page"' : ''}>${icon('gear')}<span>${eT('Settings')}</span></button>
     ${sub ? '' : `<button class="fab" data-act="${on === 'transactions' || on === 'accounts' ? 'add-mine' : 'quick-add'}" aria-label="${eT('Add')}" title="${eT('Add')} (N)">${icon('plus')}<span class="fab-t">${eT('Add')}</span><kbd>N</kbd></button>`}</nav>${window.SB_VOICE_BUTTON && !sub ? `<div class="fabs"><button class="micfab" data-act="voice" aria-label="${eT('Add by voice')}">🎤</button></div>` : ''}`;
 }

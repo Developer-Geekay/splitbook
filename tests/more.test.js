@@ -20,7 +20,7 @@ const home = async p => { await p.evaluate(() => { location.hash = ''; }); await
 
   console.log('The More menu');
   await p.click('.dock [data-act=more]'); await p.waitForSelector('.more-list');
-  eq(await p.$$eval('.more-list .cur-row b', e => e.map(x => x.textContent)), ['Accounts', 'Assets', 'Liabilities', 'Subscriptions', 'Friends & family', 'Settings'], 'Accounts, Assets, Liabilities, Subscriptions, Friends & family and Settings (Notifications is the bell on every screen)');
+  eq(await p.$$eval('.more-list .cur-row b', e => e.map(x => x.textContent)), ['Accounts', 'Assets', 'Liabilities', 'Subscriptions', 'Friends & family', 'Guide', 'Settings'], 'Accounts, Assets, Liabilities, Subscriptions, Friends & family, Guide and Settings (Notifications is the bell on every screen)');
   eq(await p.evaluate(layoutDetect), [], 'the menu fits the screen');
   await p.click('.more-list [data-x=assets]'); await p.waitForSelector('.dock .nav-m.on');
   ok(await p.evaluate(() => location.hash === '#assets' && document.querySelector('.dock .nav-m').classList.contains('on')), 'Assets opens, and More stays highlighted');

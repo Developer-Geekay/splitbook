@@ -822,3 +822,16 @@ input,select,textarea,button{font-family:inherit}
 .st.now{border-color:var(--brand);border-top-color:transparent;animation:stspin 1s linear infinite}
 @keyframes stspin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.st.now{animation:none;border-top-color:var(--brand)}}
 .bkdone{display:flex;gap:12px;align-items:flex-start;margin-top:14px;padding:12px 14px;border-radius:14px;background:var(--pos-bg)}.bkdone b{display:block;font-weight:650}.bkdone small{display:block;color:var(--muted);font-size:13px}
+/* The instalment schedule: the date sits at the left, the amount and state at the right (the generic row right-aligns every span) */
+.mrow.sch>span.grow:not(.ci):not(.tx-ico):not(.x){min-width:0;text-align:left;font-weight:inherit}.mrow.sch>span:not(.grow):not(.ci):not(.tx-ico){min-width:0}
+.settled summary:focus-visible{outline-offset:-2px;border-radius:12px}
+/* a tap on the dimmed area: the sheet or dialog stays and gives a small nudge */
+.nudge{animation:nudge .22s ease}@keyframes nudge{40%{transform:scale(1.012)}}
+@media (prefers-reduced-motion:reduce){.nudge{animation:none}}
+
+/* Guide: topics are rows like the settings rows; a topic is a numbered list and screenshots of the screens it names */
+.gsteps{padding:16px}.gsteps .inst-steps{margin:0;gap:14px}.gsteps .inst-steps li{line-height:1.45}
+.gshots{display:flex;flex-wrap:wrap;gap:14px;margin-top:20px}.gshots figure{margin:0;flex:1 1 220px;max-width:300px}
+.gshots img{display:block;width:100%;height:auto;border-radius:18px;border:1px solid var(--line);box-shadow:var(--sh)}
+.gnext{margin-top:22px}.guide>.note{margin:0 2px 16px}
+.nav-guide{display:none}@media (min-width:900px){.nav-guide{display:flex;order:3;margin-top:auto}.nav-guide+.nav-set{margin-top:0}}

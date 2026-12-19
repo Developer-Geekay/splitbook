@@ -6,7 +6,7 @@ function moreSheet() {
   const rows = [['accounts', 'wallet', T('Accounts'), T('Banks, cards, cash and net worth')], ['assets', 'trend', T('Assets'), T('What you own, investments and money lent')],
     ['liabilities', 'loan', T('Liabilities'), T('Loans, EMIs, borrowed money and card dues')], ['subscriptions', 'repeat', T('Subscriptions'), T('Recurring payments')],
     ['people', 'user', T('Friends & family'), T('Money held with people')],
-    ['settings', 'gear', T('Settings'), T('Account, appearance, notifications, backup')]];
+    ['guide', 'book', T('Guide'), T('Step by step help')], ['settings', 'gear', T('Settings'), T('Account, appearance, notifications, backup')]];
   const o = openSheet(`<div class="sh-head"><h2>${eT('More')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
     <div class="clist more-list">${rows.map(([k, ico, t, s]) => `<button class="cur-row" data-x="${k}"><span class="cur-sym">${icon(ico)}</span><span class="grow"><b>${esc(t)}</b><small>${esc(s)}</small></span>${icon('next')}</button>`).join('')}</div>`);
   o.addEventListener('click', e => {

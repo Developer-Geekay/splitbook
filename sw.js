@@ -1,6 +1,6 @@
 const CACHE = 'splitbook-v1';   // the deploy workflow stamps a new name on every release
 const DEV = CACHE.endsWith('-v1');   // an unstamped (local) copy prefers the network, so edits show on reload
-const SRC = ['core', 'icons', 'data', 'accounts', 'sync', 'backup', 'recurring', 'format', 'categories', 'receipts', 'dialogs', 'views', 'cards', 'notify', 'forms', 'people', 'owing', 'liabilities', 'subs', 'assets', 'invest', 'reminders', 'pf', 'settings', 'voice-ui', 'insights', 'refresh', 'main'];
+const SRC = ['core', 'icons', 'data', 'accounts', 'sync', 'backup', 'recurring', 'format', 'categories', 'receipts', 'dialogs', 'views', 'cards', 'notify', 'forms', 'people', 'owing', 'liabilities', 'subs', 'assets', 'invest', 'reminders', 'pf', 'settings', 'guide', 'voice-ui', 'insights', 'refresh', 'main'];
 const SHELL = ['./', 'index.html', 'styles.css', ...SRC.map(n => `src/${n}.js`), 'i18n.js', 'voice.js', 'config.js', 'manifest.webmanifest',
   'fonts/inter-latin-wght-normal.woff2', 'fonts/inter-latin-ext-wght-normal.woff2', 'fonts/firjar-latin-wght-normal.woff2', 'fonts/firjar-latin-ext-wght-normal.woff2', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 

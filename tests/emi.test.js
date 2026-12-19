@@ -14,10 +14,10 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   console.log('Adding a liability');
   await p.waitForSelector('[data-act=add-liability]');
   eq(await p.innerText('[data-act=add-liability]'), 'Add liability', 'the button says what it adds');
-  await p.click('[data-act=add-liability]'); await p.waitForSelector('.picker');
-  eq(await p.$$eval('.picker .cur-row b', e => e.map(x => x.textContent)), ['Loan or EMI', 'Borrowed from someone'], 'a loan or EMI, or money borrowed from someone');
-  await p.click('.picker .cur-row[data-v=emi]'); await p.waitForSelector('#oform');
-  ok(await p.evaluate(() => !!document.querySelector('#o-groups [data-v=emi].on') && !!document.querySelector('#o-lender') && !!document.querySelector('#o-chg1')), 'the loan form is on EMI, with a lender and charges');
+  await p.click('[data-act=add-liability]'); await p.waitForSelector('#oform');
+  ok(!(await p.$('.picker')), 'it opens the form at once, with no question first');
+  eq(await p.$$eval('#o-groups .pc', e => e.map(x => x.textContent.trim())), ['Friends', 'Family', 'Loan', 'Others'], 'what it is for is chosen on the form');
+  ok(await p.evaluate(() => !!document.querySelector('#o-groups [data-v=loan].on') && !!document.querySelector('#o-instal [data-v="1"].on') && !!document.querySelector('#o-lender') && !!document.querySelector('#o-chg1')), 'the loan form is on Loan with monthly instalments, with a lender and charges');
   await p.fill('#o-name', 'Phone loan'); await p.fill('#o-lender', 'HDFC Bank'); await p.fill('#o-emiAmt', '5000'); await p.fill('#o-months', '12'); await p.fill('#o-received', '58000');
   await p.fill('#o-chg1', '600'); await p.fill('#o-chg2', '150'); await p.click('[data-x=save]'); await p.waitForTimeout(300);
   const L = await p.evaluate(() => { const a = live('accounts').find(x => x.name === 'Phone loan'); return [a.owing.lender, a.owing.emi.amount, a.owing.emi.months, (a.owing.charges || []).map(c => c.amount)]; });
@@ -33,6 +33,8 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await p.click('[data-x=back]'); await p.waitForSelector('#m-amount'); await p.click('[data-x=save]').catch(() => p.click('.cta')); await p.waitForTimeout(300);
   eq(await p.evaluate(() => { const r = owingReport().find(x => x.name === 'Phone loan'); return [r.emi.paid, r.outstanding]; }), [1, 5500000], 'paying an instalment ticks it off and records the spending');
   eq(await p.evaluate(() => live('entries').filter(e => e.owe && e.type === 'expense').length), 1, 'as a transaction');
+  await p.waitForSelector('#oview');
+  eq(await p.evaluate(() => [document.querySelectorAll('#oview .sch.paid.mv').length, /Paid on/.test(document.querySelector('#oview .sch.paid').innerText), [...document.querySelectorAll('#oview .lbl')].map(x => x.textContent)]), [1, true, ['Money received']], 'the payment sits on its instalment, and the loan money received is the only separate list');
 
   console.log('Not in the transaction form');
   await p.evaluate(() => { closeSheet(); entrySheet(null, null, PERSONAL_ID); }); await p.waitForSelector('#form');
