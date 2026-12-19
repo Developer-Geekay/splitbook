@@ -7,12 +7,15 @@
 const rq = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 const rcDB = {
   _p: null,
-  open() { return this._p || (this._p = new Promise((res, rej) => { try { const r = indexedDB.open('splitbook', 1); r.onupgradeneeded = () => { r.result.createObjectStore('receipts', { keyPath: 'id' }).createIndex('up', 'up'); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } })); },
+  open() { return this._p || (this._p = new Promise((res, rej) => { try { const r = indexedDB.open('splitbook', 2); r.onupgradeneeded = () => { const db = r.result; if (!db.objectStoreNames.contains('receipts')) db.createObjectStore('receipts', { keyPath: 'id' }).createIndex('up', 'up'); if (!db.objectStoreNames.contains('safety')) db.createObjectStore('safety', { keyPath: 'id' }); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } })); },
   async st(mode) { return (await this.open()).transaction('receipts', mode).objectStore('receipts'); },
   async get(id) { return rq((await this.st('readonly')).get(id)); },
   async put(rec) { return rq((await this.st('readwrite')).put(rec)); },
   async del(id) { return rq((await this.st('readwrite')).delete(id)); },
   async clear() { return rq((await this.st('readwrite')).clear()); },
+  /* The copy of this device's data kept before a clean restore replaces it. */
+  async keep(doc, from) { return rq((await this.open()).transaction('safety', 'readwrite').objectStore('safety').put({ id: 'copy', doc, from, ts: now() })); },
+  async kept() { const r = await rq((await this.open()).transaction('safety', 'readonly').objectStore('safety').get('copy')); return r && now() - r.ts < 30 * 864e5 ? r : null; },
   async count() { return rq((await this.st('readonly')).count()); },
   async pending() { return rq((await this.st('readonly')).index('up').getAll(0)); },
   async markAllPending() { for (const r of await rq((await this.st('readonly')).getAll())) if (r.up) await this.put({ ...r, up: 0 }); },

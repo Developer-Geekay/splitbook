@@ -29,7 +29,9 @@ const descs = p => p.evaluate(() => live('entries').map(e => e.desc).sort());
   const f1 = files()[0], doc1 = JSON.parse(f1.body.toString('utf8'));
   ok(doc1.format === 'splitbook-backup' && Object.values(doc1.doc.entries).length === 2 && f1.props.deviceName && +f1.props.at > 0 && f1.props.entries === '2', 'it holds the data, the device name, the time and the number of entries');
   ok(/Backed up/.test(await A.innerText('.settings')) && !/changes since/.test(await A.innerText('.settings')), 'Settings shows when');
+  ok(/Up to date/.test(await A.innerText('.settings .itag')) && await A.$$eval('.settings .stats small', e => e.map(x => x.textContent).join()) === 'Entries,Accounts,Size', 'the device is tagged Up to date, with what the backup holds');
   await addEntry(A, 'Snack', 1000); await A.evaluate(() => render()); ok(/changes since/.test(await A.innerText('.settings')), 'and notices changes made after it');
+  ok(/Changes to back up/.test(await A.innerText('.settings .itag')), 'the tag says there is something to back up');
   const idA = files()[0].id; await A.click('[data-act=set-backup]'); await A.waitForFunction(() => !/changes since/.test(document.querySelector('.settings').innerText));
   eq([files().length, files()[0].id === idA, Object.values(JSON.parse(files()[0].body.toString('utf8')).doc.entries).length], [1, true, 3], 'backing up again replaces this device’s own file, never adds one');
 
@@ -71,7 +73,7 @@ const descs = p => p.evaluate(() => live('entries').map(e => e.desc).sort());
   eq(await A.$$eval('#rview .bk-row', r => r.length), 2, 'lists the backups of both devices');
   const text = await A.innerText('#rview'); ok(/This device/.test(text) && /2 of 5/.test(text) && /\d{4}/.test(text), 'with the time of each, which is this device, and how many devices are used: ' + text.replace(/\n+/g, ' | ').slice(0, 220));
   await A.click('#rview .bk-row:not(:has-text("This device")) [data-x=pick]'); await A.waitForSelector('[data-x=mode]');
-  eq(await A.$$eval('[data-x=mode]', e => e.map(x => x.querySelector('b').textContent)), ['Merge and restore', 'Clean and restore'], 'choosing one offers merge or clean');
+  eq(await A.$$eval('[data-x=mode]', e => e.map(x => x.querySelector('b').textContent)), ['Merge and restore Safest', 'Clean and restore'], 'choosing one offers merge or clean');
   await A.click('[data-x=back]'); eq(await descs(A), ['Lunch', 'More', 'Progress', 'Slow', 'Snack', 'Tea'], 'Back changes nothing');
   await A.click('#rview .bk-row:not(:has-text("This device")) [data-x=pick]'); await A.click('[data-x=mode][data-v=merge]');
   await A.waitForFunction(() => !document.querySelector('#rview')); eq(await descs(A), ['From B', 'Lunch', 'More', 'Progress', 'Slow', 'Snack', 'Tea'], 'merge keeps this device’s entries and adds the backup’s');
@@ -81,6 +83,8 @@ const descs = p => p.evaluate(() => live('entries').map(e => e.desc).sort());
   await A.waitForFunction(() => !document.querySelector('#rview')); eq(await descs(A), ['From B'], 'clean replaces this device’s data with that backup');
   ok(/Restored from/.test(await A.innerText('#toast')), 'and says where from');
   await A.click('#toast button'); eq(await descs(A), ['Lunch', 'More', 'Progress', 'Slow', 'Snack', 'Tea'], 'Undo brings back what was here');
+  eq(await A.evaluate(async () => { const k = await rcDB.kept(); return k && Object.values(k.doc.entries).filter(e => !e.deleted).length; }), 6, 'a clean restore kept a copy of what was here');
+  await A.click('[data-act=set-restore]'); await A.waitForSelector('#rview [data-x=safety]'); ok(/Go back to the copy from/.test(await A.innerText('#rview [data-x=safety]')), 'the Restore sheet offers to go back to that copy'); await A.click('#rview [data-x=close]');
 
   console.log('Restore shows how far it is');
   const stages = await A.evaluate(async () => { const f = (await listBackups()).find(x => !x.mine), got = []; await restoreBackup(f, true, (st, loaded, total) => got.push([st, loaded <= total || !total])); return [...new Set(got.map(x => x[0]))]; });
