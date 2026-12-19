@@ -835,3 +835,6 @@ input,select,textarea,button{font-family:inherit}
 .gshots img{display:block;width:100%;height:auto;border-radius:18px;border:1px solid var(--line);box-shadow:var(--sh)}
 .gnext{margin-top:22px}.guide>.note{margin:0 2px 16px}
 .nav-guide{display:none}@media (min-width:900px){.nav-guide{display:flex;order:3;margin-top:auto}.nav-guide+.nav-set{margin-top:0}}
+/* Backup card: a state tag on the device, and what the backup holds */
+.itag.pos{background:var(--pos-bg);color:var(--pos)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--ovl)}.stats>div{padding:10px 14px;text-align:left}.stats>div+div{border-left:1px solid var(--ovl)}.stats b{display:block;font-weight:650;font-size:16px;font-variant-numeric:tabular-nums}.stats small{display:block;color:var(--muted);font-size:12px;margin-top:1px}

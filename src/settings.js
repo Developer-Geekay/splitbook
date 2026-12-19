@@ -27,7 +27,7 @@ function settingsBody(k) {
     const name = (u && (u.name || u.email)) || T('Signed in');
     return (S.meta.wasSignedIn
       ? `<div class="prof">${u && u.picture ? `<img class="av" src="${esc(u.picture)}" alt="" referrerpolicy="no-referrer">` : `<span class="av">${esc(name[0].toUpperCase())}</span>`}<div class="t"><b>${esc(name)}</b><small>${esc((u && u.email) || '')}</small></div></div>
-        <div class="gl">${eT('Backup')}</div><div class="il"><div class="ir"><span class="tile">${icon('cloud')}</span><span class="t"><b>${esc(S.meta.deviceName || deviceLabel())}</b><small>${esc(backupInfo())}</small></span></div></div>
+        <div class="gl">${eT('Backup')}</div><div class="il"><div class="ir"><span class="tile">${icon('cloud')}</span><span class="t"><b>${esc(S.meta.deviceName || deviceLabel())}${backupTag()}</b><small>${esc(backupInfo())}</small></span></div>${backupStats()}</div>
         <div class="br"><button class="bt p" data-act="set-backup">${icon('cloud')} ${eT('Backup')}</button><button class="bt" data-act="set-restore">${icon('refresh')} ${eT('Restore')}</button></div>
         <div id="bkprog">${backupProgressHtml()}</div>
         <p class="fhint">${eT('Each device keeps its own backup, up to {n} devices. Nothing is backed up by itself.', { n: BACKUP_MAX })}</p>

@@ -19,6 +19,9 @@ function deviceLabel() {
 const backupWhen = at => new Date(at).toLocaleString(LOC(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 /* The one line about this device's backup that Settings shows. */
 const backupInfo = () => S.meta.lastBackup ? T('Backed up {when}', { when: backupWhen(S.meta.lastBackup) }) + (S.meta.lastBackupSize ? ' · ' + bytesText(S.meta.lastBackupSize) : '') + (S.meta.dirty ? ' · ' + T('changes since') : '') : T('Not backed up yet');
+/* The state of this device's backup, as a tag and a row of counts. */
+const backupTag = () => !S.meta.lastBackup ? '' : S.meta.dirty ? `<span class="itag warn">${eT('Changes to back up')}</span>` : `<span class="itag pos">${eT('Up to date')}</span>`;
+const backupStats = () => S.meta.lastBackup ? `<div class="stats"><div><b>${live('entries').length.toLocaleString(LOC())}</b><small>${eT('Entries')}</small></div><div><b>${live('accounts').length.toLocaleString(LOC())}</b><small>${eT('Accounts')}</small></div><div><b>${S.meta.lastBackupSize ? bytesText(S.meta.lastBackupSize) : '—'}</b><small>${eT('Size')}</small></div></div>` : '';
 const bytesText = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 
 /* ───────────────────────── progress ─────────────────────────
@@ -134,6 +137,7 @@ async function restoreBackup(file, merge, onStep = () => {}) {
   if (!doc || typeof doc !== 'object' || !doc.books || !doc.entries) throw new Error(T('Not a valid SplitBook backup'));
   onStep('apply', 1, 1);
   const before = JSON.parse(JSON.stringify(S.doc));
+  if (!merge) { try { await rcDB.keep(before, file.name); } catch (e) { console.warn('safety copy', e); } }   // kept 30 days, so a clean restore can be gone back from
   if (merge) importBackup(doc);                                // keeps this device's data and adds the backup's, the newest edit of each record winning
   else { S.doc = sanitizeDoc(doc); adoptAccounts(S.doc); ensureMe(); unifyMe(); ensurePersonal(); }
   markDirty(); persist(); materializeRecurring(); checkAlerts(); render();
@@ -157,24 +161,27 @@ async function restoreAction(btn) {
   catch (e) { btn.disabled = false; toast(e.message); }
 }
 function restoreSheet(all) {
-  let list = all, busy = false, chosen = null;
+  let list = all, busy = false, chosen = null, kept = null;
   const o = openSheet('<div id="rview"></div>'), root = $('#rview', o);
   const devices = () => list.filter(b => !b.legacy).length, latest = () => list.findIndex(b => !b.legacy);
   const draw = () => {
     if (chosen) {
       root.innerHTML = `<div class="sh-head"><h2>${eT('Restore')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
         <p class="note">${esc(T('Backup from {name}, {when}', { name: chosen.name, when: backupWhen(chosen.at) }))}</p>
-        <div class="il"><button class="ir" data-x="mode" data-v="merge"><span class="t"><b>${eT('Merge and restore')}</b><small>${eT('Keeps what is on this device and adds what the backup has. Where both changed, the newer edit wins.')}</small></span></button>
-        <button class="ir" data-x="mode" data-v="clean"><span class="t"><b>${eT('Clean and restore')}</b><small>${eT('Replaces everything on this device with the backup.')}</small></span></button></div>
+        <div class="il"><button class="ir" data-x="mode" data-v="merge"><span class="tile">${icon('refresh')}</span><span class="t"><b>${eT('Merge and restore')} <span class="itag brand">${eT('Safest')}</span></b><small>${eT('Keeps what is on this device and adds what the backup has. Where both changed, the newer edit wins.')}</small></span></button>
+        <button class="ir" data-x="mode" data-v="clean"><span class="tile">${icon('cloud')}</span><span class="t"><b>${eT('Clean and restore')}</b><small>${eT('Replaces everything on this device with the backup.')}</small></span></button></div>
+        <p class="fhint">${eT('A copy of what is on this device is kept for 30 days when you replace it.')}</p>
         <div class="btns two"><button class="btn" data-x="back">${eT('Back')}</button></div>`;
       return;
     }
     root.innerHTML = `<div class="sh-head"><h2>${eT('Restore')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
       <p class="note">${eT('Choose a backup to restore.')} ${eT('Devices with a backup: {n} of {max}', { n: devices(), max: BACKUP_MAX })}</p>
       ${list.length ? `<div class="il">${list.map((b, i) => `<div class="ir bk-row"><button class="bk-main" data-x="pick" data-v="${i}"><span class="tile">${icon(b.legacy ? 'cloud' : 'file')}</span><span class="t"><b>${esc(b.name)}${i === latest() ? ` <span class="itag brand">${eT('Latest')}</span>` : ''}${b.mine ? ` <span class="itag">${eT('This device')}</span>` : ''}</b><small>${esc(backupWhen(b.at))}${b.entries !== null ? ' · ' + esc(Tn(b.entries, '{n} entry', '{n} entries')) : ''}${b.size ? ' · ' + esc(bytesText(b.size)) : ''}</small></span></button>
-        <button class="bt sq" data-x="del" data-v="${i}" aria-label="${esc(T('Delete'))}: ${esc(b.name)}">${icon('trash')}</button></div>`).join('')}</div>` : `<p class="empty">${eT('No backups found in this Google account')}</p>`}`;
+        <button class="bt sq" data-x="del" data-v="${i}" aria-label="${esc(T('Delete'))}: ${esc(b.name)}">${icon('trash')}</button></div>`).join('')}</div>` : `<p class="empty">${eT('No backups found in this Google account')}</p>`}
+      ${kept ? `<div class="gl">${eT('On this device')}</div><div class="il"><button class="ir" data-x="safety"><span class="tile">${icon('back')}</span><span class="t"><b>${eT('Go back to the copy from {when}', { when: backupWhen(kept.ts) })}</b><small>${esc(T('Kept before replacing it with the backup from {name}.', { name: kept.from }))}</small></span></button></div>` : ''}`;
   };
   draw();
+  rcDB.kept().then(r => { kept = r; if (r && !chosen && !busy) draw(); }).catch(() => {});
   root.addEventListener('click', async e => {
     const t = e.target.closest('[data-x]'); if (!t || busy) return; const x = t.dataset.x, b = list[+t.dataset.v];
     if (x === 'close') return closeSheet();
@@ -191,6 +198,11 @@ function restoreSheet(all) {
       show('download', 0, b2.size);
       try { const before = await restoreBackup(b2, merge, show); closeSheet(); toast(T(merge ? 'Merged from {name}' : 'Restored from {name}', { name: b2.name }), () => { S.doc = before; markDirty(); persist(); render(); toast(T('Restore undone')); }); }
       catch (err) { busy = false; toast(err.message); }
+    } else if (x === 'safety' && kept) {
+      if (!(await askConfirm({ title: T('Go back to this copy?'), message: T('What is on this device now is replaced by the copy from {when}.', { when: backupWhen(kept.ts) }), ok: T('Go back') }))) return;
+      const rec = kept, before = JSON.parse(JSON.stringify(S.doc));
+      try { await rcDB.keep(before, T('this device')); S.doc = sanitizeDoc(rec.doc); adoptAccounts(S.doc); ensureMe(); unifyMe(); ensurePersonal(); markDirty(); persist(); materializeRecurring(); checkAlerts(); render(); closeSheet(); toast(T('Restored from {name}', { name: rec.from }), () => { S.doc = before; markDirty(); persist(); render(); toast(T('Restore undone')); }); }
+      catch (err) { toast(err.message); }
     } else if (x === 'del' && b) {
       if (!(await askConfirm({ title: T('Delete this backup?'), message: T('The backup from {name}, {when}, is removed from Google Drive. That device can back up again later.', { name: b.name, when: backupWhen(b.at) }), ok: T('Delete'), danger: true }))) return;
       busy = true;
