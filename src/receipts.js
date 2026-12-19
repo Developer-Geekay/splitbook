@@ -13,6 +13,7 @@ const rcDB = {
   async put(rec) { return rq((await this.st('readwrite')).put(rec)); },
   async del(id) { return rq((await this.st('readwrite')).delete(id)); },
   async clear() { return rq((await this.st('readwrite')).clear()); },
+  async count() { return rq((await this.st('readonly')).count()); },
   async pending() { return rq((await this.st('readonly')).index('up').getAll(0)); },
   async markAllPending() { for (const r of await rq((await this.st('readonly')).getAll())) if (r.up) await this.put({ ...r, up: 0 }); },
 };
@@ -49,11 +50,12 @@ async function driveFindByName(name) {
   return ((await r.json()).files || [])[0] || null;
 }
 let rcSyncing = false;
-async function syncReceipts() {
+async function syncReceipts(onStep) {
   if (rcSyncing || erasing || !S.meta.wasSignedIn || !navigator.onLine) return;
   rcSyncing = true;
-  try { await rcReset; for (const rec of await rcDB.pending()) { if (erasing) break; if (!(await driveFindByName('receipt-' + rec.id))) await driveUploadFile('receipt-' + rec.id, rec.blob); rec.up = 1; await rcDB.put(rec); } }
-  catch (e) { console.warn('receipts sync', e); } finally { rcSyncing = false; }
+  try { await rcReset; const list = await rcDB.pending(); let n = 0; onStep && onStep(0, list.length);
+    for (const rec of list) { if (erasing) break; if (!(await driveFindByName('receipt-' + rec.id))) await driveUploadFile('receipt-' + rec.id, rec.blob); rec.up = 1; await rcDB.put(rec); onStep && onStep(++n, list.length); } }
+  catch (e) { if (onStep) throw e; console.warn('receipts sync', e); } finally { rcSyncing = false; }
 }
 async function receiptBlob(meta) {
   try { const rec = await rcDB.get(meta.id); if (rec) return rec.blob; } catch {}

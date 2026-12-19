@@ -29,6 +29,7 @@ function settingsBody(k) {
       ? `<div class="prof">${u && u.picture ? `<img class="av" src="${esc(u.picture)}" alt="" referrerpolicy="no-referrer">` : `<span class="av">${esc(name[0].toUpperCase())}</span>`}<div class="t"><b>${esc(name)}</b><small>${esc((u && u.email) || '')}</small></div></div>
         <div class="gl">${eT('Backup')}</div><div class="il"><div class="ir"><span class="tile">${icon('cloud')}</span><span class="t"><b>${esc(S.meta.deviceName || deviceLabel())}</b><small>${esc(backupInfo())}</small></span></div></div>
         <div class="br"><button class="bt p" data-act="set-backup">${icon('cloud')} ${eT('Backup')}</button><button class="bt" data-act="set-restore">${icon('refresh')} ${eT('Restore')}</button></div>
+        <div id="bkprog">${backupProgressHtml()}</div>
         <p class="fhint">${eT('Each device keeps its own backup, up to {n} devices. Nothing is backed up by itself.', { n: BACKUP_MAX })}</p>
         <div class="br one"><button class="bt dg" data-act="set-out">${eT('Sign out')}</button></div>`
       : `<div class="prof"><span class="av">${icon('cloud')}</span><div class="t"><b>${eT('Back up with Google Drive')}</b><small>${eT('For now your data is only on this device.')}</small></div></div>
@@ -80,6 +81,7 @@ async function settingsAct(x, t, d) {
   else if (x === 'in') await signIn();
   else if (x === 'out') signOut();
   else if (x === 'backup') await backupAction(t);
+  else if (x === 'cancel') cancelBackup();
   else if (x === 'restore') await restoreAction(t);
   else if (x === 'install') installSheet(true);
   else if (x === 'prices') pricesSheet(() => render());
