@@ -30,8 +30,8 @@ function saveBig() {
     bigQueued = false; if (erasing) return;
     try {
       await bigDB.run('readwrite', s => s.put(S.doc, 'doc'));
-      try { localStorage.setItem(BIG, String(Date.now() + Math.random())); } catch { localStorage.removeItem('sb.doc'); localStorage.setItem(BIG, String(Date.now())); }
-      localStorage.removeItem('sb.doc');                    // only now: the copy in IndexedDB is complete
+      localStorage.setItem(BIG, String(Date.now() + Math.random()));          // if even this fails, the old copy stays where the app will look for it
+      localStorage.removeItem('sb.doc');                                      // only now: the copy in IndexedDB is complete and marked
       storageOk = jset('sb.meta', S.meta);
     } catch (e) { console.warn('storage', e); storageOk = false; }
     paintStorageWarning();

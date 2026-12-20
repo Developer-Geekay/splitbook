@@ -38,6 +38,13 @@ const cap = () => { const real = Storage.prototype.setItem; Storage.prototype.se
   await bad.evaluate(() => persist()); await bad.waitForTimeout(200); await bad.close();
   await p.reload(); await p.waitForFunction(() => live('entries').length === 65); ok(true, 'and leaves the stored data as it was');
 
+  console.log('If the move cannot be marked');
+  { const c2 = await b.newContext({ serviceWorkers: 'block' }), m = await c2.newPage(); m.on('pageerror', e => errors.push(e.message)); await m.goto(URL); await m.waitForTimeout(400);
+    await add(m, 2, 'kept');
+    await m.evaluate(() => { const real = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'sb.big' || k === 'sb.doc') throw new DOMException('full', 'QuotaExceededError'); return real.call(this, k, v); }; });
+    await add(m, 1, 'unmarked'); await m.waitForSelector('#storewarn'); ok(await m.evaluate(() => localStorage.getItem('sb.doc') !== null), 'the old copy is not removed, and it says it could not save');
+    await m.reload(); await m.waitForFunction(() => live('entries').length === 2); ok(true, 'so a restart still has it'); await c2.close(); }
+
   console.log('Erasing');
   await p.evaluate(() => eraseDevice()); await p.waitForTimeout(1500);
   eq(await p.evaluate(async () => [!!localStorage.getItem('sb.big'), !!(await getBigDoc()), live('entries').length]), [false, false, 0], 'clears IndexedDB too');

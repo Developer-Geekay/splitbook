@@ -135,10 +135,10 @@ const addBook = p => p.evaluate(() => {
   console.log('Storage');
   ({ p } = await dev());
   await p.evaluate(() => { window.__set = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
-  await addMine(p, 'unsaved'); ok(await p.isVisible('#storewarn'), 'a failed save shows a warning');
+  await addMine(p, 'unsaved'); await p.waitForSelector('#storewarn'); ok(await p.isVisible('#storewarn'), 'a failed save shows a warning');
   const [file] = await Promise.all([p.waitForEvent('download'), p.click('#storewarn button')]);
   ok(/splitbook-backup/.test(file.suggestedFilename()), 'with a working backup button');
-  await p.evaluate(() => { Storage.prototype.setItem = window.__set; }); await addMine(p, 'saved');
+  await p.evaluate(() => { Storage.prototype.setItem = window.__set; }); await addMine(p, 'saved'); await p.waitForSelector('#storewarn', { state: 'detached' });
   eq(await p.locator('#storewarn').count(), 0, 'and it goes away once saving works');
   await p.evaluate(() => localStorage.setItem('sb.doc', '{broken')); await p.reload(); await p.waitForTimeout(200);
   eq(await p.evaluate(() => localStorage.getItem('sb.doc.corrupt')), '{broken', 'unreadable data is kept aside, not overwritten');
