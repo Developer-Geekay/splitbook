@@ -11,10 +11,40 @@ const S = {
 if (!S.doc.prefs) S.doc.prefs = {}; if (!S.doc.reminders) S.doc.reminders = {};                                   // a file saved before settings were kept with the data
 LANG = S.meta.lang || detectLang(); try { document.documentElement.lang = LANG; } catch {}
 let storageOk = true;
+
+/* The data is one item in localStorage while it fits. Safari caps that at about 5 MB, which years of entries pass, so data that no longer fits is kept
+   in IndexedDB instead, and stays there. 'sb.big' marks it (its value changes on each save, so other open tabs notice). IndexedDB is read after the
+   page starts, and until then nothing is saved: an empty document must never be written over the real one. */
+const BIG = 'sb.big';
+let docBig = false; try { docBig = !!localStorage.getItem(BIG); } catch {}
+let docLoading = docBig, bigQueued = false;
+const bigDB = {
+  _p: null,
+  open() { return this._p || (this._p = new Promise((res, rej) => { try { const r = indexedDB.open('splitbook-data', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => { this._p = null; rej(r.error); }; } catch (e) { this._p = null; rej(e); } })); },
+  async run(mode, fn) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('kv', mode), q = fn(t.objectStore('kv')); t.oncomplete = () => res(q.result); t.onerror = t.onabort = () => rej(t.error); }); },
+};
+const getBigDoc = () => bigDB.run('readonly', s => s.get('doc'));
+function saveBig() {
+  if (bigQueued) return; bigQueued = true;                 // several changes in one go are written once
+  queueMicrotask(async () => {
+    bigQueued = false; if (erasing) return;
+    try {
+      await bigDB.run('readwrite', s => s.put(S.doc, 'doc'));
+      try { localStorage.setItem(BIG, String(Date.now() + Math.random())); } catch { localStorage.removeItem('sb.doc'); localStorage.setItem(BIG, String(Date.now())); }
+      localStorage.removeItem('sb.doc');                    // only now: the copy in IndexedDB is complete
+      storageOk = jset('sb.meta', S.meta);
+    } catch (e) { console.warn('storage', e); storageOk = false; }
+    paintStorageWarning();
+  });
+}
+async function loadDoc() {
+  try { const d = await getBigDoc(); if (d) S.doc = d; if (!S.doc.prefs) S.doc.prefs = {}; if (!S.doc.reminders) S.doc.reminders = {}; docLoading = false; }
+  catch (e) { console.warn('storage', e); storageOk = false; paintStorageWarning(); }       // stays unsaved, so the stored copy is left as it is
+}
 function persist() {
-  if (erasing) return true;
-  const a = jset('sb.doc', S.doc), b = jset('sb.meta', S.meta);
-  storageOk = a && b; paintStorageWarning(); return storageOk;
+  if (erasing || docLoading) return true;
+  if (!docBig && jset('sb.doc', S.doc)) { storageOk = jset('sb.meta', S.meta); paintStorageWarning(); return storageOk; }
+  docBig = true; jset('sb.meta', S.meta); saveBig(); return true;
 }
 /* A failed save must never be silent: the banner stays until a save succeeds, and offers a backup of what is in memory. */
 function paintStorageWarning() {
