@@ -119,7 +119,7 @@ window.addEventListener('online', () => { render(); priceTried = {}; refreshPric
 window.addEventListener('offline', () => { render(); toast(T('Offline — everything is saved on this device')); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { materializeRecurring(); checkAlerts(); } });
 setInterval(() => { if (!document.hidden) { if (renderedDay && renderedDay !== isoDay(Date.now())) render(); materializeRecurring(); checkAlerts(); } }, 15000);
-window.addEventListener('storage', e => { if (e.key === 'sb.erased' && e.newValue) { erasing = true; location.reload(); } else if (e.key === 'sb.doc' && !erasing) { S.doc = sanitizeDoc(jget('sb.doc', S.doc)); render(); } });
+window.addEventListener('storage', e => { if (e.key === 'sb.erased' && e.newValue) { erasing = true; location.reload(); } else if (e.key === 'sb.doc' && e.newValue && !erasing && !docBig) { S.doc = sanitizeDoc(jget('sb.doc', S.doc)); render(); } else if (e.key === BIG && e.newValue && !erasing) { docBig = true; getBigDoc().then(d => { if (d) { S.doc = sanitizeDoc(d); render(); } }).catch(() => {}); } });
 for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, e => e.preventDefault(), { passive: false });   // iPhone pinch: Safari ignores the viewport setting
 window.addEventListener('resize', fitAmounts);
 if (document.fonts) document.fonts.addEventListener('loadingdone', fitAmounts);     // a late font changes text widths
@@ -155,8 +155,12 @@ if ('serviceWorker' in navigator) {
     setInterval(() => reg.update().catch(() => {}), 30 * 60e3);
   }).catch(e => console.warn('sw', e));
 }
+function startApp() {
+keyFromThisDevice();
 S.doc = sanitizeDoc(S.doc); ensureMe(); if ([unifyMe(), adoptAccounts(S.doc)].some(Boolean)) { markDirty(); persist(); } ensurePersonal();
 if (!S.meta.owner && S.meta.user && S.meta.user.email) S.meta.owner = S.meta.user.email;    // signed in before accounts were tracked
 if (isStandalone()) document.documentElement.classList.add('standalone');       // pull to refresh replaces the browser's own
 applyAccent(); applyTheme();
 route(); materializeRecurring(); checkAlerts(true);
+}
+if (docLoading) loadDoc().then(() => { if (!docLoading) startApp(); }); else startApp();

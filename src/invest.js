@@ -10,9 +10,9 @@ const STOCK_API = 'https://www.alphavantage.co/query';
 const KEY_PREF = 'stock-key';
 const stockKey = () => { const r = S.doc.prefs && S.doc.prefs[KEY_PREF]; return r && !r.deleted ? r.value : ''; };
 const setStockKey = k => { if (k) put('prefs', { id: KEY_PREF, value: k, createdAt: now() }); else if (S.doc.prefs[KEY_PREF]) del('prefs', KEY_PREF); };
-(function keyFromThisDevice() {                                          // a key saved here by an earlier version moves into the data once
+function keyFromThisDevice() {                                           // a key saved here by an earlier version moves into the data once
   try { const k = localStorage.getItem('sb.avkey'); if (!k) return; if (!S.doc.prefs[KEY_PREF]) { S.doc.prefs[KEY_PREF] = { id: KEY_PREF, value: k.slice(0, 200), createdAt: now(), updatedAt: now() }; markDirty(); persist(); } localStorage.removeItem('sb.avkey'); } catch {}
-})();
+}
 const stockUrl = (fn, q) => `${STOCK_API}?function=${fn}&${q}&apikey=${encodeURIComponent(stockKey())}`;
 async function fetchStockPrice(symbol) {
   const d = await getJson(stockUrl('GLOBAL_QUOTE', 'symbol=' + encodeURIComponent(symbol))), q = d && d['Global Quote'], p = q && +q['05. price'];

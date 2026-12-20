@@ -142,7 +142,7 @@ function eraseSheet() {
 }
 async function eraseDevice() {
   erasing = true; revokeToken();
-  try { await Promise.race([rcDB.clear(), new Promise(r => setTimeout(r, 3000))]); } catch (e) { console.warn('erase receipts', e); }
+  try { await Promise.race([Promise.all([rcDB.clear(), bigDB.run('readwrite', s => s.clear())]), new Promise(r => setTimeout(r, 3000))]); } catch (e) { console.warn('erase', e); }
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith('sb.')) localStorage.removeItem(k);
     localStorage.setItem('sb.erased', String(now()));                        // other open tabs see this and start again too
