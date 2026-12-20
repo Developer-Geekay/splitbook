@@ -370,7 +370,7 @@ function entrySheet(entryId, preset, bookId) {
   }
   const attachSheet = () => receiptsSheet(E, draw);
   draw();
-  if (!ex && !(preset && preset.type === 'settle')) setTimeout(() => { const a = $('#ea', root); a && a.focus(); }, 80);
+  if (!ex && !(preset && preset.type === 'settle')) setTimeout(() => { const a = $('#ea', root); if (a && !root.contains(document.activeElement)) a.focus(); }, 80);   // never taken from a box already being typed in
 }
 
 /* A friend or family member to move money to or from. Resolves to the new person's id, or null. */

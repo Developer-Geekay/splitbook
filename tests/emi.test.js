@@ -19,7 +19,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   eq(await p.$$eval('#o-groups .pc', e => e.map(x => x.textContent.trim())), ['Friends', 'Family', 'Loan', 'Others'], 'what it is for is chosen on the form');
   ok(await p.evaluate(() => !!document.querySelector('#o-groups [data-v=loan].on') && !!document.querySelector('#o-instal [data-v="1"].on') && !!document.querySelector('#o-lender') && !!document.querySelector('#o-chg1')), 'the loan form is on Loan with monthly instalments, with a lender and charges');
   await p.fill('#o-name', 'Phone loan'); await p.fill('#o-lender', 'HDFC Bank'); await p.fill('#o-emiAmt', '5000'); await p.fill('#o-months', '12'); await p.fill('#o-received', '58000');
-  await p.fill('#o-chg1', '600'); await p.fill('#o-chg2', '150'); await p.click('[data-x=save]'); await p.waitForTimeout(300);
+  await p.fill('#o-chg1', '600'); await p.fill('#o-chg2', '150'); await p.click('[data-x=save]'); await p.waitForFunction(() => live('accounts').some(x => x.name === 'Phone loan'));
   const L = await p.evaluate(() => { const a = live('accounts').find(x => x.name === 'Phone loan'); return [a.owing.lender, a.owing.emi.amount, a.owing.emi.months, (a.owing.charges || []).map(c => c.amount)]; });
   eq(L, ['HDFC Bank', 500000, 12, [60000, 15000]], 'the lender, the plan and the charges are kept');
   eq(await p.evaluate(() => live('entries').filter(e => /Processing fee|Documentation fee/.test(e.desc)).map(e => [e.type, e.amount, e.cat, !!e.owe])), [['expense', 60000, '💳', false], ['expense', 15000, '💳', false]], 'each charge is spending, and not counted as a repayment');
