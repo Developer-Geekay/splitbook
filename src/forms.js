@@ -125,7 +125,7 @@ function entrySheet(entryId, preset, bookId) {
   E.repeat = ex ? (ex.repeat || '') : ''; E.rate = ex && ex.loan && ex.loan.rate ? String(ex.loan.rate) : ''; E.due = ex && ex.loan ? (ex.loan.due || '') : '';
   E.kind = ex && ex.with ? 'person' : 'own'; E.dir = ex && ex.with ? ex.dir : 'out'; E.personId = ex && ex.with ? ex.with : ''; E.purpose = ex && ex.with ? ex.purpose : 'backup';
   if (preset) Object.assign(E, preset);
-  E.catTouched = !!ex || !!(preset && preset.cat && preset.cat !== '🧾'); E.catSuggested = false; E.asked = false;
+  E.catTouched = !!ex || !!(preset && preset.cat && preset.cat !== '🧾'); E.catSuggested = false;
   if (!E.catTouched && E.desc) { const g = guessCat(E.desc, E.type); if (g) { E.cat = g.cat; E.catSuggested = true; } }       // a category you chose is never changed by a guess
   E.more = !!(E.note || E.repeat || E.rate || E.due || E.custom || (ex && ex.fromRule));      // the quiet extras open by themselves when this entry already uses them
   const o = openSheet('<div id="form"></div>'), root = $('#form', o);
@@ -325,12 +325,6 @@ function entrySheet(entryId, preset, bookId) {
     else if (x === 'method') { E.method = v; if (v === 'shares') E.sel.forEach(i => E.vals[i] = E.vals[i] || 1); else E.vals = {}; draw(); }
     else if (x === 'del') { const old = del('entries', ex.id); closeSheet(); toast(T('Entry deleted'), () => { put('entries', old); toast(T('Restored')); }); }
     else if (x === 'save') {
-      if (!window.SB_NO_ASK && !E.asked && !E.catTouched && !E.catSuggested && !ex && (E.type === 'expense' || E.type === 'income') && E.cat === defCat() && E.desc.trim().length >= 3) {
-        E.asked = true;                                      // a description with no known category: ask once, and remember the answer
-        const list = (E.type === 'income' ? INCOME_CATS : CATS).filter(([c]) => c !== defCat());
-        pickOption({ title: T('What for?'), rows: list.map(([c, l]) => ({ v: c, g: glyph(c), label: T(l) })) }).then(v => { const r = v != null && list.find(([c]) => c === v); if (r) act('cat', v, { dataset: { l: r[1] } }); const sb = $('#savebtn', root); if (sb) sb.click(); });
-        return;
-      }
       const c = compute(), total = amt();
       if (total <= 0) { toast(T('Enter an amount')); return $('#ea', root).focus(); }
       if (E.type === 'transfer' && E.kind === 'person') {
