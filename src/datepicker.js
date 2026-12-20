@@ -3,18 +3,20 @@
 'use strict';
 
 let _dpOpen = false;
+const DP_FIELD = 'input[type=date],input[data-date]';
 const dpFirstDay = () => { try { const w = new Intl.Locale(LOC()).weekInfo || (new Intl.Locale(LOC()).getWeekInfo && new Intl.Locale(LOC()).getWeekInfo()); return w ? w.firstDay % 7 : 0; } catch { return 0; } };   // 0 = Sunday
 const dpDay = (y, m, d) => ymd(new Date(y, m, d));
 
 /* Opens the picker; resolves with the chosen day (YYYY-MM-DD) or null. */
 function pickDate({ value = '', min = '', max = '', title = '' } = {}) {
-  const t0 = isoDay(Date.now()), sel = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
+  const t0 = isoDay(Date.now());
+  let sel = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
   let cur = sel || (max && t0 > max ? max : min && t0 < min ? min : t0), mode = 'day';
   let [vy, vm] = cur.split('-').map(Number); vm -= 1;
   const L = openLayer(`<div class="sheet picker dp" role="dialog" aria-modal="true" aria-label="${esc(title || T('Pick a date'))}"><div class="grab"></div>
     <div class="sh-head"><h2>${esc(title || T('Pick a date'))}</h2><button class="iconbtn" data-x="no" aria-label="${eT('Close')}">${icon('close')}</button></div>
     <div id="dpbody"></div>
-    <div class="btns two"><button class="btn" data-x="today">${eT('Today')}</button><button class="btn" data-x="no">${eT('Cancel')}</button></div></div>`, 'bottom');
+    <div class="btns two"><button class="btn" data-x="today">${eT('Today')}</button><button class="btn primary" data-x="ok">${eT('Done')}</button></div></div>`, 'bottom');
   const body = $('#dpbody', L.el), off = d => (min && d < min) || (max && d > max);
   const monthName = (y, m, o) => new Date(y, m, 1).toLocaleDateString(LOC(), o);
   const draw = focus => {
@@ -41,8 +43,9 @@ function pickDate({ value = '', min = '', max = '', title = '' } = {}) {
   L.el.addEventListener('click', e => {
     const t = e.target.closest('[data-x]'); if (!t || t.disabled) return; const x = t.dataset.x;
     if (x === 'no') L.close(null);
-    else if (x === 'today') L.close(off(t0) ? null : t0);
-    else if (x === 'day') L.close(t.dataset.v);
+    else if (x === 'ok') L.close(sel && !off(sel) ? sel : null);
+    else if (x === 'today') { if (off(t0)) return; sel = cur = t0; [vy, vm] = t0.split('-').map(Number); vm -= 1; mode = 'day'; draw(true); }
+    else if (x === 'day') { sel = cur = t.dataset.v; draw(true); }        // chosen, and shown; Done takes it
     else if (x === 'prev') shift(-1); else if (x === 'next') shift(1);
     else if (x === 'mode') { mode = mode === 'day' ? 'month' : mode === 'month' ? 'year' : 'day'; draw(); }
     else if (x === 'm') { vm = +t.dataset.v; mode = 'day'; draw(); }
@@ -69,11 +72,21 @@ async function openDateField(inp) {
     if (v) { inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); }
   } finally { _dpOpen = false; }
 }
-document.addEventListener('click', e => { const i = e.target.closest && e.target.closest('input[type=date]'); if (!i) return; e.preventDefault(); openDateField(i); }, true);
-document.addEventListener('keydown', e => { const i = e.target.matches && e.target.matches('input[type=date]') ? e.target : null; if (i && (e.key === ' ' || e.key === 'Enter' || (e.key === 'ArrowDown' && e.altKey))) { e.preventDefault(); openDateField(i); } }, true);
-/* On a phone the device's own wheel opens on focus, so the field is read-only there and only this picker changes it. */
+document.addEventListener('click', e => { const i = e.target.closest && e.target.closest(DP_FIELD); if (!i) return; e.preventDefault(); openDateField(i); }, true);
+document.addEventListener('keydown', e => { const i = e.target.matches && e.target.matches(DP_FIELD) ? e.target : null; if (i && (e.key === ' ' || e.key === 'Enter' || (e.key === 'ArrowDown' && e.altKey))) { e.preventDefault(); openDateField(i); } }, true);
+/* A phone opens its own date wheel for a date field, even a read-only one. So on a touch screen the field is not a date field at all: it is a
+   read-only box showing the day in words, whose value still reads and writes as YYYY-MM-DD, as the forms expect. */
 if (window.matchMedia && matchMedia('(pointer:coarse)').matches) {
-  const mark = root => root.querySelectorAll && root.querySelectorAll('input[type=date]').forEach(i => { i.readOnly = true; });
-  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && (n.matches('input[type=date]') ? (n.readOnly = true) : mark(n))))).observe(document.documentElement, { childList: true, subtree: true });
-  mark(document);
+  const native = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  const upgrade = i => {
+    let iso = '';
+    const show = v => { iso = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''; native.set.call(i, iso ? fullDate(iso) : ''); };
+    const first = native.get.call(i);
+    i.type = 'text'; i.readOnly = true; i.dataset.date = ''; i.setAttribute('inputmode', 'none'); i.placeholder = T('Pick a date');
+    Object.defineProperty(i, 'value', { configurable: true, get: () => iso, set: v => show(String(v)) });
+    show(first);
+  };
+  const mark = n => { if (n.matches('input[type=date]')) upgrade(n); else n.querySelectorAll('input[type=date]').forEach(upgrade); };
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && mark(n)))).observe(document.documentElement, { childList: true, subtree: true });
+  mark(document.documentElement);
 }

@@ -23,8 +23,9 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
 
   console.log('Choosing a day');
   const [y, m] = today.split('-').map(Number), pick = `${y}-${String(m).padStart(2, '0')}-15`;
-  await p.click(`.dp-d[data-v="${pick}"]`); await p.waitForFunction(() => !document.querySelector('.dp'));
-  eq(await p.$eval('#edt', e => e.value), pick, 'tapping a day sets the field and closes the picker');
+  await p.click(`.dp-d[data-v="${pick}"]`); ok(await p.evaluate(v => !!document.querySelector('.dp') && document.querySelector('.dp-d.on').dataset.v === v, pick), 'tapping a day selects it and the picker stays');
+  await p.click('.dp [data-x=ok]'); await p.waitForFunction(() => !document.querySelector('.dp'));
+  eq(await p.$eval('#edt', e => e.value), pick, 'Done sets the field and closes the picker');
   ok(await p.evaluate(() => !!document.querySelector('#edt')), 'the form is still open');
 
   console.log('Moving about');
@@ -35,11 +36,11 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await p.click('.dp [data-x=mode]'); ok((await p.$$eval('.dp-pick button', e => e.length)) === 12, 'the heading opens the months'); eq(await p.innerText('.dp-lbl'), String(nm.getFullYear()), 'with the year on top');
   await p.click('.dp [data-x=mode]'); ok((await p.$$eval('.dp-pick button[data-x=y]', e => e.length)) === 12, 'and again the years');
   await p.click('.dp [data-x=next]'); await p.click('.dp-pick [data-x=y][data-v="2031"]'); await p.click('.dp-pick [data-x=m][data-v="2"]'); eq(await p.$$eval('.dp-d', e => e[0].dataset.v), '2031-03-01', 'a year, then a month, then the days');
-  await p.click('.dp [data-x=day][data-v="2031-03-09"]'); eq(await p.$eval('#edt', e => e.value), '2031-03-09', 'any year can be reached');
+  await p.click('.dp [data-x=day][data-v="2031-03-09"]'); await p.click('.dp [data-x=ok]'); eq(await p.$eval('#edt', e => e.value), '2031-03-09', 'any year can be reached');
 
   console.log('Today, Cancel, Escape, a tap outside');
-  await p.click('#edt'); await p.click('.dp [data-x=today]'); await p.waitForFunction(() => !document.querySelector('.dp')); eq(await p.$eval('#edt', e => e.value), today, 'Today picks today');
-  await p.click('#edt'); await p.click('.dp .btns [data-x=no]'); await p.waitForFunction(() => !document.querySelector('.dp')); eq(await p.$eval('#edt', e => e.value), today, 'Cancel leaves the field as it was');
+  await p.click('#edt'); await p.click('.dp [data-x=today]'); await p.click('.dp [data-x=ok]'); await p.waitForFunction(() => !document.querySelector('.dp')); eq(await p.$eval('#edt', e => e.value), today, 'Today picks today');
+  await p.click('#edt'); await p.click('.dp .sh-head [data-x=no]'); await p.waitForFunction(() => !document.querySelector('.dp')); eq(await p.$eval('#edt', e => e.value), today, 'Close leaves the field as it was');
   await p.click('#edt'); await p.waitForSelector('.dp'); await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('.dp')); ok(await p.evaluate(() => !!document.querySelector('.sheet #edt')), 'Escape closes only the picker');
   await p.click('#edt'); await p.waitForSelector('.dp'); await p.mouse.click(195, 20); await p.waitForTimeout(150); ok(await p.evaluate(() => !!document.querySelector('.dp')), 'a tap on the dim area leaves it open');
   await p.keyboard.press('Escape');
@@ -47,16 +48,16 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   console.log('Limits');
   await p.evaluate(() => { window.__r = null; pickDate({ value: '2026-06-15', min: '2026-06-10', max: '2026-06-20' }).then(v => { window.__r = v; }); });
   await p.waitForSelector('.dp'); eq(await p.$$eval('.dp-d:disabled', e => e.length), 9 + 10, 'days outside the range cannot be chosen (before the 10th and after the 20th)');
-  await p.click('.dp-d[data-v="2026-06-12"]'); eq(await p.evaluate(() => window.__r), '2026-06-12', 'a day inside the range can');
+  await p.click('.dp-d[data-v="2026-06-12"]'); await p.click('.dp [data-x=ok]'); eq(await p.evaluate(() => window.__r), '2026-06-12', 'a day inside the range can');
 
   console.log('Keyboard');
   await open(); await p.focus('#edt'); await p.keyboard.press('Enter'); await p.waitForSelector('.dp');
   eq(await p.evaluate(() => document.activeElement.dataset.v), today, 'Enter opens it, with the day focused');
-  await p.keyboard.press('ArrowRight'); await p.keyboard.press('Enter'); await p.waitForFunction(() => !document.querySelector('.dp'));
+  await p.keyboard.press('ArrowRight'); await p.keyboard.press('Enter'); await p.click('.dp [data-x=ok]'); await p.waitForFunction(() => !document.querySelector('.dp'));
   const nx = new Date(today + 'T00:00'); nx.setDate(nx.getDate() + 1); eq(await p.$eval('#edt', e => e.value), `${nx.getFullYear()}-${String(nx.getMonth() + 1).padStart(2, '0')}-${String(nx.getDate()).padStart(2, '0')}`, 'the arrow keys move by a day');
 
   console.log('Other forms use it too');
-  await p.evaluate(() => { closeSheet(); owingForm(null, 'lent'); }); await p.waitForSelector('#o-due'); await p.click('#o-due'); await p.waitForSelector('.dp'); await p.click('.dp-d:not(:disabled) >> nth=3'); await p.waitForFunction(() => !document.querySelector('.dp'));
+  await p.evaluate(() => { closeSheet(); owingForm(null, 'lent'); }); await p.waitForSelector('#o-due'); await p.click('#o-due'); await p.waitForSelector('.dp'); await p.click('.dp-d:not(:disabled) >> nth=3'); await p.click('.dp [data-x=ok]'); await p.waitForFunction(() => !document.querySelector('.dp'));
   ok(/^\d{4}-\d{2}-\d{2}$/.test(await p.$eval('#o-due', e => e.value)), 'a due date');
 
   console.log('Looks');
@@ -72,7 +73,14 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
 
   console.log('On a phone');
   { const d = await dev({ width: 390, height: 844, ctx: { hasTouch: true, isMobile: true } }); const q = d.p; await q.evaluate(() => entrySheet()); await q.waitForSelector('#edt');
-    ok(await q.$eval('#edt', e => e.readOnly), 'the field is read-only, so the device’s own wheel cannot open'); await q.tap('#edt'); await q.waitForSelector('.dp'); ok(true, 'and a tap opens this picker'); }
+    const seen = () => q.$eval('#edt', e => Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').get.call(e));
+    eq(await q.$eval('#edt', e => [e.type, e.readOnly, /^\d{4}-\d{2}-\d{2}$/.test(e.value)]), ['text', true, true], 'the field is not a date field, so the phone’s own wheel cannot open, and its value is still YYYY-MM-DD');
+    ok(!/^\d{4}-/.test(await seen()), 'it shows the day in words: ' + await seen());
+    await q.tap('#edt'); await q.waitForSelector('.dp'); const day = (await q.$eval('.dp-d.on', e => e.dataset.v)).slice(0, 8) + '03';
+    await q.tap(`.dp-d[data-v="${day}"]`); await q.tap('.dp [data-x=ok]'); await q.waitForFunction(() => !document.querySelector('.dp'));
+    eq(await q.$eval('#edt', e => e.value), day, 'a tap picks it'); ok(/3 /.test(await seen()), 'and the box shows the new day');
+    await q.fill('#ea', '50'); await q.fill('#ed', 'Uber'); await q.tap('#savebtn'); await q.waitForFunction(() => !document.querySelector('.overlay'));
+    eq(await q.evaluate(() => live('entries').find(e => e.desc === 'Uber').date), day, 'and the entry is saved on that day'); }
 
   ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors[0] : ''));
   await b.close(); srv.close();

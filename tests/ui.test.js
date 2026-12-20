@@ -15,7 +15,6 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   const srv = await start(), URL = 'http://localhost:' + srv.address().port + '/index.html';
   const b = await chromium.launch(), ctx = await b.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', locale: 'en-IN' });
   await skipSetup(ctx);
-  await ctx.addInitScript(() => { window.SB_NO_ASK = true; });
   const p = await ctx.newPage(); const dialogs = [], errors = []; p.on('dialog', d => { dialogs.push(d.type() + ':' + d.message()); d.dismiss(); }); p.on('pageerror', e => errors.push(e.message));
   await p.goto(URL);
 

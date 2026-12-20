@@ -40,7 +40,7 @@ The older `.btn`, `.btn.primary`, `.btn.danger` and `.cta` still exist and look 
 
 Choices: `.seg2` for two to four short options (add `full` to fill the width), `.pcs > .pc` chips for a set that can grow, `.tog` (a `<button role="switch" aria-checked>`) for on/off.
 
-**Dates.** Every date field is a normal `<input type="date">` (its value stays `YYYY-MM-DD`), but tapping it opens the app's own picker (`pickDate` in `src/datepicker.js`), never the device's. Do not build another calendar: give the input `min`/`max` if the range is limited. The picker is a bottom sheet layer: the month's days, the chosen day in the brand colour, today ringed, the heading opens months then years, and Today and Cancel below. On touch screens the field is read-only so the device's wheel cannot open.
+**Dates.** Every date field is a normal `<input type="date">` (its value stays `YYYY-MM-DD`), but tapping it opens the app's own picker (`pickDate` in `src/datepicker.js`), never the device's. Do not build another calendar: give the input `min`/`max` if the range is limited. The picker is a bottom sheet layer: the month's days, the chosen day in the brand colour, today ringed, the heading opens months then years, and Today and Done below (tapping a day selects it, Done takes it). On touch screens the field is turned into a read-only text box whose `value` still reads `YYYY-MM-DD`, so the device's wheel cannot open.
 
 ## Groups
 
