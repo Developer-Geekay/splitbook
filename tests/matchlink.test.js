@@ -58,11 +58,11 @@ const n = p => p.evaluate(() => live('entries').filter(e => e.bookId === PERSONA
   console.log('A person page: lent, borrowed and contact');
   await p.evaluate(() => { while (document.querySelector('.overlay')) closeSheet(); put('people', { ...S.doc.people.anu, phone: '+91 98765 43210', email: 'anu@example.com' }); location.hash = 'people'; });
   await p.waitForSelector('.prow');
-  const row = await p.innerText('.prow:has-text("Anu")'); ok(/Lent/.test(row) && /98765 43210/.test(row) && /anu@example\.com/.test(row), 'the row shows lent, mobile and email: ' + row.replace(/\n/g, ' | '));
+  const row = await p.innerText('.prow:has-text("Anu")'); ok(/Lent/.test(row) && (await p.$('.prow:has-text("Anu") .reach')), 'the row shows lent, with its WhatsApp and email icons: ' + row.replace(/\n/g, ' | '));
   await p.click('.prow:has-text("Anu") .pmain'); await p.waitForSelector('.person-card');
   const rows = await p.$$eval('main .tx', r => r.map(x => x.querySelector('b').textContent.trim()));
   ok(rows.length === 3 && rows.some(x => /UPI TO ANU/.test(x)) && rows.some(x => /IMPS FROM ANU/.test(x)), 'selecting the person lists what was lent and repaid as well: ' + rows);
-  const card = await p.innerText('.person-card'); ok(/Lent · Outstanding/i.test(card) && /98765 43210/.test(card) && (await p.$('.person-card a[href^="tel:"]')) && (await p.$('.person-card a[href^="mailto:"]')), 'the card has what is still owed, and tap-to-call and email');
+  const card = await p.innerText('.person-card'); ok(/Lent and borrowed/.test(card) && /Lent\s*\n?\s*₹3,234/.test(card) && (await p.$('.person-card a[href^="https://wa.me/919876543210"]')) && (await p.$('.person-card a[href^="mailto:"]')), 'the card has what is still owed, and WhatsApp and email');
   await p.click('[data-act=filter]'); await p.waitForSelector('#fq'); ok(/Anu/.test(await p.innerText('#flt')), 'and the filter offers the person');
   await p.evaluate(() => { while (document.querySelector('.overlay')) closeSheet(); });
 
