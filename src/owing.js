@@ -147,6 +147,7 @@ function owingSheet(id) {
       ${(r.a.receipts || []).length ? `<div class="lbl">${eT('Proof')}</div><div class="rcpts">${r.a.receipts.map(x => `<div class="rc"><button class="rc-th" data-x="rview" data-v="${esc(x.id)}" data-rid="${esc(x.id)}" data-rtype="${esc(x.type)}" aria-label="${eT('View {name}', { name: x.name })}">${x.type === 'application/pdf' ? icon('file') + '<small>' + eT('PDF') + '</small>' : ''}</button></div>`).join('')}</div>` : ''}
       ${history ? `<div class="lbl">${r.emi && scheduled(r) ? eT('Money received') : eT('Payments')}</div><div class="card pad">${history}</div>` : ''}
       ${r.settled || r.outstanding <= 0 ? '' : `<button class="cta" data-x="back">${r.emi && !lent ? eT('Pay instalment') : eT('Record repayment')}</button>`}
+      ${lent && !r.settled && r.outstanding > 0 ? `<button class="btn block" data-x="send" data-v="reminder">${icon('bell')} ${eT('Send reminder')}</button>` : r.settled || r.outstanding <= 0 ? `<button class="btn block" data-x="send" data-v="closure">${icon('file')} ${eT('Send closure statement')}</button>` : ''}
       <div class="btns two"><button class="btn" data-x="link">${eT('Link recorded entries')}</button>${lent && !r.settled && r.outstanding > 0 ? `<button class="btn" data-x="forgive">${eT('Forgive the rest')}</button>` : ''}</div>
       <div class="btns ${r.emi && !lent ? 'two' : ''}">${r.emi && !lent ? '' : `<button class="btn grow" data-x="more">${lent ? eT('Lend more') : eT('Borrow more')}</button>`}<button class="btn" data-x="edit" aria-label="${eT('Edit')}">${icon('edit')}${r.emi ? ' ' + eT('Edit') : ''}</button><button class="btn danger" data-x="del" aria-label="${eT('Delete')}">${icon('trash')}${r.emi ? ' ' + eT('Delete') : ''}</button></div>`;
     fitAmounts(); hydrateReceipts(root);
@@ -162,6 +163,7 @@ function owingSheet(id) {
     else if (x === 'del') deleteOwing(id);
     else if (x === 'link') owingLink(id);
     else if (x === 'forgive') forgiveRest(id);
+    else if (x === 'send') sendSheet(id, t.dataset.v);
   });
 }
 /* Writes off what is still outstanding: it counts as returned, with nothing moving in your accounts. */

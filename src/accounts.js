@@ -369,7 +369,12 @@ const personOwing = id => { const p = person(id), k = p && !p.deleted ? nameKey(
 function entriesWith(id) { const kin = new Set(personOwing(id).map(a => a.id)); return bookEntries(PERSONAL_ID).filter(e => e.with === id || (e.owe && kin.has(e.owe.id))); }
 const hasPersonMoney = () => hasPersonTransfers() || contacts().some(p => personOwing(p.id).length);
 const peopleWithMoney = () => contacts().filter(p => !p.deleted && (personOwing(p.id).length || bookEntries(PERSONAL_ID).some(e => e.with === p.id)));
-const contactLine = p => [p.phone && `<a href="tel:${esc(p.phone.replace(/[^\d+]/g, ''))}">${esc(p.phone)}</a>`, p.email && `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>`].filter(Boolean).join(' · ');
+/* How to reach someone: a chip for each way that works. Opening a chat or a new email starts nothing by itself. */
+const contactChips = p => {
+  const ch = channelsOf(p), wa = ch.find(c => c.kind === 'wa'), em = ch.find(c => c.kind === 'mail');
+  const chip = (href, ico, label, tab) => `<a class="cchip" href="${esc(href)}"${tab ? ' target="_blank" rel="noopener"' : ''}>${icon(ico)}${esc(label)}</a>`;
+  return [wa && chip('https://wa.me/' + wa.to, 'chat', T('WhatsApp'), true), em && chip('mailto:' + em.to, 'mail', T('Email'), false)].filter(Boolean).join('');
+};
 function peopleSection() {
   if (!hasPersonTransfers()) return '';
   const { per, tot } = heldWith(), ids = Object.keys(per).filter(i => person(i) && !person(i).deleted);
@@ -388,7 +393,12 @@ function personCard(id, list, cur) {
   if (!curs.length && !loans.length) curs.push(cur), per[cur] = { sent: 0, back: 0 };
   const block = c => { const { sent, back } = per[c]; return `${curs.length > 1 ? `<div class="lbl">${esc(c)}</div>` : ''}<div class="sum-row"><span>${eT('Sent')}</span><b>${fmt(sent, c)}</b></div><div class="sum-row"><span>${eT('Received back')}</span><b>${fmt(back, c)}</b></div>
     <div class="sum-row net"><span>${eT('Held with them')}</span><b class="${sent - back < 0 ? 'neg' : 'pos'}">${money(sent - back, c)}</b></div>`; };
-  const loan = r => `<div class="sum-row"><span>${esc(r.side === 'lent' ? T('Lent') : T('Borrowed'))} · ${eT('Outstanding')}</span><b class="${r.side === 'lent' ? 'pos' : 'neg'}">${fmt(r.outstanding, r.currency)}</b></div>`;
-  const p = person(id), contact = p ? contactLine(p) : '';
-  return `<div class="card pad person-card"><div class="lbl">${esc(pname(id))}</div>${contact ? `<p class="contact">${contact}</p>` : ''}${curs.map(block).join('')}${loans.map(loan).join('')}</div>`;
+  const loan = r => { const lent = r.side === 'lent', open = !r.settled && r.outstanding > 0;
+    return `<div class="loanrow"><button class="mrow link-row" data-act="open-owing" data-id="${esc(r.id)}"><div class="grow"><b>${esc(r.name)}</b><br><small class="${r.overdue ? 'neg' : 'muted'}">${esc([lent ? T('Lent') : T('Borrowed'), r.settled ? T('Settled') : r.due ? dueText(r) : ''].filter(Boolean).join(' · '))}</small></div>
+      <span><b class="${lent ? 'pos' : 'neg'}">${r.settled ? '—' : fmt(r.outstanding, r.currency)}</b></span></button>
+      ${lent && open ? `<button class="btn sm ghost" data-act="send-reminder" data-id="${esc(r.id)}">${icon('bell')} ${eT('Send reminder')}</button>` : r.settled ? `<button class="btn sm ghost" data-act="send-closure" data-id="${esc(r.id)}">${icon('file')} ${eT('Send closure statement')}</button>` : ''}</div>`; };
+  const p = person(id), chips = p ? contactChips(p) : '';
+  const head = `<div class="phead">${avatar(id)}<div class="t"><b>${esc(pname(id))}</b><small>${esc(p ? T(GROUPS.find(g => g[0] === groupOf(p))[1]) : '')}</small></div><button class="acc-edit" data-act="edit-person" data-id="${esc(id)}" aria-label="${eT('Edit person')}">${icon('edit')}</button></div>
+    <div class="cchips">${chips || ''}${chips ? '' : `<button class="cchip add" data-act="edit-person" data-id="${esc(id)}">${icon('plus')}${eT('Add contact details')}</button>`}</div>`;
+  return `<div class="card pad person-card">${head}${curs.map(block).join('')}${loans.length ? `<div class="lbl">${eT('Lent and borrowed')}</div>${loans.map(loan).join('')}` : ''}</div>`;
 }

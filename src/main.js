@@ -66,6 +66,8 @@ document.addEventListener('click', e => {
   else if (a === 'add-liability') owingForm(null, 'borrowed', 'loan');
   else if (a === 'open-owing') owingSheet(d.id);
   else if (a === 'open-lender') lenderSheet(d.key, d.cur);
+  else if (a === 'send-reminder') sendSheet(d.id, 'reminder');
+  else if (a === 'send-closure') sendSheet(d.id, 'closure');
   else if (a === 'edit-account') accountSheet(d.id);
   else if (a === 'review-transfers') transferSheet();
   else if (a === 'setlang') setLang(d.v);
@@ -107,6 +109,13 @@ document.addEventListener('click', e => {
     const p = { id: uid(), name: n, createdAt: now() }; batchPuts(() => { put('people', p); put('books', { ...bk, memberIds: [...bk.memberIds, p.id] }); }); toast(T('{name} added', { name: n }));
     setTimeout(() => { const i = $('#addm'); i && i.focus(); }, 30);
   }
+});
+/* The search box on Friends & family hides the rows (and the groups left empty) that do not match. */
+document.addEventListener('input', e => {
+  if (e.target.id !== 'pq') return; const q = e.target.value.trim().toLowerCase(); let any = false;
+  document.querySelectorAll('.pg .prow').forEach(r => { const hit = !q || r.dataset.name.includes(q); r.hidden = !hit; any = any || hit; });
+  document.querySelectorAll('.pg .gl').forEach(g => { const box = g.parentElement; box.hidden = !!q && ![...box.querySelectorAll('.prow')].some(r => !r.hidden); });
+  let n = document.getElementById('pnone'); if (!any && q) { if (!n) { n = document.createElement('p'); n.id = 'pnone'; n.className = 'empty'; e.target.closest('.search').after(n); } n.textContent = T('No one matches'); } else if (n) n.remove();
 });
 document.addEventListener('keydown', e => {
   if ((e.key === 'n' || e.key === 'N') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('input,textarea,select,[contenteditable]') && !$('.overlay') && !$('.layer') && !needsSetup()) {
