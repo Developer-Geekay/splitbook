@@ -62,3 +62,7 @@ On a phone a form opens in a bottom sheet (grabber, then `.sh-head` with the tit
 ## Words
 
 Sentence case everywhere ("Add a reminder", not "Add A Reminder"). Say what the button does ("Match the bank entry", "Save reminder"). Money is shown with `fmt()`, dates with the helpers in `format.js`. Every visible string goes through `T()`/`eT()` and has its five translations in `i18n.js` (`tests/i18n.test.js` fails otherwise).
+
+## Contact details and sending
+- A person's WhatsApp and email show as small `.reach` icons on the list and as `.cchip` chips on their card. A person with none shows a dashed "Add contact details" chip.
+- A reminder or closure statement opens `sendSheet` (a bottom layer): the message is editable text, then one row per number or email (WhatsApp via wa.me, email via mailto), then Share and Copy. SplitBook never sends anything itself.

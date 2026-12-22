@@ -5,7 +5,7 @@
 const { spawn } = require('child_process');
 const path = require('path');
 
-const ALL = ['e2e', 'scenarios', 'features', 'personal', 'ui', 'insights', 'receipts', 'shell', 'i18n', 'voice', 'setup', 'dashboard', 'notify', 'update', 'regression', 'layout', 'accounts', 'owing', 'subs', 'assets', 'dates', 'desktop', 'people', 'more', 'invest', 'filter', 'statements', 'notifpage', 'matchlink', 'backup', 'homecards', 'liabilities', 'emi', 'categories', 'sheets', 'lending', 'guide', 'datepicker', 'storage'];
+const ALL = ['e2e', 'scenarios', 'features', 'personal', 'ui', 'insights', 'receipts', 'shell', 'i18n', 'voice', 'setup', 'dashboard', 'notify', 'update', 'regression', 'layout', 'accounts', 'owing', 'subs', 'assets', 'dates', 'desktop', 'people', 'more', 'invest', 'filter', 'statements', 'notifpage', 'matchlink', 'backup', 'homecards', 'liabilities', 'emi', 'categories', 'sheets', 'lending', 'guide', 'datepicker', 'storage', 'share'];
 
 const run = name => new Promise(resolve => {
   let out = '';
