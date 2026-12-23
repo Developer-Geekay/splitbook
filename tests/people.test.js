@@ -47,7 +47,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
 
   console.log('Net worth and the Money screen');
   await p.evaluate(() => { location.hash = 'accounts'; }); await p.evaluate(() => { location.hash = 'insights'; }); await p.waitForSelector('.hero');
-  const worth = await p.innerText('.hero'); ok(/Held with friends and family/.test(worth) && /30,000/.test(worth), 'money held is counted in net worth, with its own line');
+  const worth = await p.innerText('main'); ok(/Held with friends and family/.test(worth) && /30,000/.test(worth), 'money held is counted in net worth, with its own line');
   eq(await p.evaluate(() => { const c = 'INR'; return balanceOf(c) + heldWith().tot[c]; }), 10000000, 'accounts plus held equals what you started with');
   await p.evaluate(() => { location.hash = 'people'; }); await p.waitForSelector('.prow'); const sec = await p.innerText('main'); ok(/Dilip/.test(sec) && /family/i.test(sec) && /2 transfers/.test(sec) && /30,000/.test(sec), 'Friends & family lists the person with what is held and the transfer count');
 

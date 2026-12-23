@@ -864,3 +864,20 @@ input,select,textarea,button{font-family:inherit}
 .budget-empty{display:grid;gap:10px;justify-items:center;text-align:center;padding:26px 18px}.budget-empty .ci{width:48px;height:48px;border-radius:16px;background:var(--soft);display:grid;place-items:center;color:var(--brand)}.budget-empty .btns{display:grid;gap:10px;width:100%}
 .budget-big{margin:6px 0 10px}.budget-big small{display:block;color:var(--muted);font-weight:650}.budget-big b{font-size:32px;font-weight:800}.budget-line{margin-top:8px}
 .budget-row{width:100%;text-align:left}.budget-other{margin-top:10px}
+/* Filter sheet: sections that say what is chosen, a live count on the button */
+.fsec{margin-top:20px}.fsec-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:9px}
+.fsec-h span{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.fsec-h small{color:var(--brand);font-weight:700;font-size:13px;min-width:0;max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fcount{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 7px;margin-left:8px;border-radius:99px;background:var(--brand);color:#fff;font-size:12px;font-weight:800;vertical-align:middle}
+#flt .fsearch{margin:14px 0 0}
+.famt{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center}.famt i{font-style:normal;color:var(--muted);font-weight:700}.famt .field{margin:0}
+/* Net worth on Insights: the number, how it moved, the parts in one bar that the list below shares the colours of */
+.seg0{--sg:#34d399}.seg1{--sg:#60a5fa}.seg2{--sg:#fbbf24}.seg3{--sg:#a78bfa}.seg4{--sg:#f472b6}.segneg{--sg:var(--neg)}
+.nw-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.nw-delta{display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:99px;background:rgba(255,255,255,.16);font-size:12.5px;font-weight:700;white-space:nowrap}
+.nw-delta.down{background:rgba(254,205,211,.22)}
+.nwhero .hero-s{margin-top:2px}
+.nw-bar{display:flex;gap:3px;height:8px;margin-top:16px;border-radius:99px;overflow:hidden}.nw-bar i{display:block;min-width:4px;border-radius:99px;background:var(--sg)}
+.nwhero .hero-row{margin-top:14px;padding-top:12px}
+.nwcard .nw-cap{display:block;font-weight:650;margin-bottom:2px}.nwcard .chartcard{margin:0 -4px 6px}
+.nwrow{gap:12px}.nwrow .sw{flex:none;width:10px;height:10px;border-radius:50%;background:var(--sg)}.nwrow small{font-variant-numeric:tabular-nums}

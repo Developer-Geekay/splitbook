@@ -113,7 +113,7 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
   eq(await p.evaluate(() => [owingTotals('SAR'), owingTotals('INR').lent]), [{ lent: 0, borrowed: 40000 }, 250000], 'currencies are kept apart');
   eq(await p.evaluate(() => { const d = insightsData(); const worth = c => balanceOf(c) + owingTotals(c).lent - owingTotals(c).borrowed; return [d.netWorth === worth('INR'), d.owed, d.series[d.series.length - 1].v === worth('INR')]; }), [true, 250000, true], 'Insights net worth, “owed to you” and the 12-month line agree');
   ok(await p.evaluate(() => insightsData().findings.some(f => f.act && f.act.act === 'open-owing')), 'the money check-up flags the overdue payment');
-  await p.evaluate(() => { location.hash = 'accounts'; }); await p.evaluate(() => { location.hash = 'insights'; }); await p.waitForSelector('.hero'); ok(await p.evaluate(() => { const text = document.querySelector('.hero').innerText; return /SAR/.test(text) && /Liabilities/.test(text) && /Owed to you/.test(text); }), 'Insights shows other currencies and what is owed each way');
+  await p.evaluate(() => { location.hash = 'accounts'; }); await p.evaluate(() => { location.hash = 'insights'; }); await p.waitForSelector('.hero'); ok(await p.evaluate(() => { const text = document.querySelector('main').innerText; return /SAR/.test(text) && /Liabilities/.test(text) && /Owed to you/.test(text); }), 'Insights shows other currencies and what is owed each way');
 
   console.log('Among the other transactions');
   await p.evaluate(() => { setViewCurrency('INR'); location.hash = 'transactions'; }); await p.waitForSelector('.tx');
