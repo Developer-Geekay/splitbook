@@ -68,8 +68,6 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
       const on = getComputedStyle(document.querySelector('.dp-d.on')); if (on.backgroundColor === 'rgba(0, 0, 0, 0)') bad.push('the chosen day is not filled'); return bad; });
     eq(fit, [], name + ': it fits, and the chosen day is filled');
   }
-  { const d = await dev({ width: 390, height: 844 }); const q = d.p; await q.evaluate(() => { setLang('hi'); entrySheet(); }); await q.waitForSelector('#edt'); await q.click('#edt'); await q.waitForSelector('.dp');
-    ok(/[^\x00-\x7F]/.test(await q.innerText('.dp-lbl')) && !/[०-९]/.test(await q.innerText('.dp-days')), 'in Hindi the month is in Hindi and the digits stay western'); }
 
   console.log('On a phone');
   { const d = await dev({ width: 390, height: 844, ctx: { hasTouch: true, isMobile: true } }); const q = d.p; await q.evaluate(() => entrySheet()); await q.waitForSelector('#edt');

@@ -881,3 +881,14 @@ input,select,textarea,button{font-family:inherit}
 .nwhero .hero-row{margin-top:14px;padding-top:12px}
 .nwcard .nw-cap{display:block;font-weight:650;margin-bottom:2px}.nwcard .chartcard{margin:0 -4px 6px}
 .nwrow{gap:12px}.nwrow .sw{flex:none;width:10px;height:10px;border-radius:50%;background:var(--sg)}.nwrow small{font-variant-numeric:tabular-nums}
+/* Filter: a short form, with long lists of choices on a page of their own */
+#flt .fopts{margin-top:20px}.fopt small{color:var(--muted);font-weight:650;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fopt small.set{color:var(--brand)}
+#flt .fpick{margin-top:12px}#flt .fpick .cur-row[hidden]{display:none}#flt .sh-head .iconbtn+h2{margin-right:auto;margin-left:6px}
+/* Lent and Loan pages: three figures above a long list, grouped by how pressing each is */
+.owe-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.owe-stats small{display:block;color:var(--muted);font-weight:650;font-size:12px}.owe-stats b{display:block;font-size:15px;font-weight:800;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card.pad:has(>.owe-stats){padding-block:14px}#liabs>.owe-stats{margin-bottom:6px}
+.ogroup[hidden],.owe[hidden]{display:none}.ogroup+.ogroup{margin-top:4px}
+.btns.two:has(>[data-x=link])>*{flex:1 1 0;min-width:0}
+.cur-row.danger b,.cur-row.danger .cur-sym{color:var(--neg)}
+/* The next step, a nudge and the menu share a row, whatever the language: the long words wrap, the menu button keeps its size */
+.btns.act>.cta{flex:2 1 0;min-width:0}.btns.act>.btn{flex:1 1 0;min-width:0}.btns.act>[data-x=menu]{flex:0 0 48px;padding-inline:0}

@@ -124,6 +124,13 @@ document.addEventListener('input', e => {
   document.querySelectorAll('.pg .gl').forEach(g => { const box = g.parentElement; box.hidden = !!q && ![...box.querySelectorAll('.prow')].some(r => !r.hidden); });
   let n = document.getElementById('pnone'); if (!any && q) { if (!n) { n = document.createElement('p'); n.id = 'pnone'; n.className = 'empty'; e.target.closest('.search').after(n); } n.textContent = T('No one matches'); } else if (n) n.remove();
 });
+/* The search box above a long list of lends. */
+document.addEventListener('input', e => {
+  if (e.target.id !== 'oq') return; const q = e.target.value.trim().toLowerCase(); let any = false;
+  document.querySelectorAll('#owelist .owe').forEach(r => { const hit = !q || r.dataset.name.includes(q); r.hidden = !hit; any = any || hit; });
+  document.querySelectorAll('#owelist .ogroup').forEach(g => { g.hidden = !!q && ![...g.querySelectorAll('.owe')].some(r => !r.hidden); });
+  const none = document.getElementById('onone'); if (none) none.hidden = any || !q;
+});
 document.addEventListener('keydown', e => {
   if ((e.key === 'n' || e.key === 'N') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('input,textarea,select,[contenteditable]') && !$('.overlay') && !$('.layer') && !needsSetup()) {
     const add = $('.nav:not(.sub) .fab') || $('.fabs .fab'); if (add) { e.preventDefault(); add.click(); }       // the Add button of the screen being shown

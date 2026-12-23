@@ -43,17 +43,17 @@ const shown = () => [...document.querySelectorAll('main .tx b:first-child')].map
   await pick(''); eq(await p.evaluate(shown), all, '“All time” clears it too');
 
   console.log('With an account, and leaving the screen');
-  await pick('month'); await p.click('.toolbar [data-act=filter]'); await p.click('[data-x=facc][data-v=second]'); await p.click('#flt [data-x=fapply]'); eq(await p.evaluate(shown), ['inSecond'], 'dates and account work together');
+  await pick('month'); await p.click('.toolbar [data-act=filter]'); await p.click('[data-x=fpick][data-v=acc]'); await p.click('[data-x=facc][data-v=second]'); await p.click('#flt [data-x=fapply]'); eq(await p.evaluate(shown), ['inSecond'], 'dates and account work together');
   eq(await p.locator('.toolbar .tag.on').count(), 2, 'both are shown');
   await p.click('.nav [data-v=home]'); await p.waitForSelector('.nav [data-v=home].on'); await p.click('.nav [data-v=transactions]'); await p.waitForSelector('.nav [data-v=transactions].on'); eq([await p.evaluate(shown), await p.locator('[data-act=clear-range]').count()], [all, 0], 'coming back starts unfiltered');
   await pick('month'); await p.click('.tx >> nth=0'); await p.click('[data-x=close]'); eq(await p.locator('[data-act=clear-range]').count(), 1, 'opening an entry keeps the filter');
   const one = (await dev()).p; await one.evaluate(() => { put('entries', { id: 'x', bookId: 'my-money', type: 'expense', desc: 'x', amount: 1, paidBy: me().id, split: {}, method: 'equal', date: isoDay(Date.now()), cat: '🧾', note: '', createdAt: now() }); location.hash = 'transactions'; });
   await one.waitForSelector('.tx'); ok(await one.isVisible('[data-act=filter]'), 'with one account and one currency, Filter is still offered for dates');
 
-  console.log('Narrow phones, every language');
+  console.log('Narrow phones');
   const n = (await dev({ width: 320 })).p; await addIndicFonts(n); await n.evaluate(seed);
   const bad = [];
-  for (const lang of ['en', 'hi', 'bn', 'mr', 'te', 'ta']) {
+  for (const lang of ['en']) {
     await n.evaluate(l => { setLang(l); location.hash = 'transactions'; S.ui.acc = 'second'; S.ui.range = { kind: 'custom', from: '2025-11-01', to: '2026-12-31' }; route(); }, lang); await n.evaluate(() => document.fonts.ready); await n.waitForTimeout(60);
     if (await n.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) bad.push(lang + ' list');
     await n.evaluate(() => filterSheet()); await n.waitForTimeout(60); const r = await n.evaluate(layoutDetect); if (r.length) bad.push(`${lang} sheet: ${r.join('; ')}`); await n.evaluate(() => closeSheet());

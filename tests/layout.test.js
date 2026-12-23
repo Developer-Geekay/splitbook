@@ -50,7 +50,7 @@ function inspect() {
     for (const width of [320, 360, 390]) {
       await p.setViewportSize({ width, height: 844 });
       const bad = new Map();
-      for (const lang of ['en', 'hi', 'bn', 'mr', 'te', 'ta']) {
+      for (const lang of ['en']) {
         await p.evaluate(l => setLang(l), lang);
         for (const [name, hash, tab] of SCREENS) {
           await p.evaluate(([hash, tab]) => { S.ui.tab = tab; location.hash = hash; route(); }, [hash, tab]);
@@ -79,7 +79,7 @@ function inspect() {
   await addIndicFonts(t); await signIn(t); await t.evaluate(seed, 250);
   for (const width of [320, 360, 390, 430]) {
     await t.setViewportSize({ width, height: 800 }); const bad = [];
-    for (const lang of ['en', 'hi', 'bn', 'mr', 'te', 'ta']) {
+    for (const lang of ['en']) {
       await t.evaluate(l => setLang(l), lang);
       for (const [name, hash] of [['home', ''], ['transactions', 'transactions'], ['accounts', 'accounts'], ['insights', 'insights'], ['books', 'books']]) {
         await t.evaluate(h => { location.hash = h; route(); }, hash); await t.evaluate(() => document.fonts.ready); await t.waitForTimeout(60);

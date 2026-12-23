@@ -364,7 +364,7 @@ function heldWith(asOf) {
 const hasPersonTransfers = () => bookEntries(PERSONAL_ID).some(e => e.type === 'transfer' && e.with);
 /* Lent and borrowed records are kept apart from people (a loan can be to someone who is not in your list); one belongs to a person when it carries their name, alone or followed by a note in brackets. */
 const nameKey = s => String(s || '').trim().toLowerCase();
-const personOwing = id => { const p = person(id), k = p && !p.deleted ? nameKey(p.name) : ''; return k ? owingList().filter(a => { const n = nameKey(a.name); return n === k || (n.startsWith(k) && /^[\s(\-–,]/.test(n.slice(k.length))); }) : []; };      // “Dilip” also owns “Dilip (HDFC loan)”
+const personOwing = id => { const p = person(id), k = p && !p.deleted ? nameKey(p.name) : ''; return k ? owingList().filter(a => { if (a.owing.person) return a.owing.person === id; const n = nameKey(a.name); return n === k || (n.startsWith(k) && /^[\s(\-–,]/.test(n.slice(k.length))); }) : []; };      // “Dilip” also owns “Dilip (HDFC loan)”
 /* The entries of one person: what moved to or from them, and what was lent to them or borrowed from them. */
 function entriesWith(id) { const kin = new Set(personOwing(id).map(a => a.id)); return bookEntries(PERSONAL_ID).filter(e => e.with === id || (e.owe && kin.has(e.owe.id))); }
 const hasPersonMoney = () => hasPersonTransfers() || contacts().some(p => personOwing(p.id).length);

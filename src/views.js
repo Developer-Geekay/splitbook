@@ -329,21 +329,34 @@ function filterSheet() {
     return { acc: D.acc || null, with: D.who || null, range, q: D.q.trim(), cats: D.cats, min: lo || null, max: hi || null, oneCur: !!D.cur || !!D.acc, cur: D.cur };
   };
   const shown = () => { const n = txScope(draftUI()).list.length; return n ? Tn(n, 'Show {n} entry', 'Show {n} entries') : T('No entries match'); };
+  let page = '';                                                 // '' is the form; 'cat', 'acc' or 'who' is a list to choose from
   const draw = () => {
     const cur = D.cur, curs = currencies(), RANGES = [['', T('All time')], ['month', T('This month')], ['last', T('Last month')], ['year', T('This year')], ['custom', T('Choose dates')]];
-    const chip = (id, label, ico) => `<button class="pc ${D.acc === id ? 'on' : ''}" data-x="facc" data-v="${esc(id)}" aria-pressed="${D.acc === id}">${ico}<span class="pn">${esc(label)}</span></button>`;
-    const sec = (label, sum, body) => `<div class="fsec"><div class="fsec-h"><span>${esc(label)}</span>${sum ? `<small>${esc(sum)}</small>` : ''}</div>${body}</div>`;
     const accs = accountList().filter(a => !cur || a.currency === cur), who = peopleWithMoney(), used = usedCats();
+    const accName = id => { const a = accountById(id); return a ? accountName(a) : ''; };
+    const catSum = D.cats.length ? (D.cats.length === 1 ? catName(D.cats[0]) : Tn(D.cats.length, '{n} category', '{n} categories')) : '', accSum = D.acc ? accName(D.acc) : '', whoSum = D.who ? pname(D.who) : '';
     const active = [D.q.trim(), D.kind, D.cats.length, D.min || D.max, D.acc, D.who, cur && curs.length > 1].filter(Boolean).length;
+    if (page) {                                                  // a list of one kind of choice, with a search box when it is long
+      const rows = page === 'cat' ? used.map(([c, l]) => ({ x: 'fcat', v: c, g: glyph(c), label: l, on: D.cats.includes(c) }))
+        : page === 'acc' ? [{ x: 'facc', v: '', g: icon('wallet'), label: T('All accounts'), on: !D.acc }, ...accs.map(a => ({ x: 'facc', v: a.id, g: typeIcon(a.type), label: cur ? accountName(a) : accountLabel(a), on: D.acc === a.id }))]
+        : [{ x: 'fwith', v: '', g: icon('user'), label: T('Everyone'), on: !D.who }, ...who.map(p => ({ x: 'fwith', v: p.id, g: avatar(p.id, 'xs'), label: p.name, on: D.who === p.id }))];
+      const title = page === 'cat' ? T('Category') : page === 'acc' ? T('Accounts') : T('With');
+      root.innerHTML = `<div class="sh-head"><button class="iconbtn" data-x="fback" aria-label="${eT('Back')}">${icon('back')}</button><h2>${esc(title)}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
+        ${rows.length > 7 ? `<label class="search fsearch"><span class="g">${icon('search')}</span><input id="fps" type="search" placeholder="${eT('Search')}" aria-label="${eT('Search')}" autocomplete="off" autocapitalize="off"></label>` : ''}
+        <div class="clist fpick">${rows.map(r => `<button class="cur-row ${r.on ? 'on' : ''}" data-x="${r.x}" data-v="${esc(r.v)}" data-s="${esc(r.label.toLowerCase())}" aria-pressed="${r.on}"><span class="cur-sym">${r.g}</span><span class="grow"><b>${esc(r.label)}</b></span>${r.on ? '<i>✓</i>' : ''}</button>`).join('')}</div>
+        <p class="note fnone" hidden>${eT('No one matches')}</p>
+        <div class="fbar">${page === 'cat' ? `<button class="btn" data-x="fcatclear">${eT('Clear')}</button>` : ''}<button class="cta" data-x="fback">${eT('Done')}</button></div>`;
+      return;
+    }
+    const sec = (label, sum, body) => `<div class="fsec"><div class="fsec-h"><span>${esc(label)}</span>${sum ? `<small>${esc(sum)}</small>` : ''}</div>${body}</div>`;
+    const opt = (k, ico, label, sum) => `<button class="cur-row fopt" data-x="fpick" data-v="${k}"><span class="cur-sym">${icon(ico)}</span><span class="grow"><b>${esc(label)}</b></span><small class="${sum ? 'set' : ''}">${esc(sum || T('All'))}</small>${icon('next')}</button>`;
     root.innerHTML = `<div class="sh-head"><h2>${eT('Filter')}${active ? ` <span class="fcount">${active}</span>` : ''}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
       <label class="search fsearch"><span class="g">${icon('search')}</span><input id="fq" type="search" value="${esc(D.q)}" placeholder="${eT('Description, note, account or amount')}" aria-label="${eT('Search')}" autocomplete="off" autocapitalize="off"></label>
       ${sec(T('Dates'), (RANGES.find(r => r[0] === D.kind) || [])[0] ? (RANGES.find(r => r[0] === D.kind) || [])[1] : '', `<div class="pcs" id="franges">${RANGES.map(([k, l]) => `<button class="pc ${D.kind === k ? 'on' : ''}" data-x="frange" data-v="${k}" aria-pressed="${D.kind === k}">${esc(l)}</button>`).join('')}</div>
         ${D.kind === 'custom' ? `<div class="row2"><label class="field"><span>${eT('From')}</span><input id="ff" type="date" value="${esc(D.from)}"></label><label class="field"><span>${eT('To')}</span><input id="ft" type="date" value="${esc(D.to)}"></label></div>` : ''}`)}
-      ${used.length ? sec(T('Category'), D.cats.length ? (D.cats.length === 1 ? catName(D.cats[0]) : Tn(D.cats.length, '{n} category', '{n} categories')) : '', `<div class="pcs">${used.map(([c, l]) => `<button class="pc ${D.cats.includes(c) ? 'on' : ''}" data-x="fcat" data-v="${esc(c)}" aria-pressed="${D.cats.includes(c)}">${glyph(c)}<span class="pn">${esc(l)}</span></button>`).join('')}</div>`) : ''}
+      ${curs.length > 1 ? sec(T('Currency'), '', `<div class="pcs">${[['', T('All')], ...curs.map(c => [c, c])].map(([c, l]) => `<button class="pc ${c === cur ? 'on' : ''}" data-x="fcur" data-v="${c}" aria-pressed="${c === cur}">${esc(l)}</button>`).join('')}</div>`) : ''}
       ${sec(T('Amount'), '', `<div class="famt"><label class="field"><input id="fmin" inputmode="decimal" autocomplete="off" value="${esc(D.min)}" placeholder="0" aria-label="${eT('From')}"></label><i aria-hidden="true">–</i><label class="field"><input id="fmax" inputmode="decimal" autocomplete="off" value="${esc(D.max)}" placeholder="${eT('No limit')}" aria-label="${eT('To')}"></label></div>`)}
-      ${curs.length > 1 ? sec(T('Currency'), cur || T('All'), `<div class="pcs">${[['', T('All')], ...curs.map(c => [c, c])].map(([c, l]) => `<button class="pc ${c === cur ? 'on' : ''}" data-x="fcur" data-v="${c}" aria-pressed="${c === cur}">${esc(l)}</button>`).join('')}</div>`) : ''}
-      ${sec(T('Accounts'), D.acc ? accountName(accountById(D.acc)) : '', `<div class="pcs">${chip('', T('All'), '')}${accs.map(a => chip(a.id, cur ? accountName(a) : accountLabel(a), typeIcon(a.type))).join('')}</div>`)}
-      ${hasPersonMoney() ? sec(T('With'), D.who ? pname(D.who) : '', `<div class="pcs">${[['', T('All')], ...who.map(p => [p.id, p.name])].map(([i, l]) => `<button class="pc ${D.who === i ? 'on' : ''}" data-x="fwith" data-v="${esc(i)}" aria-pressed="${D.who === i}"><span class="pn">${esc(i ? '↔ ' + l : l)}</span></button>`).join('')}</div>`) : ''}
+      <div class="clist fopts">${used.length ? opt('cat', 'tag', T('Category'), catSum) : ''}${opt('acc', 'wallet', T('Accounts'), accSum)}${hasPersonMoney() ? opt('who', 'user', T('With'), whoSum) : ''}</div>
       <div class="fbar"><button class="btn" data-x="fclear">${eT('Clear')}</button><button class="cta" data-x="fapply" id="fshow">${esc(shown())}</button></div>`;
   };
   const recount = () => { const b = $('#fshow', root); if (b) b.textContent = shown(); };
@@ -355,7 +368,10 @@ function filterSheet() {
     S.ui.acc = u.acc; S.ui.with = u.with; S.ui.range = u.range; S.ui.q = u.q; S.ui.cats = u.cats; S.ui.min = u.min; S.ui.max = u.max; leave();
   };
   draw();
-  root.addEventListener('input', () => recount());
+  root.addEventListener('input', e => {
+    if (e.target.id === 'fps') { const q = e.target.value.trim().toLowerCase(); let n = 0; root.querySelectorAll('.fpick .cur-row').forEach(r => { const hit = !q || r.dataset.s.includes(q); r.hidden = !hit; if (hit) n++; }); const none = $('.fnone', root); if (none) none.hidden = n > 0; return; }
+    recount();
+  });
   root.addEventListener('keydown', e => { if (e.key === 'Enter' && ['fq', 'fmin', 'fmax', 'ff', 'ft'].includes(e.target.id)) { e.preventDefault(); apply(); } });
   root.addEventListener('click', e => {
     const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x, v = t.dataset.v;
@@ -363,10 +379,17 @@ function filterSheet() {
     if (x === 'fapply') return apply();
     if (x === 'fclear') { S.ui.acc = null; S.ui.with = null; S.ui.range = null; S.ui.q = ''; S.ui.cats = []; S.ui.min = S.ui.max = null; S.ui.oneCur = false; return leave(); }
     pull();
+    if (x === 'fpick') { page = v; return draw(); }
+    if (x === 'fback') { page = ''; return draw(); }
+    if (x === 'fcatclear') { D.cats = []; return draw(); }
     if (x === 'fcur') { D.cur = v; if (D.acc && v && (accountById(D.acc) || {}).currency !== v) D.acc = ''; }
-    else if (x === 'facc') { D.acc = v; if (v && !D.cur) D.cur = (accountById(v) || {}).currency || ''; }
-    else if (x === 'fwith') D.who = v;
-    else if (x === 'fcat') D.cats = D.cats.includes(v) ? D.cats.filter(c => c !== v) : [...D.cats, v];
+    else if (x === 'facc') { D.acc = v; if (v && !D.cur) D.cur = (accountById(v) || {}).currency || ''; page = ''; }
+    else if (x === 'fwith') { D.who = v; page = ''; }
+    else if (x === 'fcat') {                                      // ticked in place, so the list keeps its place and its search
+      D.cats = D.cats.includes(v) ? D.cats.filter(c => c !== v) : [...D.cats, v];
+      const on = D.cats.includes(v); t.classList.toggle('on', on); t.setAttribute('aria-pressed', on); const mark = t.querySelector('i'); if (on && !mark) t.insertAdjacentHTML('beforeend', '<i>✓</i>'); else if (!on && mark) mark.remove();
+      return;
+    }
     else if (x === 'frange') D.kind = v;
     draw();
   });
@@ -376,10 +399,10 @@ function accountsView() {
   return `${topBar(eT('Accounts'), false, toolBtn('add-account', 'plus', T('Add account')))}<main><div class="flow">${blk(`<div class="sec-row"><h2>${eT('Accounts')}</h2></div>${accountsTab()}`)}</div></main>${navBar('accounts')}`;
 }
 function assetsView() {
-  return `${topBar(eT('Assets'), false, toolBtn('add-asset', 'plus', T('Add asset')))}<main><div class="flow">${blk(assetSection())}${blk(owingSection('lent'))}</div></main>${navBar('assets')}`;
+  return `${topBar(eT('Assets'), false, toolBtn('add-asset', 'plus', T('Add asset')))}<main><div class="flow">${!assetReport().length && owingReport().some(r => r.side === 'lent') ? '' : blk(assetSection())}${blk(owingSection('lent'))}</div></main>${navBar('assets')}`;
 }
 function liabilitiesView() {
-  return `${topBar(eT('Liabilities'), false, toolBtn('add-liability', 'plus', T('Add liability')))}<main><div class="flow">${blk(liabilitiesSection())}${blk(owingSection('borrowed'))}</div></main>${navBar('liabilities')}`;
+  return `${topBar(eT('Liabilities'), false, toolBtn('add-liability', 'plus', T('Add liability')))}<main><div class="flow">${blk(liabilitiesSection()) || blk(emptyNote(T('Nothing recorded')))}</div></main>${navBar('liabilities')}`;
 }
 
 function bookView() {
