@@ -39,7 +39,11 @@ const isClosed = (a, asOf) => !!(a && a.closedOn) && CLOSABLE.includes(a.type) &
 /* The accounts money can be moved in and out of; `keep` stays listed so an old entry on a closed account can still be edited. */
 const openAccounts = keep => accountList().filter(a => !isClosed(a) || a.id === keep);
 const everyAccount = () => [...accountList(), ...owingList()];                   // accounts, then people and loans
-const currencies = () => [...new Set([...everyAccount(), ...assetList()].map(a => a.currency))];
+/* Every currency in use, in the order chosen in Settings → Home cards (any it does not know follow); every screen lists them this way. */
+const currencies = () => {
+  const all = [...new Set([...everyAccount(), ...assetList()].map(a => a.currency))], saved = Array.isArray(S.meta.cardOrder) ? S.meta.cardOrder.filter(c => all.includes(c)) : [];
+  return [...saved, ...all.filter(c => !saved.includes(c))];
+};
 /* The currency the totals are shown in; chosen with the switch on Home, My money and Insights. */
 function viewCurrency() {
   const all = currencies(), want = S.ui.cur || localStorage.getItem('sb.viewcur');

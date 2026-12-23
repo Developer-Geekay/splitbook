@@ -17,7 +17,7 @@ function liabilityReport() {
     const loans = owing.filter(r => r.currency === cur && (r.group === 'emi' || r.group === 'loan')), people = owing.filter(r => r.currency === cur && r.group !== 'emi' && r.group !== 'loan');
     const cards = cardDueRows(cur), book = (shared[cur] || {}).owe || 0;
     const total = loans.concat(people).reduce((s, r) => s + r.outstanding, 0) + cards.reduce((s, r) => s + r.amount, 0) + book;
-    if (total > 0) out.push({ cur, loans, people, cards, book, total });
+    if (total > 0 || loans.length || people.length) out.push({ cur, loans, people, cards, book, total });     // one with nothing taken yet is still open, so it is listed
   }
   return out;
 }
