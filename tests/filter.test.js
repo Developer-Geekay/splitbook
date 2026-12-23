@@ -28,7 +28,7 @@ const apply = async (p, q, lo = '', hi = '') => { await p.click('[data-act=filte
   eq((await rows(p)).length, 7, 'everything is listed to start with');
 
   console.log('Free text');
-  await p.click('[data-act=filter]'); await p.waitForSelector('#fq'); ok(/search/i.test(await p.innerText('#flt')) && /amount/i.test(await p.innerText('#flt')), 'the filter has a search box and an amount range'); eq(await p.$$eval('#flt .fbar button', b => b.map(x => x.textContent.trim())), ['Clear', 'Apply'], 'and one Clear and one Apply for the whole form');
+  await p.click('[data-act=filter]'); await p.waitForSelector('#fq'); ok(!!(await p.$('#fq')) && /amount/i.test(await p.innerText('#flt')), 'the filter has a search box and an amount range'); eq(await p.$$eval('#flt .fbar button', b => b.map(x => x.textContent.trim().replace(/\d+/, 'N'))), ['Clear', 'Show N entries'], 'and one Clear and one button that says how many entries it shows');
   eq(await p.evaluate(layoutDetect), [], 'it fits the screen'); await p.click('#flt [data-x=close]');
   await apply(p, 'din'); eq(await rows(p), ['Dinner'], 'part of a description finds it');
   ok(/din/.test(await p.innerText('.toolbar .tag.on')), 'a tag says what is searched'); await p.click('[data-act=clear-q]'); eq((await rows(p)).length, 7, 'and clears it');

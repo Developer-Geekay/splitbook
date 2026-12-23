@@ -25,6 +25,8 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await p.click('[data-act=filter]'); await p.waitForSelector('[data-x=fcat]');
   eq(await p.$$eval('[data-x=fcat]', e => e.map(x => x.textContent.trim())), ['Food', 'Groceries', 'Transport'], 'the filter lists the categories in use, most used first');
   await p.click('[data-x=fcat][data-v="🍽️"]'); ok(await p.$eval('[data-x=fcat][data-v="🍽️"]', e => e.classList.contains('on')), 'a chosen category is marked');
+  eq(await p.innerText('#fshow'), 'Show 4 entries', 'the button says how many entries the choices show, before applying');
+  await p.fill('#fq', 'zzzz'); eq(await p.innerText('#fshow'), 'No entries match', 'and updates as you type'); await p.fill('#fq', '');
   await p.click('[data-x=fapply]'); await p.waitForTimeout(150);
   eq(await p.$$eval('main .tx-mid b', e => [...new Set(e.map(x => x.textContent.trim()))].sort()), ['Dinner out', 'Lunch at Spice'], 'only that category is listed');
   ok(!!(await p.$('[data-act=clear-cats]')), 'a tag shows the category, and can clear it');
@@ -65,7 +67,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await p.evaluate(() => { location.hash = 'insights'; }); await p.waitForSelector('.check');
   ok(/Food is over budget/.test(await p.innerText('.finds')), 'an over-budget category is a finding');
   ok(/Budget · this month/.test(await p.textContent('main')), 'a budget card sits on Insights');
-  eq(await p.evaluate(() => [...document.querySelectorAll('main .sec-h')].map(e => e.textContent.trim()).slice(0, 3)), ['Money check-up', 'Budget · this month', 'Where it goes · this month vs average'], 'the check-up and budget lead, then where the money goes');
+  eq(await p.evaluate(() => [...document.querySelectorAll('main .sec-h')].map(e => e.textContent.trim()).slice(0, 3)), ['Money check-up', 'Budget · this month', 'What your net worth is made of'], 'the check-up and budget lead, then what net worth is made of');
   await p.click('main button.mrow.cat:has-text("Food")'); await p.waitForSelector('main .tx-mid');
   eq(await p.$$eval('main .tx-mid b', e => e.map(x => x.textContent.trim())), ['Lunch at Spice'], 'a category row opens its entries for the month');
 
