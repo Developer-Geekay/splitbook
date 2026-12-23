@@ -44,6 +44,10 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await p.click('#gview [data-x=close]'); await p.waitForTimeout(200);
   await p.evaluate(() => { location.hash = 'liabilities'; }); await p.waitForSelector('#liabs'); ok(/On Bike/.test(await p.innerText('#liabs')), 'the loan says what it was taken for');
   eq(await p.evaluate(() => insightsData().netWorth), before, 'net worth does not change by linking');
+  /* a liability with nothing taken yet is still listed; currencies follow the order set in Settings */
+  await p.evaluate(() => { put('accounts', { id: 'later', name: 'Pay later', type: 'bank', currency: 'SAR', opening: 0, openingDate: '2026-01-01', createdAt: now(), owing: { side: 'borrowed', group: 'emi', due: '', amount: 0, before: 0, note: '', emi: { amount: 10000, months: 3, first: '2027-01-01' } } }); });
+  eq(await p.evaluate(() => liabilityReport().filter(r => r.cur === 'SAR').map(r => r.loans.map(x => x.name))), [['Pay later']], 'a liability with nothing taken yet is listed');
+  eq(await p.evaluate(() => { S.meta.cardOrder = ['SAR', 'INR']; const a = currencies(); S.meta.cardOrder = ['INR', 'SAR']; return [a, currencies()]; }), [['SAR', 'INR'], ['INR', 'SAR']], 'currencies() follows the order chosen in Settings');
   eq(devs.flatMap(x => x.p.errors), [], 'no page errors');
   await b.close(); srv.close(); console.log(`\nPASS (${pass})`);
 })().catch(e => { console.error('FAIL', e.message || e); process.exit(1); });
