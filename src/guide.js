@@ -119,14 +119,14 @@ function guideView() {
   const byId = Object.fromEntries(all.map(t => [t.id, t]));
   const row = t => `<button class="ir" data-act="open-guide" data-v="${t.id}"><span class="tile">${icon(t.ico)}</span><span class="t"><b>${esc(t.title)}</b><small>${esc(t.goal)}</small></span>${icon('next')}</button>`;
   const groups = GUIDE_GROUPS().map(([label, ids]) => `<div><div class="gl">${esc(label)}</div><div class="gcard">${ids.map(i => row(byId[i])).join('')}</div></div>`);
-  return `${topBar(eT('Guide'))}<main><div class="pg guide"><p class="note">${eT('Short steps for using SplitBook, in the order most people need them.')}</p><div class="cols">${groups.join('')}</div></div></main>${navBar('guide')}`;
+  return `${topBar(eT('Guide'))}<main><div class="pg guide"><p class="note">${eT('Short steps for using SplitBook, in the order most people need them.')}</p><div class="cols">${groups.join('')}</div></div></main>${navBar('settings')}`;
 }
 function guideTopicView(t, all) {
   const next = all[all.indexOf(t) + 1];
   return `${topBar(esc(t.title), true)}<main><div class="pg guide"><p class="note">${esc(t.goal)}</p>
     <div class="gl">${eT('Steps')}</div><div class="card gsteps"><ol class="inst-steps">${t.steps.map(s => `<li><span>${esc(s)}</span></li>`).join('')}</ol></div>
     <div class="gshots">${t.shots.map(f => `<figure><img src="guide/${f}.webp" alt="${esc(t.title)}" width="${GUIDE_PIC.w}" height="${GUIDE_PIC.h}" loading="lazy" decoding="async"></figure>`).join('')}</div>
-    ${next ? `<div class="gcard gnext"><button class="ir" data-act="open-guide" data-v="${next.id}"><span class="tile">${icon(next.ico)}</span><span class="t"><b>${eT('Next: {title}', { title: next.title })}</b><small>${esc(next.goal)}</small></span>${icon('next')}</button></div>` : ''}</div></main>${navBar('guide')}`;
+    ${next ? `<div class="gcard gnext"><button class="ir" data-act="open-guide" data-v="${next.id}"><span class="tile">${icon(next.ico)}</span><span class="t"><b>${eT('Next: {title}', { title: next.title })}</b><small>${esc(next.goal)}</small></span>${icon('next')}</button></div>` : ''}</div></main>${navBar('settings')}`;
 }
 /* A picture that cannot be loaded (offline, the first time) is left out rather than shown broken. */
 document.addEventListener('error', e => { const i = e.target; if (i && i.tagName === 'IMG' && i.closest('.gshots')) i.closest('figure').remove(); }, true);

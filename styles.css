@@ -834,7 +834,6 @@ input,select,textarea,button{font-family:inherit}
 .gshots{display:flex;flex-wrap:wrap;gap:14px;margin-top:20px}.gshots figure{margin:0;flex:1 1 220px;max-width:300px}
 .gshots img{display:block;width:100%;height:auto;border-radius:18px;border:1px solid var(--line);box-shadow:var(--sh)}
 .gnext{margin-top:22px}.guide>.note{margin:0 2px 16px}
-.nav-guide{display:none}@media (min-width:900px){.nav-guide{display:flex;order:3;margin-top:auto}.nav-guide+.nav-set{margin-top:0}}
 /* Backup card: a state tag on the device, and what the backup holds */
 .itag.pos{background:var(--pos-bg);color:var(--pos)}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--ovl)}.stats>div{padding:10px 14px;text-align:left}.stats>div+div{border-left:1px solid var(--ovl)}.stats b{display:block;font-weight:650;font-size:16px;font-variant-numeric:tabular-nums}.stats small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
@@ -892,3 +891,9 @@ input,select,textarea,button{font-family:inherit}
 .cur-row.danger b,.cur-row.danger .cur-sym{color:var(--neg)}
 /* The next step, a nudge and the menu share a row, whatever the language: the long words wrap, the menu button keeps its size */
 .btns.act>.cta{flex:2 1 0;min-width:0}.btns.act>.btn{flex:1 1 0;min-width:0}.btns.act>[data-x=menu]{flex:0 0 48px;padding-inline:0}
+/* Assets page: cards stacked in one section keep a gap, and a row's lines sit on one even rhythm */
+.blk>.card+.card,.blk>.card+.search,.blk>.search+.card{margin-top:10px}
+.mrow.owe .grow,.mrow.asset .grow{display:flex;flex-direction:column;gap:2px;line-height:1.3}
+.mrow.owe .grow>br,.mrow.asset .grow>br{display:none}
+.mrow.owe .grow>b,.mrow.asset .grow>b{display:block}.mrow.owe .grow>small,.mrow.asset .grow>small{display:block}
+.ogroup .liab-h{margin:12px 0 2px}.ogroup:first-child .liab-h{margin-top:4px}

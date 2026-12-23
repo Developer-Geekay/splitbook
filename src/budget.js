@@ -49,7 +49,7 @@ function budgetView() {
   if (!D.rows.length) {
     const can = [...budgetSpent(cur, addMonths(ym, -1)).keys()].length > 0 || [...budgetSpent(cur, addMonths(ym, -2)).keys()].length > 0;
     return hdr + `<main>${curSwitch()}<div class="flow">${blk(`<div class="card pad budget-empty"><span class="ci">${icon('percent')}</span><b>${eT('Plan your month')}</b><p class="note">${eT('Set a monthly limit for the things you spend on. SplitBook shows how much of each is used and what is left each day.')}</p>
-      <div class="btns">${can ? `<button class="cta" data-act="budget-suggest">${eT('Start from my spending')}</button>` : ''}<button class="${can ? 'btn' : 'cta'}" data-act="add-budget">${eT('Add a budget')}</button></div></div>`)}</div></main>${navBar('budget')}`;
+      <div class="btns">${can ? `<button class="cta" data-act="budget-suggest">${eT('Start from my spending')}</button>` : ''}<button class="${can ? 'btn' : 'cta'}" data-act="add-budget">${eT('Add a budget')}</button></div></div>`)}</div></main>${navBar('insights')}`;
   }
   const pct = D.total ? D.used / D.total : 0, tone = budgetTone(pct);
   const head = `<div class="card pad budget-sum">${nav}<div class="budget-big"><small>${D.left >= 0 ? eT('Left to spend') : eT('Over budget by')}</small><b class="${D.left < 0 ? 'neg' : ''}">${fmt(Math.abs(D.left), cur)}</b></div>
@@ -61,7 +61,7 @@ function budgetView() {
       <div class="bar"><i class="${t}" style="width:${Math.min(100, r.pct * 100)}%"></i></div>
       <small class="${t === 'pos' ? 'muted' : t}">${r.left >= 0 ? eT('{amt} left', { amt: fmt(r.left, cur) }) : eT('{amt} over', { amt: fmt(-r.left, cur) })}</small></div></button>`; };
   const other = D.other ? `<p class="note budget-other">${eT('{amt} spent on things with no budget', { amt: fmt(D.other, cur) })}</p>` : '';
-  return hdr + `<main>${curSwitch()}<div class="flow">${blk(head)}${blk(`<div class="card pad">${D.rows.map(row).join('')}${other}</div>`)}</div></main>${navBar('budget')}`;
+  return hdr + `<main>${curSwitch()}<div class="flow">${blk(head)}${blk(`<div class="card pad">${D.rows.map(row).join('')}${other}</div>`)}</div></main>${navBar('insights')}`;
 }
 
 /* Set, change or remove one limit. */

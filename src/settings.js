@@ -68,6 +68,7 @@ function settingsView() {
     ['notifications', 'bell', T('Notifications'), (pushOn ? T('Push on') : T('Push off')) + ' · ' + Tn(kinds, '{n} kind on', '{n} kinds on')],
     ['common', 'gear', T('Common'), T('Updates, prices, backup, erase')]];
   return `${topBar(eT('Settings'))}<main><div class="settings">${sections.map(([k, ico, t, s]) => `<section class="fold ${fold === k ? 'open' : ''}"><button class="fold-h" data-act="set-fold" data-v="${k}" aria-expanded="${fold === k}"><span class="aico">${icon(ico)}</span><span class="grow"><b>${esc(t)}</b><small>${esc(s)}</small></span>${icon('next')}</button>${fold === k ? `<div class="fold-b">${settingsBody(k)}</div>` : ''}</section>`).join('')}
+    <section class="fold"><button class="fold-h" data-act="nav" data-v="guide"><span class="aico">${icon('book')}</span><span class="grow"><b>${esc(T('Guide'))}</b><small>${esc(T('Step by step help'))}</small></span>${icon('next')}</button></section>
     <p class="foot"><a href="about.html" target="_blank" rel="noopener">${eT('About SplitBook')}</a><a href="privacy.html" target="_blank" rel="noopener">${eT('Privacy policy')}</a></p></div></main>${navBar('settings')}`;
 }
 async function settingsAct(x, t, d) {
