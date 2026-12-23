@@ -375,16 +375,6 @@ const contactChips = p => {
   const chip = (href, ico, label, tab) => `<a class="cchip" href="${esc(href)}"${tab ? ' target="_blank" rel="noopener"' : ''}>${icon(ico)}${esc(label)}</a>`;
   return [wa && chip('https://wa.me/' + wa.to, 'chat', T('WhatsApp'), true), em && chip('mailto:' + em.to, 'mail', T('Email'), false)].filter(Boolean).join('');
 };
-function peopleSection() {
-  if (!hasPersonTransfers()) return '';
-  const { per, tot } = heldWith(), ids = Object.keys(per).filter(i => person(i) && !person(i).deleted);
-  const sum = Object.entries(tot).filter(([, v]) => v).map(([c, v]) => money(v, c)).join(' · ');
-  const row = id => { const v = Object.entries(per[id]).filter(([, n]) => n), n = bookEntries(PERSONAL_ID).filter(e => e.with === id).length;
-    return `<button class="mrow link-row" data-act="open-person" data-id="${esc(id)}"><span class="tx-ico sm">${esc((pname(id) || '?')[0].toUpperCase())}</span><div class="grow"><b>${esc(pname(id))}</b><br><small class="muted">${esc(T(GROUPS.find(g => g[0] === groupOf(person(id)))[1]))} · ${esc(Tn(n, '{n} transfer', '{n} transfers'))}</small></div><span>${v.length ? v.map(([c, x]) => `<b class="${x < 0 ? 'neg' : ''}">${money(x, c)}</b>`).join('<br>') : `<small class="muted">—</small>`}</span></button>`; };
-  return `<div class="sec-row"><h2>${eT('Friends & family')}${sum ? ` <small class="muted">${esc(sum)}</small>` : ''}</h2><button class="link" data-act="add-person-transfer" aria-label="${eT('Add a transfer with a person')}">${icon('plus')}${eT('Transfer')}</button></div>
-    <div class="card pad">${ids.sort((a, b) => pname(a).localeCompare(pname(b))).map(row).join('')}</div>
-    <p class="note">${eT('Held with others is not spending and not a loan.')}</p>`;
-}
 /* The Transactions summary when one person is chosen: what went out, what came back, what is still with them. */
 function personCard(id, list, cur) {
   const per = {};                                                       // what went and came back, in each currency the person has been dealt in

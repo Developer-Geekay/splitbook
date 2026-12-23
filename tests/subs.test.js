@@ -106,7 +106,7 @@ const sub = name => { const r = subReport().find(x => x.s.name === name); return
   await p.click('[data-act=open-sub]:has-text("Netflix")'); await p.click('#sview [data-x=del]'); ok(/payments stay in your spending/i.test(await p.innerText('.dlg')), 'deleting says what stays'); await p.click('.dlg [data-x=ok]');
   eq(await p.evaluate(() => [subList().map(s => s.name), live('entries').filter(e => subOf(e)).length, live('entries').length].flat()), ['Gym', 0, start0.n], 'payments remain as ordinary expenses');
   await p.click('#toast button'); eq((await p.evaluate(sub, 'Netflix')).paid.length, 3, 'undo restores it with its payments');
-  await p.evaluate(() => { location.hash = 'accounts'; }); await p.waitForSelector('#worth'); ok(true, 'Accounts still opens');
+  await p.evaluate(() => { location.hash = 'accounts'; }); await p.waitForSelector('[data-act=add-account]'); ok(true, 'Accounts still opens');
 
   console.log('Month by month');
   await p.evaluate(() => { location.hash = 'insights'; }); await p.waitForSelector('#month');

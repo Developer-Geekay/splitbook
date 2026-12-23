@@ -47,13 +47,20 @@ document.addEventListener('click', e => {
   else if (a === 'add-person') personSheet(null);
   else if (a === 'edit-person') personSheet(d.id);
   else if (a === 'clear-q') { S.ui.q = ''; S.ui.limit = 40; render(); }
+  else if (a === 'add-budget') addBudget();
+  else if (a === 'edit-budget') budgetSheet(d.v);
+  else if (a === 'budget-suggest') suggestBudgets();
+  else if (a === 'bmonth') { S.ui.bmonth = addMonths(d.m, +d.v); render(); }
+  else if (a === 'open-budget') go('budget');
+  else if (a === 'see-cat') seeCategory(d.v, isoDay(Date.now()).slice(0, 7));
+  else if (a === 'clear-cats') { S.ui.cats = []; S.ui.limit = 40; render(); }
   else if (a === 'clear-amt') { S.ui.min = S.ui.max = null; S.ui.limit = 40; render(); }
   else if (a === 'clear-with') { S.ui.with = null; S.ui.limit = 40; render(); }
   else if (a === 'open-person') { if (!person(d.id)) return; S.ui.with = d.id; S.ui.acc = null; S.ui.range = null; S.ui.limit = 40; go('transactions'); }
   else if (a === 'add-person-transfer') entrySheet(null, { type: 'transfer', kind: 'person' }, PERSONAL_ID);
   else if (a === 'clear-range') { S.ui.range = null; S.ui.limit = 40; render(); }
   else if (a === 'open-account') { const acc = accountById(d.id); if (!acc) return; setViewCurrency(acc.currency); S.ui.acc = acc.id; S.ui.range = null; go('transactions'); }
-  else if (a === 'nav') { S.ui.acc = null; S.ui.with = null; S.ui.range = null; S.ui.q = ''; S.ui.min = S.ui.max = null; S.ui.oneCur = false; S.ui.limit = 40; go(d.v === 'home' ? '' : d.v); }
+  else if (a === 'nav') { S.ui.acc = null; S.ui.with = null; S.ui.range = null; S.ui.q = ''; S.ui.cats = []; S.ui.min = S.ui.max = null; S.ui.oneCur = false; S.ui.limit = 40; go(d.v === 'home' ? '' : d.v); }
   else if (a === 'add-mine') entrySheet(null, null, PERSONAL_ID);
   else if (a === 'add-account') accountSheet();
   else if (a === 'cash-count') cashSheet(d.id);

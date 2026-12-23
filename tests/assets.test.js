@@ -96,7 +96,7 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   await p.click('[data-act=add-asset]'); await p.click('.overlay [data-x=gold]'); await p.fill('#g-name', 'Ring'); await p.click('#g-karats [data-v="24"]'); await p.click('.overlay [data-x=acc][data-v=""]'); await p.click('.overlay [data-x=cur]'); await p.fill('#cq', 'SAR'); await p.press('#cq', 'Enter');
   await p.fill('#g-qty', '20'); await p.fill('#g-cost', '8000'); await save(); await p.waitForFunction(() => { const r = assetReport().find(x => x.name === 'Ring'); return r && r.unit; });
   eq(await p.evaluate(asset, 'Ring').then(a => a.value), 750000, 'riyals follow the dollar peg: 20 g at 3.75 a dollar'); ok(drive.asked.includes('/price/XAU'), 'asked in dollars'); await close();
-  await p.evaluate(() => { location.hash = 'accounts'; }); await p.waitForSelector('#worth'); ok(await p.evaluate(() => { const t = document.querySelector('#worth').innerText; return /SAR/.test(t) && /Assets/.test(t); }), 'the net worth card shows assets per currency');
+  await p.evaluate(() => { location.hash = 'accounts'; }); await p.waitForSelector('[data-act=add-account]'); ok(await p.evaluate(() => { const o = insightsData().others.SAR; return !!o && o.cash > 0; }), 'Insights counts assets in each currency');
   eq(await p.evaluate(() => { const d = insightsData(); return [d.assets === assetsValue('INR'), d.netWorth === balanceOf('INR') + assetsValue('INR'), d.series[d.series.length - 1].v === d.netWorth]; }), [true, true, true], 'Insights agrees, line included');
 
   console.log('Deleting, backup, sync and bad data');

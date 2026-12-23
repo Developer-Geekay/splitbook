@@ -60,15 +60,6 @@ function sharedPosition() {
 }
 
 /* ───────────────────────── on the Money screen ───────────────────────── */
-function netWorthCard() {
-  const shared = sharedPosition(), all = [...new Set([...currencies(), ...Object.keys(shared)])];
-  const rows = all.map(c => {
-    const dues = cardDues(c), have = balanceOf(c) + dues, o = owingTotals(c), s = shared[c] || { owed: 0, owe: 0 }, owed = o.lent + s.owed, owe = o.borrowed + s.owe + dues, held = assetsValue(c), others = heldWith().tot[c] || 0, worth = have + held + owed - owe + others;
-    const parts = owed || owe || held || others ? [[T('Accounts'), money(have, c)], held && [T('Assets'), fmt(held, c)], others && [T('Held with friends and family'), money(others, c)], owed && [T('Owed to you'), fmt(owed, c)], owe && [T('Liabilities'), fmt(owe, c)]].filter(Boolean) : [];
-    return `<div class="worth"><div class="bal-top"><b>${esc(c)}</b><span class="${worth < 0 ? 'neg' : ''}">${money(worth, c)}</span></div>${parts.length ? `<small class="muted">${parts.map(([k, v]) => `<span>${esc(k)} ${esc(v)}</span>`).join(' · ')}</small>` : ''}</div>`;
-  });
-  return `<div class="sec-h">${eT('Net worth')}</div><div class="card pad" id="worth">${rows.join('')}</div>`;
-}
 const dueText = r => r.overdue ? Tn(-r.daysLeft, 'Overdue by {n} day', 'Overdue by {n} days') : r.daysLeft === 0 ? T('Due today') : T('Due {date}', { date: shortDate(r.due) });
 function owingRow(r) {
   const bought = r.side === 'borrowed' && assetList().find(a => a.loanId === r.id);

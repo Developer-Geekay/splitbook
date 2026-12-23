@@ -66,3 +66,7 @@ Sentence case everywhere ("Add a reminder", not "Add A Reminder"). Say what the 
 ## Contact details and sending
 - A person's WhatsApp and email show as small `.reach` icons on the list and as `.cchip` chips on their card. A person with none shows a dashed "Add contact details" chip.
 - A reminder or closure statement opens `sendSheet` (a bottom layer): the message is editable text, then one row per number or email (WhatsApp via wa.me, email via mailto), then Share and Copy. SplitBook never sends anything itself.
+
+## Budget
+- A limit per spending category per month, kept as a setting (`budget:<currency>:<category>`). The bar is `pos` under 80%, `warn` from 80%, `neg` over the limit (`.bar i.warn`).
+- Insights leads with the check-up, then the budget card, then where the money goes. A category row there, and "See entries" on a budget, open Transactions filtered to that category and month.

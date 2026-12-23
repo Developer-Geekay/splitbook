@@ -28,9 +28,9 @@ const views = ['', 'transactions', 'accounts', 'insights', 'books', 'book/trip',
       return { left: Math.round(n.left), w: Math.round(n.width), full: n.height >= innerHeight - 1, stacked: i.every((t, k) => !k || t > i[k - 1]), brand: getComputedStyle(document.querySelector('.nav-brand')).display !== 'none' };
     });
     ok(rail.left === 0 && rail.w > 150 && rail.w < 300 && rail.full && rail.stacked && rail.brand, `${w}px: navigation is a left rail with the brand and stacked items ${JSON.stringify(rail)}`);
-    await p.evaluate(() => { location.hash = 'accounts'; }); await p.waitForTimeout(200);
+    await p.evaluate(() => { location.hash = 'insights'; }); await p.waitForTimeout(400);
     const cols = await p.evaluate(() => [...document.querySelectorAll('.flow > .blk')].map(e => Math.round(e.getBoundingClientRect().left)));
-    ok(new Set(cols).size === 2, `${w}px: Money blocks flow into two columns ${JSON.stringify(cols)}`);
+    ok(new Set(cols).size === 2, `${w}px: Insights blocks flow into two columns ${JSON.stringify(cols)}`);
     await p.evaluate(() => { location.hash = 'transactions'; }); await p.waitForTimeout(200);
     ok(await p.isVisible('.summary'), `${w}px: Transactions shows its summary panel`);
     await p.evaluate(() => { location.hash = ''; }); await p.waitForTimeout(150); await p.keyboard.press('n'); await p.waitForSelector('.overlay .sheet');

@@ -44,7 +44,7 @@ function render() {
     ? { value: old.value, focus: document.activeElement === old, from: old.selectionStart, to: old.selectionEnd } : null;
   renderedDay = isoDay(Date.now());
   cached(() => {
-    try { app.innerHTML = S.ui.view === 'book' ? bookView() : ({ transactions: transactionsView, accounts: accountsView, assets: assetsView, liabilities: liabilitiesView, insights: insightsView, books: booksView, subscriptions: subscriptionsView, people: peopleView, guide: guideView, notifications: notificationsView, settings: settingsView }[S.ui.view] || homeView)(); }
+    try { app.innerHTML = S.ui.view === 'book' ? bookView() : ({ transactions: transactionsView, accounts: accountsView, assets: assetsView, liabilities: liabilitiesView, insights: insightsView, books: booksView, subscriptions: subscriptionsView, people: peopleView, budget: budgetView, guide: guideView, notifications: notificationsView, settings: settingsView }[S.ui.view] || homeView)(); }
     catch (e) { console.error('render', e); app.innerHTML = `<div class="empty"><div class="ico">${icon('alert')}</div><b>${eT("Something went wrong")}</b><p>${eT("Your data is safe on this device")}.</p><button class="btn sm" onclick="location.hash='';location.reload()">${eT("Reload")}</button></div>`; }
     app.classList.toggle('with-nav', !!app.querySelector('.nav')); app.dataset.view = S.ui.view;
     fitAmounts(); moveDock();
@@ -83,14 +83,14 @@ const topBar = (title, back, action = '', gear) => `<header class="top">${back ?
   ${gear === null ? '' : gear ? `<button class="iconbtn" data-act="${gear[0]}" aria-label="${esc(gear[1])}">${icon('gear')}</button>` : bellBtn()}</header>`;
 /* On a phone: a floating dock for the four main screens, with Add beside it. On a wide screen the same markup is a side rail,
    with the name on top. `sub` is for screens that are not one of the four (a book, the books list): the rail shows there, the dock does not. */
-const NAV_ORDER = ['home', 'transactions', 'insights', 'accounts', 'assets', 'liabilities', 'subscriptions', 'people'];   // the side rail lists all of them; the phone dock has the first three and More
-const MORE_PAGES = ['accounts', 'assets', 'liabilities', 'subscriptions', 'people', 'guide', 'settings', 'notifications'];
+const NAV_ORDER = ['home', 'transactions', 'insights', 'budget', 'accounts', 'assets', 'liabilities', 'subscriptions', 'people'];   // the side rail lists all of them; the phone dock has the first three and More
+const MORE_PAGES = ['budget', 'accounts', 'assets', 'liabilities', 'subscriptions', 'people', 'guide', 'settings', 'notifications'];
 const navAt = v => { const i = NAV_ORDER.indexOf(v), wide = window.matchMedia && matchMedia('(min-width:900px)').matches; return wide ? i : i >= 0 && i < 3 ? i : 3; };
 let dockX = 0, dockW = 0;                                 // where the highlight was drawn last, so that it can glide from there
 function navBar(on, sub) {
   const item = (view, ico, label, cls = '') => `<button class="nav-i ${cls} ${on === view ? 'on' : ''}" data-act="nav" data-v="${view}" ${on === view ? 'aria-current="page"' : ''}>${icon(ico)}<span>${esc(label)}</span></button>`;
   return `<nav class="nav${sub ? ' sub' : ''}" aria-label="SplitBook"><span class="nav-brand"><img src="icons/icon-192.png" alt="" width="32" height="32">SplitBook</span><div class="dock" data-at="${navAt(on)}" style="--x:${dockX}px;--w:${dockW}px"><i class="dock-ind" aria-hidden="true"></i>
-    ${item('home', 'home', T('Home'))}${item('transactions', 'list', T('Transactions'))}${item('insights', 'chart', T('Insights'))}${item('accounts', 'wallet', T('Accounts'), 'nav-d')}${item('assets', 'trend', T('Assets'), 'nav-d')}${item('liabilities', 'loan', T('Liabilities'), 'nav-d')}${item('subscriptions', 'repeat', T('Subscriptions'), 'nav-d')}${item('people', 'user', T('Friends & family'), 'nav-d')}<button class="nav-i nav-m ${MORE_PAGES.includes(on) ? 'on' : ''}" data-act="more" aria-haspopup="dialog">${icon('more')}<span>${eT('More')}</span></button></div>
+    ${item('home', 'home', T('Home'))}${item('transactions', 'list', T('Transactions'))}${item('insights', 'chart', T('Insights'))}${item('budget', 'percent', T('Budget'), 'nav-d')}${item('accounts', 'wallet', T('Accounts'), 'nav-d')}${item('assets', 'trend', T('Assets'), 'nav-d')}${item('liabilities', 'loan', T('Liabilities'), 'nav-d')}${item('subscriptions', 'repeat', T('Subscriptions'), 'nav-d')}${item('people', 'user', T('Friends & family'), 'nav-d')}<button class="nav-i nav-m ${MORE_PAGES.includes(on) ? 'on' : ''}" data-act="more" aria-haspopup="dialog">${icon('more')}<span>${eT('More')}</span></button></div>
     <button class="nav-i nav-guide ${on === 'guide' ? 'on' : ''}" data-act="nav" data-v="guide" ${on === 'guide' ? 'aria-current="page"' : ''}>${icon('book')}<span>${eT('Guide')}</span></button>
     <button class="nav-i nav-set ${on === 'settings' ? 'on' : ''}" data-act="nav" data-v="settings" ${on === 'settings' ? 'aria-current="page"' : ''}>${icon('gear')}<span>${eT('Settings')}</span></button>
     ${sub ? '' : `<button class="fab" data-act="${on === 'transactions' || on === 'accounts' ? 'add-mine' : 'quick-add'}" aria-label="${eT('Add')}" title="${eT('Add')} (N)">${icon('plus')}<span class="fab-t">${eT('Add')}</span><kbd>N</kbd></button>`}</nav>${window.SB_VOICE_BUTTON && !sub ? `<div class="fabs"><button class="micfab" data-act="voice" aria-label="${eT('Add by voice')}">🎤</button></div>` : ''}`;
@@ -254,11 +254,12 @@ function rangeLabel(range) {
 }
 /* Free text, an amount range and "all currencies" for the Transactions screen. Words must all be found in the description, note, account, category,
    who paid, the amount or the date. Amounts are typed in whole units (1,500) and compared in each entry's own currency. */
-const txFiltered = () => !!(S.ui.q || S.ui.min || S.ui.max);
+const txFiltered = () => !!(S.ui.q || S.ui.min || S.ui.max || (S.ui.cats && S.ui.cats.length));
 function txMatches(e) {
   const major = e.amount / factor(entryCur(e) || 'INR');
   if (S.ui.min && major < S.ui.min - 1e-9) return false;
   if (S.ui.max && major > S.ui.max + 1e-9) return false;
+  if (S.ui.cats && S.ui.cats.length && !S.ui.cats.includes(e.cat)) return false;
   if (!S.ui.q) return true;
   const cur = entryCur(e), to = e.toAccountId && accountById(e.toAccountId), b = S.doc.books[e.bookId];
   const text = [entryText(e), e.bookId === PERSONAL_ID ? accountName(accountOf(e)) : b && b.name, to && accountName(to), catName(e.cat), pname(e.paidBy), e.with && pname(e.with), cur && toInput(e.amount, cur), fmt(e.amount, cur || 'INR'), e.date, fullDate(e.date)].filter(Boolean).join(' ').toLowerCase();
@@ -278,6 +279,7 @@ function transactionsView() {
     : accountList().length > 1 ? `<span class="tag">${eT('All accounts')}</span>` : '')
     + (who ? `<button class="tag on" data-act="clear-with" aria-label="${eT('Clear')}: ${esc(pname(who))}"><span>↔ ${esc(pname(who))}</span>${icon('close')}</button>` : '')
     + (S.ui.q ? `<button class="tag on" data-act="clear-q" aria-label="${eT('Clear')}: ${esc(S.ui.q)}"><span>${icon('search')} “${esc(S.ui.q)}”</span>${icon('close')}</button>` : '')
+    + (S.ui.cats && S.ui.cats.length ? `<button class="tag on" data-act="clear-cats" aria-label="${eT('Clear')}: ${esc(S.ui.cats.map(catName).join(', '))}"><span>${S.ui.cats.length === 1 ? glyph(S.ui.cats[0]) + ' ' + esc(catName(S.ui.cats[0])) : esc(Tn(S.ui.cats.length, '{n} category', '{n} categories'))}</span>${icon('close')}</button>` : '')
     + (S.ui.min || S.ui.max ? `<button class="tag on" data-act="clear-amt" aria-label="${eT('Clear')}: ${esc(amountTag(cur, every))}"><span>${esc(amountTag(cur, every))}</span>${icon('close')}</button>` : '')
     + (days ? `<button class="tag on" data-act="clear-range" aria-label="${eT('Clear')}: ${esc(rangeLabel(S.ui.range))}"><span>${esc(rangeLabel(S.ui.range))}</span>${icon('close')}</button>` : '');
   const bar = choice ? `<div class="toolbar"><div class="tags">${showing}</div>${toolBtn('filter', 'filter', T('Filter'))}</div>` : '';
@@ -299,12 +301,18 @@ function txSummary(list, cur, only, days) {
     ${top.length ? `<div class="card pad"><div class="lbl">${eT('Where it went')}</div>${top.map(([k, v]) => `<div class="sum-cat"><div class="bal-top"><b>${esc(k)}</b><span>${fmt(v, cur)}</span></div><div class="bar"><i class="neg" style="width:${v / max * 100}%"></i></div></div>`).join('')}</div>` : ''}</aside>`;
 }
 
+/* The categories that entries actually use, most used first (so the filter lists a few chips, not the whole catalogue). */
+function usedCats() {
+  const n = {}; for (const e of live('entries')) if (e.cat && catName(e.cat)) n[e.cat] = (n[e.cat] || 0) + 1;
+  for (const c of S.ui.cats || []) n[c] = n[c] || 0;
+  return Object.keys(n).sort((a, b) => n[b] - n[a]).map(c => [c, catName(c)]);
+}
 /* Everything the Transactions screen can be narrowed by, in one form. Choices are drafts until Apply; Clear removes them all. */
 function filterSheet() {
   const o = openSheet('<div id="flt"></div>'), root = $('#flt', o);
   const only0 = accountById(S.ui.acc), r0 = S.ui.range || null, every0 = !S.ui.oneCur && !only0 && currencies().length > 1;
   const D = { cur: every0 ? '' : only0 ? only0.currency : viewCurrency(), acc: only0 ? only0.id : '', who: S.ui.with || '', kind: r0 ? r0.kind : '', from: r0 && r0.kind === 'custom' ? r0.from || '' : '', to: r0 && r0.kind === 'custom' ? r0.to || '' : '',
-    q: S.ui.q || '', min: S.ui.min ? String(S.ui.min) : '', max: S.ui.max ? String(S.ui.max) : '' };            // cur '' means every currency
+    q: S.ui.q || '', min: S.ui.min ? String(S.ui.min) : '', max: S.ui.max ? String(S.ui.max) : '', cats: [...(S.ui.cats || [])] };            // cur '' means every currency
   const pull = () => { for (const [k, id] of [['q', 'fq'], ['min', 'fmin'], ['max', 'fmax'], ['from', 'ff'], ['to', 'ft']]) { const i = $('#' + id, root); if (i) D[k] = i.value; } };
   const draw = () => {
     const cur = D.cur, curs = currencies();
@@ -312,6 +320,7 @@ function filterSheet() {
     root.innerHTML = `<div class="sh-head"><h2>${eT('Filter')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
       <label class="field"><span>${eT('Search')}</span><input id="fq" value="${esc(D.q)}" placeholder="${eT('Description, note, account or amount')}" autocomplete="off" autocapitalize="off"></label>
       <div class="lbl">${eT('Amount')}</div><div class="row2"><label class="field"><span>${eT('From')}</span><input id="fmin" inputmode="decimal" autocomplete="off" value="${esc(D.min)}" placeholder="0"></label><label class="field"><span>${eT('To')}</span><input id="fmax" inputmode="decimal" autocomplete="off" value="${esc(D.max)}" placeholder="${eT('No limit')}"></label></div>
+      ${usedCats().length ? `<div class="lbl">${eT('Category')}</div><div class="pcs">${usedCats().map(([c, l]) => `<button class="pc ${D.cats.includes(c) ? 'on' : ''}" data-x="fcat" data-v="${esc(c)}" aria-pressed="${D.cats.includes(c)}">${glyph(c)}<span class="pn">${esc(l)}</span></button>`).join('')}</div>` : ''}
       ${curs.length > 1 ? `<div class="lbl">${eT('Currency')}</div><div class="pcs">${[['', T('All')], ...curs.map(c => [c, c])].map(([c, l]) => `<button class="pc ${c === cur ? 'on' : ''}" data-x="fcur" data-v="${c}" aria-pressed="${c === cur}">${esc(l)}</button>`).join('')}</div>` : ''}
       <div class="lbl">${eT('Accounts')}</div><div class="pcs">${chip('', T('All'), '')}${accountList().filter(a => !cur || a.currency === cur).map(a => chip(a.id, cur ? accountName(a) : accountLabel(a), typeIcon(a.type))).join('')}</div>
       ${hasPersonMoney() ? `<div class="lbl">${eT('With')}</div><div class="pcs">${[['', T('All')], ...peopleWithMoney().map(p => [p.id, p.name])].map(([i, l]) => `<button class="pc ${D.who === i ? 'on' : ''}" data-x="fwith" data-v="${esc(i)}" aria-pressed="${D.who === i}"><span class="pn">${esc(i ? '↔ ' + l : l)}</span></button>`).join('')}</div>` : ''}
@@ -328,7 +337,7 @@ function filterSheet() {
     let range = null;
     if (D.kind === 'custom') { let from = D.from, to = D.to; if (from && to && from > to) [from, to] = [to, from]; if (from || to) range = { kind: 'custom', from, to }; }
     else if (D.kind) range = { kind: D.kind };
-    S.ui.acc = D.acc || null; S.ui.with = D.who || null; S.ui.range = range; S.ui.q = D.q.trim(); S.ui.min = lo || null; S.ui.max = hi || null; leave();
+    S.ui.acc = D.acc || null; S.ui.with = D.who || null; S.ui.range = range; S.ui.q = D.q.trim(); S.ui.cats = D.cats; S.ui.min = lo || null; S.ui.max = hi || null; leave();
   };
   draw();
   root.addEventListener('keydown', e => { if (e.key === 'Enter' && ['fq', 'fmin', 'fmax', 'ff', 'ft'].includes(e.target.id)) { e.preventDefault(); apply(); } });
@@ -336,18 +345,19 @@ function filterSheet() {
     const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x, v = t.dataset.v;
     if (x === 'close') return closeSheet();
     if (x === 'fapply') return apply();
-    if (x === 'fclear') { S.ui.acc = null; S.ui.with = null; S.ui.range = null; S.ui.q = ''; S.ui.min = S.ui.max = null; S.ui.oneCur = false; return leave(); }
+    if (x === 'fclear') { S.ui.acc = null; S.ui.with = null; S.ui.range = null; S.ui.q = ''; S.ui.cats = []; S.ui.min = S.ui.max = null; S.ui.oneCur = false; return leave(); }
     pull();
     if (x === 'fcur') { D.cur = v; if (D.acc && v && (accountById(D.acc) || {}).currency !== v) D.acc = ''; }
     else if (x === 'facc') { D.acc = v; if (v && !D.cur) D.cur = (accountById(v) || {}).currency || ''; }
     else if (x === 'fwith') D.who = v;
+    else if (x === 'fcat') D.cats = D.cats.includes(v) ? D.cats.filter(c => c !== v) : [...D.cats, v];
     else if (x === 'frange') D.kind = v;
     draw();
   });
 }
 
 function accountsView() {
-  return `${topBar(eT('Accounts'), false, toolBtn('add-account', 'plus', T('Add account')))}<main><div class="flow">${blk(netWorthCard())}${blk(`<div class="sec-row"><h2>${eT('Accounts')}</h2></div>${accountsTab()}`)}${blk(peopleSection())}</div></main>${navBar('accounts')}`;
+  return `${topBar(eT('Accounts'), false, toolBtn('add-account', 'plus', T('Add account')))}<main><div class="flow">${blk(`<div class="sec-row"><h2>${eT('Accounts')}</h2></div>${accountsTab()}`)}</div></main>${navBar('accounts')}`;
 }
 function assetsView() {
   return `${topBar(eT('Assets'), false, toolBtn('add-asset', 'plus', T('Add asset')))}<main><div class="flow">${blk(assetSection())}${blk(owingSection('lent'))}</div></main>${navBar('assets')}`;
