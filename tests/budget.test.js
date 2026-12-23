@@ -71,7 +71,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   await p.click('[data-act=bmonth][data-v="-1"]'); await p.waitForTimeout(150);
   ok(/Food/.test(await p.innerText('.budget-row:has-text("Food")')) && /₹3,000\.00/.test(await p.innerText('.budget-row:has-text("Food")')), 'an earlier month shows what was spent then');
   await p.evaluate(() => { location.hash = ''; }); await p.waitForTimeout(150);
-  await p.click('[data-act=more]'); ok(!!(await p.$('.more-list [data-x=budget]')), 'Budget is in the More menu'); await p.keyboard.press('Escape');
+  await p.click('[data-act=more]'); ok(!await p.$('.more-list [data-x=budget]'), 'Budget is not in the More menu, it opens from Insights'); await p.keyboard.press('Escape');
 
   console.log('Insights');
   await p.evaluate(() => { location.hash = 'insights'; }); await p.waitForSelector('.check');

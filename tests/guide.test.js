@@ -18,11 +18,12 @@ const pageFits = () => { const w = innerWidth, bad = [];
   const dev = async o => { const d = await newDevice(b, URL, makeDrive(), o); d.p.on('pageerror', e => errors.push(e.message)); return d; };
   const { p } = await dev({ width: 390, height: 844 });
 
-  console.log('The entry in the More menu');
+  console.log('The entry in Settings');
   await p.click('.dock [data-act=more]'); await p.waitForSelector('.more-list');
-  ok(await p.$$eval('.more-list .cur-row b', e => e.map(x => x.textContent)).then(r => r.includes('Guide')), 'the More menu has a Guide row');
-  eq(await p.$$eval('.more-list .cur-row', e => e.map(x => x.dataset.x).slice(-2)), ['guide', 'settings'], 'it sits just before Settings');
-  await p.click('.more-list [data-x=guide]'); await p.waitForSelector('.guide .gcard');
+  ok(await p.$$eval('.more-list .cur-row b', e => e.map(x => x.textContent)).then(r => !r.includes('Guide')), 'the More menu has no Guide row');
+  await p.click('.more-list [data-x=settings]'); await p.waitForSelector('.settings');
+  ok(/Guide/.test(await p.innerText('.settings')), 'Settings has a Guide row');
+  await p.click('.settings [data-v=guide]'); await p.waitForSelector('.guide .gcard');
   ok(await p.evaluate(() => location.hash === '#guide' && document.querySelector('.dock .nav-m').classList.contains('on')), 'Guide opens, and More stays highlighted');
 
   console.log('The list of topics');
@@ -82,11 +83,9 @@ const pageFits = () => { const w = innerWidth, bad = [];
 
   console.log('On a laptop');
   const L = (await dev({ width: 1280, height: 800 })).p;
-  ok(await L.isVisible('.nav .nav-guide') && /Guide/.test(await L.innerText('.nav .nav-guide')), 'the sidebar has Guide');
-  const [g, s] = await L.evaluate(() => [...document.querySelectorAll('.nav .nav-guide, .nav .nav-set')].map(e => Math.round(e.getBoundingClientRect().top)));
-  ok(g < s, 'it sits just above Settings');
-  await L.click('.nav .nav-guide'); await L.waitForSelector('.guide .gcard');
-  ok(await L.evaluate(() => location.hash === '#guide' && document.querySelector('.nav-guide').classList.contains('on') && !document.querySelector('.dock .nav-i.on:not(.nav-m)')), 'it opens the Guide and is highlighted');
+  ok(!await L.$('.nav .nav-guide'), 'the sidebar has no separate Guide');
+  await L.click('.nav .nav-set'); await L.waitForSelector('.settings'); await L.click('.settings [data-v=guide]'); await L.waitForSelector('.guide .gcard');
+  ok(await L.evaluate(() => location.hash === '#guide' && document.querySelector('.nav-set').classList.contains('on') && !document.querySelector('.dock .nav-i.on:not(.nav-m)')), 'it opens the Guide from Settings and Settings stays highlighted');
   ok(!(await L.isVisible('.dock .nav-m')), 'there is no More button here');
   await L.click('[data-act=open-guide][data-v=insights]'); await L.waitForSelector('.gshots img');
   await L.waitForFunction(() => [...document.querySelectorAll('.gshots img')].every(i => i.complete && i.naturalWidth > 0));
