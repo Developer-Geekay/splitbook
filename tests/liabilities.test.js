@@ -29,7 +29,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   ok(R.sum === R.net && R.last === R.net, 'net worth is still the sum of its parts, and the chart ends on it');
   const text = await p.innerText('#liabs');
   ok(/Loans/.test(text) && /Bike loan/.test(text) && /Credit card dues/.test(text) && /Visa/.test(text) && /Ravi/.test(text) && !/Old card/.test(text), 'the card lists each one under its heading');
-  await p.evaluate(() => { location.hash = 'accounts'; }); await p.waitForSelector('#worth'); ok(/Liabilities/.test(await p.innerText('#worth')), 'the Money net worth line is called Liabilities'); await p.evaluate(() => { location.hash = 'liabilities'; }); await p.waitForSelector('#liabs');
+  await p.evaluate(() => { location.hash = 'accounts'; }); await p.evaluate(() => { location.hash = 'insights'; }); await p.waitForSelector('.hero'); ok(/Liabilities/.test(await p.innerText('.hero')), 'the Insights net worth line is called Liabilities'); await p.evaluate(() => { location.hash = 'liabilities'; }); await p.waitForSelector('#liabs');
   await p.click('#liabs [data-act=open-account][data-id=card]').catch(() => {}); await p.waitForTimeout(300);
   eq(await p.evaluate(() => [S.ui.acc, location.hash]), ['card', '#transactions'], 'a card row opens that account\'s transactions');
   /* a loan on an asset: the asset shows what is left to pay and what is really yours; net worth does not move */

@@ -3,7 +3,7 @@
 
 /* The fourth tab on a phone: the screens and settings that are not used every day. */
 function moreSheet() {
-  const rows = [['accounts', 'wallet', T('Accounts'), T('Banks, cards, cash and net worth')], ['assets', 'trend', T('Assets'), T('What you own, investments and money lent')],
+  const rows = [['budget', 'percent', T('Budget'), T('Monthly limits for your spending')], ['accounts', 'wallet', T('Accounts'), T('Banks, cards, cash and net worth')], ['assets', 'trend', T('Assets'), T('What you own, investments and money lent')],
     ['liabilities', 'loan', T('Liabilities'), T('Loans, EMIs, borrowed money and card dues')], ['subscriptions', 'repeat', T('Subscriptions'), T('Recurring payments')],
     ['people', 'user', T('Friends & family'), T('Money held with people')],
     ['guide', 'book', T('Guide'), T('Step by step help')], ['settings', 'gear', T('Settings'), T('Account, appearance, notifications, backup')]];

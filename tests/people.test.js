@@ -46,10 +46,10 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   eq(await p.evaluate(() => heldWith().tot), { INR: 3000000 }, 'what is held with them goes down');
 
   console.log('Net worth and the Money screen');
-  await p.evaluate(() => { location.hash = 'accounts'; }); await p.waitForSelector('#worth');
-  const worth = await p.innerText('#worth'); ok(/Held with friends and family/.test(worth) && /30,000/.test(worth), 'money held is counted in net worth, with its own line');
+  await p.evaluate(() => { location.hash = 'accounts'; }); await p.evaluate(() => { location.hash = 'insights'; }); await p.waitForSelector('.hero');
+  const worth = await p.innerText('.hero'); ok(/Held with friends and family/.test(worth) && /30,000/.test(worth), 'money held is counted in net worth, with its own line');
   eq(await p.evaluate(() => { const c = 'INR'; return balanceOf(c) + heldWith().tot[c]; }), 10000000, 'accounts plus held equals what you started with');
-  const sec = await p.innerText('.blk:has([data-act=open-person])'); ok(/Friends & family/.test(sec) && /Dilip/.test(sec) && /Family/.test(sec) && /2 transfers/.test(sec) && /30,000/.test(sec), 'Money lists the person with what is held and the transfer count');
+  await p.evaluate(() => { location.hash = 'people'; }); await p.waitForSelector('.prow'); const sec = await p.innerText('main'); ok(/Dilip/.test(sec) && /family/i.test(sec) && /2 transfers/.test(sec) && /30,000/.test(sec), 'Friends & family lists the person with what is held and the transfer count');
 
   console.log('Filtering by person');
   await p.click('[data-act=open-person]'); await p.waitForSelector('.person-card');

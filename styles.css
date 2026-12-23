@@ -860,3 +860,7 @@ input,select,textarea,button{font-family:inherit}
 .cchip:focus-visible{outline:none;box-shadow:0 0 0 2px var(--brand)}
 .loanrow{padding-bottom:10px;border-top:1px solid var(--ovl)}.loanrow:first-of-type{border-top:0}.loanrow>.btn{margin:0 0 2px}.loanrow .btn .ic{width:15px;height:15px;vertical-align:-3px}
 .picker .clist.sendlist{max-height:none;overflow:visible}
+.bar i.warn{background:var(--warn)}
+.budget-empty{display:grid;gap:10px;justify-items:center;text-align:center;padding:26px 18px}.budget-empty .ci{width:48px;height:48px;border-radius:16px;background:var(--soft);display:grid;place-items:center;color:var(--brand)}.budget-empty .btns{display:grid;gap:10px;width:100%}
+.budget-big{margin:6px 0 10px}.budget-big small{display:block;color:var(--muted);font-weight:650}.budget-big b{font-size:32px;font-weight:800}.budget-line{margin-top:8px}
+.budget-row{width:100%;text-align:left}.budget-other{margin-top:10px}
