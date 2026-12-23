@@ -83,7 +83,7 @@ const notes = p => p.evaluate(() => window.__notes.map(n => n.title));
   console.log('Settings');
   await p.evaluate(() => { S.meta.notif = { on: true }; S.meta.theme = undefined; location.hash = 'settings'; });
   await p.waitForSelector('.settings .fold');
-  eq(await p.$$eval('.fold-h b', e => e.map(x => x.textContent)), ['Account', 'Appearance', 'Notifications', 'Common'], 'four sections');
+  eq(await p.$$eval('.fold-h b', e => e.map(x => x.textContent)), ['Account', 'Appearance', 'Notifications', 'Common', 'Guide'], 'four sections and the Guide row');
   eq(await p.$$eval('.fold.open', e => e.length), 1, 'one is open at a time');
   ok(await p.evaluate(() => [...document.querySelectorAll('.foot a')].map(a => a.getAttribute('href')).join() === 'about.html,privacy.html' && !document.querySelector('.fold-b .foot')), 'About and Privacy are two links at the bottom, outside the sections');
   await p.click('.fold-h[data-v=appearance]');
