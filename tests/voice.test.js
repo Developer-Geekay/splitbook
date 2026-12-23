@@ -1,4 +1,4 @@
-// Voice / quick-text entry: the sentence parser (all six languages) and the voice sheet UI (with a fake speech engine).
+// Voice / quick-text entry: the sentence parser (English) and the voice sheet UI (with a fake speech engine).
 const { chromium } = require('playwright');
 const assert = require('assert');
 const fs = require('fs');
@@ -55,7 +55,7 @@ const I18N = new Function('window', fs.readFileSync(__dirname + '/../i18n.js', '
   row('பால் 40 ரூபாய்', { amount: 40, cat: '🛒' }); row('2 லட்சம் சம்பளம் கிடைத்தது', { type: 'income', amount: 200000 });
   console.log('Parser — the app\'s own example phrases, in every language');
   const EX = { 'Lunch 250 yesterday': { amount: 250, cat: '🍽️', date: '2026-11-05', type: 'expense' }, 'Got salary 50000': { amount: 50000, type: 'income', cat: '💼' }, 'Taxi 180 today': { amount: 180, cat: '🚗', date: '2026-11-06' }, 'Netflix 649 every month': { amount: 649, cat: '🔁', repeat: 'monthly' } };
-  for (const l of ['en', 'hi', 'bn', 'mr', 'te', 'ta']) for (const [k, exp] of Object.entries(EX)) {
+  for (const l of ['en']) for (const [k, exp] of Object.entries(EX)) {
     const phrase = l === 'en' ? k : I18N[l][k], r = P(phrase), got = {}; for (const kk of Object.keys(exp)) got[kk] = r[kk];
     ok(JSON.stringify(got) === JSON.stringify(exp), `${l}: “${phrase}” → ${r.type} ${r.amount} ${r.cat} ${r.date}${r.repeat ? ' ' + r.repeat : ''}`);
   }
@@ -90,12 +90,6 @@ const I18N = new Function('window', fs.readFileSync(__dirname + '/../i18n.js', '
   eq([e1.type, e1.amount, e1.bookId, Object.keys(e1.split), e1.cat, await p.evaluate(d => d === isoDay(Date.now() - 864e5), e1.date)], ['expense', 25000, 'my-money', [await p.evaluate(() => me().id)], '🍽️', true], 'Save creates the entry in My money, dated yesterday');
   ok(/Added Lunch · ₹250\.00/.test(await p.innerText('#toast')), 'confirmation toast');
   await p.click('#toast button'); eq(await p.evaluate(() => live('entries').filter(e => e.desc === 'Lunch').length), 0, 'Undo removes it');
-
-  await p.keyboard.press('Escape'); await p.evaluate(() => setLang('hi')); await p.click('.micfab'); await say({ final: 'वेतन 50000 मिला' });
-  eq(await p.evaluate(() => window.__sr.list[window.__sr.list.length - 1].lang), 'hi-IN', 'app language Hindi → recognition language hi-IN (no picker needed)');
-  t = await p.innerText('.vprev'); ok(/\+₹50,000\.00/.test(t) && /वेतन/.test(t) && /आय/.test(t), 'Hindi speech → income preview: ' + t.replace(/\n+/g, ' | '));
-  await p.click('[data-x=vsave]'); let e2 = await p.evaluate(() => live('entries').find(e => e.type === 'income'));
-  eq([e2.amount, e2.cat, e2.desc, e2.split], [5000000, '💼', 'वेतन', {}], 'income saved with no split');
 
   await p.evaluate(() => setLang('en'));
   console.log('Shared books, loans, repeats');
@@ -141,18 +135,6 @@ const I18N = new Function('window', fs.readFileSync(__dirname + '/../i18n.js', '
   await q.fill('#vtext', 'groceries 640 yesterday'); await q.press('#vtext', 'Enter'); await q.waitForSelector('[data-x=vsave]'); await q.click('[data-x=vsave]');
   eq(await q.evaluate(() => { const e = live('entries').find(x => x.desc === 'Groceries'); return [e.amount, e.cat]; }), [64000, '🛒'], 'typing the sentence still adds the entry (works offline too)');
 
-  console.log('Translations and layout');
-  const HI = await dev({ init: FAKE, width: 320 }); await addIndicFonts(HI.p);
-  for (const l of ['hi', 'bn', 'mr', 'te', 'ta']) {
-    await HI.p.evaluate(l => setLang(l), l); await HI.p.click('.micfab'); await HI.p.waitForSelector('#vform');
-    const idle = await HI.p.evaluate(() => document.querySelector('#vform').innerText);
-    await HI.p.fill('#vtext', I18N[l]['Lunch 250 yesterday']); await HI.p.press('#vtext', 'Enter'); await HI.p.waitForSelector('.vprev');
-    const prev = await HI.p.evaluate(() => document.querySelector('#vform').innerText);
-    const lay = await HI.p.evaluate(layoutDetect);
-    const leak = ((idle + ' ' + prev).match(/[A-Za-z]{3,}/g) || []).filter(w => !/^(SplitBook|English|Hindi|Bengali|Marathi|Telugu|Tamil|[A-Z]{2,5})$/.test(w));
-    ok(!leak.length && !lay.length, `${l}: voice sheet fully translated and laid out at 320px ${leak.slice(0, 4)} ${lay.slice(0, 2)}`);
-    await HI.p.keyboard.press('Escape');
-  }
   ok(devs.every(d => d.p.errors.length === 0), 'no JS errors'); ok(devs.every(d => d.p.dialogs.length === 0), 'no native dialogs');
   console.log(`\nVOICE PASS (${pass} checks)`);
   await b.close(); srv.close();

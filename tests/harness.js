@@ -108,4 +108,8 @@ async function closeAttach(p) { if (await p.$('.layer #rcsheet')) { await p.clic
 async function pick(p, row, value) { await p.click('[data-x=' + row + ']'); await p.click('.layer .picker [data-v="' + value + '"]'); }
 /* The Settings page, with one section open (account, appearance, notifications or common). */
 async function openSettings(p, fold = 'common') { await p.evaluate(f => { location.hash = 'settings/' + f; route(); }, fold); await p.waitForSelector('.fold.open .fold-b'); }
-module.exports = { exchange, backup, restore, openSettings, more, pick, attach, closeAttach, makeDrive, newDevice, signIn, addIndicFonts, layoutDetect, skipSetup, appSource, addDemoData };
+/* A lend or loan's sheet keeps the rare actions in its ⋯ menu: open it and choose one (more, link, forgive, edit, del). */
+const ownMenu = async (p, v) => { await p.click('#oview [data-x=menu]'); await p.click('.picker [data-v="' + v + '"]'); };
+/* Type who a lend or loan is with: through "Add a new person" when the form shows the person picker. */
+const ownWho = async (p, name) => { if (!await p.$('#o-name')) { await p.click('.overlay [data-x=person]'); await p.click('.picker [data-v=__new]'); } await p.fill('#o-name', name); };
+module.exports = { ownWho, ownMenu, exchange, backup, restore, openSettings, more, pick, attach, closeAttach, makeDrive, newDevice, signIn, addIndicFonts, layoutDetect, skipSetup, appSource, addDemoData };

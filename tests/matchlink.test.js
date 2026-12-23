@@ -2,7 +2,7 @@
 // and a person's page shows what was lent to or borrowed from them, with their mobile and email.
 const { chromium } = require('playwright');
 const { start } = require('./serve');
-const { makeDrive, newDevice } = require('./harness');
+const { makeDrive, newDevice, ownMenu, ownWho } = require('./harness');
 let pass = 0; const failures = [];
 const ok = (c, m) => { if (c) pass++; else failures.push(m); console.log(c ? '  ✓' : '  ✗', m); };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${JSON.stringify(a)}${JSON.stringify(a) === JSON.stringify(b) ? '' : ' (expected ' + JSON.stringify(b) + ')'}`);
@@ -21,7 +21,7 @@ const n = p => p.evaluate(() => live('entries').filter(e => e.bookId === PERSONA
   const { p } = await (async () => { const d = await newDevice(b, URL, makeDrive()); devs.push(d); return d; })();
   await p.evaluate(seed);
   await p.evaluate(() => { location.hash = 'assets'; }); await p.waitForSelector('[data-act=add-asset]');
-  const form = async amount => { await p.click('[data-act=add-asset]'); await p.click('.overlay [data-x=lent]'); await p.fill('#o-name', 'Anu'); await p.click('.overlay [data-x=acc][data-v=bank]'); await p.fill('#o-amount', amount); await p.click('.overlay [data-x=save]'); };
+  const form = async amount => { await p.click('[data-act=add-asset]'); await p.click('.overlay [data-x=lent]'); await ownWho(p, 'Anu'); await p.click('.overlay [data-x=acc][data-v=bank]'); await p.fill('#o-amount', amount); await p.click('.overlay [data-x=save]'); };
 
   console.log('Lending: an entry that is already there');
   const before = await n(p), bal = await p.evaluate(() => accountBalances().bank);
@@ -46,7 +46,7 @@ const n = p => p.evaluate(() => live('entries').filter(e => e.bookId === PERSONA
 
   console.log('Lend more, and repayments');
   await p.click('[data-act=open-owing]:has-text("Anu")'); await p.waitForSelector('#oview');
-  await p.click('#oview [data-x=more]'); await p.fill('#m-amount', '3000'); await p.click('#omove [data-x=save]'); await p.waitForSelector('.picker');
+  await ownMenu(p, 'more'); await p.fill('#m-amount', '3000'); await p.click('#omove [data-x=save]'); await p.waitForSelector('.picker');
   ok(/UPI TO ANU/.test(await p.innerText('.picker')), 'lending more offers the same entry');
   await p.click('.picker [data-v=out3k]'); await p.waitForSelector('#oview');
   eq(await p.evaluate(() => [S.doc.entries.out3k.owe.linked, owingReport().find(r => r.name === 'Anu').given]), [true, 123400 + 300000], 'it is linked and added to what was lent');

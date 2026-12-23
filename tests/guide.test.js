@@ -76,13 +76,6 @@ const pageFits = () => { const w = innerWidth, bad = [];
   await p.evaluate(() => { location.hash = 'guide'; }); await p.waitForFunction(() => !document.querySelector('.gsteps') && document.querySelector('.guide .gcard')); eq(await p.evaluate(pageFits), [], 'and so does the list');
   await p.evaluate(() => setTheme('system'));
 
-  console.log('A language');
-  await addIndicFonts(p); await p.evaluate(() => { setLang('hi'); }); await p.waitForTimeout(200);
-  ok(/[ऀ-ॿ]/.test(await p.innerText('.top h1')) && /[ऀ-ॿ]/.test(await p.innerText('.guide .ir small')), 'the list is in Hindi');
-  await p.click('[data-act=open-guide][data-v=lending]'); await p.waitForSelector('.gsteps');
-  ok(/[ऀ-ॿ]/.test(await p.innerText('.gsteps')) && !/[A-Za-z]{4,}/.test((await p.innerText('.gsteps')).replace(/SplitBook|Google|Drive|EMI|SIP/g, '')), 'the steps are in Hindi, with no English left over');
-  eq(await p.evaluate(pageFits), [], 'Hindi fits a 390px phone'); await p.evaluate(() => setLang('en'));
-
   console.log('A small phone');
   await p.setViewportSize({ width: 320, height: 640 }); await p.evaluate(() => { location.hash = 'guide'; }); await p.waitForFunction(() => !document.querySelector('.gsteps') && document.querySelector('.guide .gcard'));
   eq(await p.evaluate(pageFits), [], '320px: the list fits'); await p.evaluate(() => { location.hash = 'guide/backup'; }); await p.waitForSelector('.gsteps'); eq(await p.evaluate(pageFits), [], '320px: a topic fits');

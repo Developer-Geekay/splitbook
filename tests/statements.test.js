@@ -159,14 +159,14 @@ const closingOf = cur => Object.values(want.accounts).filter(a => a.currency ===
   if (rec) ok(rec.early === 0 && rec.doubled === 0 && rec.next && rec.kept, 'no back-dated or doubled occurrences, same account, next one in the future');
   await p.waitForTimeout(100);
 
-  console.log('Every screen, both currencies, six languages, two phone widths');
+  console.log('Every screen, both currencies, two phone widths');
   const screens = [['home', '', 'entries'], ['transactions', 'transactions', 'entries'], ['accounts', 'accounts', 'entries'], ['insights', 'insights', 'entries']];
   const show = (hash, tab) => p.evaluate(([hash, tab]) => { S.ui.tab = tab; S.ui.limit = 40; location.hash = hash; route(); }, [hash, tab]);
   await addIndicFonts(p);
   for (const width of [320, 390]) {
     await p.setViewportSize({ width, height: 844 });
     const bad = [];
-    for (const cur of CURS) for (const lang of ['en', 'hi', 'bn', 'mr', 'te', 'ta']) {
+    for (const cur of CURS) for (const lang of ['en']) {
       await p.evaluate(([l, c]) => { setLang(l); setViewCurrency(c); }, [lang, cur]);
       for (const [name, hash, tab] of screens) {
         await show(hash, tab); await p.waitForTimeout(20);

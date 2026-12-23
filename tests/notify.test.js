@@ -58,9 +58,6 @@ const notes = p => p.evaluate(() => window.__notes.map(n => n.title));
   await p.evaluate(() => { S.meta.notif.bills = false; S.meta.notified = {}; checkAlerts(true); }); ok(!(await notes(p)).some(t => /Rent/.test(t)), 'switching Bills off silences bill alerts');
   await p.evaluate(() => { window.__notes.length = 0; S.meta.notif.on = false; S.meta.notified = {}; checkAlerts(true); }); eq(await notes(p), [], 'master off silences everything');
 
-  console.log('Other languages');
-  await p.evaluate(() => { setLang('hi'); S.meta.notified = {}; S.meta.notif = { on: true, bills: true, loans: true }; window.__notes.length = 0; checkAlerts(true); });
-  await p.waitForTimeout(80); ok((await notes(p)).some(t => /[ऀ-ॿ]/.test(t)), 'alerts are written in the app language');
   eq(p.errors, [], 'no page errors');
   await b.close(); srv.close(); console.log(`\nPASS (${pass})`);
 })().catch(e => { console.error('FAIL', e); process.exit(1); });

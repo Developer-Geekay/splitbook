@@ -73,8 +73,10 @@ function pickCurrency(current) {
 function pickOption({ title, rows }) {
   const L = openLayer(`<div class="sheet picker" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="grab"></div>
     <div class="sh-head"><h2>${esc(title)}</h2><button class="iconbtn" data-x="x" aria-label="${eT('Close')}">${icon('close')}</button></div>
-    <div class="clist">${rows.map(r => `<button class="cur-row ${r.on ? 'on' : ''}" data-v="${esc(r.v)}"><span class="cur-sym">${r.g}</span><span class="grow"><b>${esc(r.label)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span>${r.on ? '<i>✓</i>' : ''}</button>`).join('')}</div></div>`, 'bottom');
+    ${rows.length > 8 ? `<label class="search"><span class="g">${icon('search')}</span><input class="pk-q" type="search" placeholder="${eT('Search')}" aria-label="${eT('Search')}" autocomplete="off"></label>` : ''}
+    <div class="clist">${rows.map(r => `<button class="cur-row ${r.on ? 'on' : ''} ${r.cls || ''}" data-v="${esc(r.v)}" data-s="${esc(r.label.toLowerCase())}"><span class="cur-sym">${r.g}</span><span class="grow"><b>${esc(r.label)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span>${r.on ? '<i>✓</i>' : ''}</button>`).join('')}</div></div>`, 'bottom');
   L.el.addEventListener('click', e => { const t = e.target.closest('[data-v],[data-x]'); if (t) L.close(t.dataset.v != null ? t.dataset.v : null); });
+  L.el.addEventListener('input', e => { if (!e.target.classList.contains('pk-q')) return; const q = e.target.value.trim().toLowerCase(); L.el.querySelectorAll('.cur-row').forEach(r => { r.hidden = !!q && !r.dataset.s.includes(q); }); });
   setTimeout(() => { const o = L.el.querySelector('.cur-row.on') || L.el.querySelector('.cur-row'); if (o) { o.scrollIntoView({ block: 'center' }); o.focus({ preventScroll: true }); } }, 40);
   return L.done;
 }

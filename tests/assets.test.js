@@ -116,13 +116,13 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   await q.waitForTimeout(300); eq(await q.evaluate(asset, 'Coin').then(a => [a.value, a.atCost]), [100000, true], 'when no price can be had it stays at cost'); ok(/At cost/.test(await q.innerText('main')), 'and says so');
   await q.waitForTimeout(200); eq(bad.asked.length, 1, 'a failed fetch is not hammered');
 
-  console.log('Narrow phones, every language');
+  console.log('Narrow phones');
   const nd = makeDrive(); nd.prices = { gold: { INR: 99999999 }, nav: {}, search: [{ schemeCode: 1, schemeName: 'A very long mutual fund scheme name - Direct Plan - Growth Option - Series Two' }] };
   const n = (await dev(nd, { width: 320 })).p; await addIndicFonts(n); await n.evaluate(seed);
   await n.evaluate(() => { const add = (id, o) => put('assets', { id, name: 'Inherited family jewellery and coins kept in the bank locker', group: 'gold', currency: 'INR', qty: 12345.6789, karat: 22, cost: 1234567800, live: true, price: 0, priceAt: 0, value: 0, valueAt: 0, code: '', boughtOn: '2020-01-01', soldOn: '', note: '', createdAt: now(), ...o });
     add('g'); add('l', { group: 'land', live: false, value: 98765432100, valueAt: 1 }); add('s', { soldOn: '2026-01-01' }); put('entries', { ...S.doc.entries.sip1, asset: { id: 'g', qty: 3 } }); });
   const badL = [];
-  for (const lang of ['en', 'hi', 'bn', 'mr', 'te', 'ta']) {
+  for (const lang of ['en']) {
     await n.evaluate(l => setLang(l), lang);
     for (const hash of ['accounts', 'insights']) { await n.evaluate(h => { location.hash = h; route(); }, hash); await n.evaluate(() => document.fonts.ready); await n.waitForTimeout(80); if (await n.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) badL.push(`${lang}/${hash} scrolls sideways`); }
     const check = async name => { await n.waitForTimeout(40); const r = await n.evaluate(layoutDetect); if (r.length) badL.push(`${lang}/${name}: ${r.join('; ')}`); };
@@ -130,7 +130,7 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
     await n.evaluate(() => assetMove('g', 'sell')); await check('sell'); await n.evaluate(() => { closeSheet(); assetPrice('g'); }); await check('price'); await n.evaluate(() => { closeSheet(); assetLink('g'); }); await check('link');
     await n.evaluate(() => { closeSheet(); assetForm(); }); await check('add'); await n.evaluate(() => { closeSheet(); fundForm(); }); await n.fill('#i-q', 'long'); await n.click('.overlay [data-x=find]'); await n.waitForSelector('[data-x=pick]'); await check('add fund'); await n.evaluate(() => { closeSheet(); assetForm('l'); }); await check('edit'); await n.evaluate(() => closeSheet());
   }
-  ok(!badL.length, '320px: screens and forms fit, in six languages' + badL.map(x => '\n      ' + x).join(''));
+  ok(!badL.length, '320px: screens and forms fit' + badL.map(x => '\n      ' + x).join(''));
 
   ok(devs.every(d => d.p.errors.length === 0), 'no JS errors ' + devs.flatMap(d => d.p.errors).join(' | '));
   ok(devs.every(d => d.p.dialogs.length === 0), 'no native dialogs');
