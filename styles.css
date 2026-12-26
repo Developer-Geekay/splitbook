@@ -194,7 +194,7 @@ select{width:100%;padding:13px 14px;border-radius:14px;border:1.5px solid transp
 
 /* My money */
 .mrow{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}.mrow:last-child{border:0}
-.mrow>b{width:34px;font-size:13px}.mrow>span:not(.ci):not(.tx-ico){min-width:88px;text-align:right;font-size:14px;font-weight:600}
+.mrow>b{width:34px;font-size:13px}.mrow>span:not(.ci):not(.tx-ico):not(.tick){min-width:88px;text-align:right;font-size:14px;font-weight:600}
 .bars{flex:1;display:grid;gap:3px}.bars i{display:block;height:6px;border-radius:9px;min-width:2px}.bars i.pos{background:var(--pos)}.bars i.neg{background:var(--neg)}
 .mrow.cat .ci{width:34px;height:34px;border-radius:11px;background:var(--soft);display:grid;place-items:center;font-size:17px}
 .mrow.cat .bar{margin-top:6px}
@@ -897,3 +897,11 @@ input,select,textarea,button{font-family:inherit}
 .mrow.owe .grow>br,.mrow.asset .grow>br{display:none}
 .mrow.owe .grow>b,.mrow.asset .grow>b{display:block}.mrow.owe .grow>small,.mrow.asset .grow>small{display:block}
 .ogroup .liab-h{margin:12px 0 2px}.ogroup:first-child .liab-h{margin-top:4px}
+
+.cost-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:7px 0}.cost-row b{font-size:16px;font-variant-numeric:tabular-nums}.cost-row.net{border-top:1px solid var(--line);margin-top:4px;padding-top:11px}.cost-row.net b{font-size:19px}
+.tick{flex:0 0 22px;width:22px;height:22px;border-radius:7px;border:1.5px solid var(--line);display:grid;place-items:center;margin-right:12px}.tick.on{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}.tick svg{width:14px;height:14px;stroke-width:3}
+.cta:disabled{opacity:.45;cursor:default}
+.togrow.check.closerow{padding:0;margin:22px 2px 12px;gap:12px;font-size:15px;font-weight:600;cursor:pointer}.togrow.check.closerow input{width:22px;height:22px;flex:0 0 22px;margin:0;accent-color:var(--brand)}
+.hint:empty{display:none}
+.vsrc{flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}.vsrc>.pick{flex:1 1 100%;margin:0;min-height:52px}.vsrc>input{flex:1 1 0;min-width:0;height:52px;border-radius:14px;padding:0 14px}.vsrc>.iconbtn{flex:0 0 auto;width:44px;height:44px}
+#vform .vsrc~.btn{margin-top:14px}#vform .note,#aform .note{margin:8px 0 14px}

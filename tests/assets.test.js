@@ -74,7 +74,7 @@ const asset = name => { const r = assetReport().find(x => x.name === name); retu
   await p.waitForFunction(() => assetReport().find(r => r.name === 'Index fund').unit);
   eq(await p.evaluate(books).then(x => [x.n, x.out, x.bank]), [beforeFund.n, beforeFund.out, beforeFund.bank], 'added without an entry');
   eq(await p.evaluate(asset, 'Index fund').then(a => [a.value, a.in]), [255000, 200000], 'valued at the fund price');
-  await p.click('#gview [data-x=link]'); await p.fill('#gq', 'sip'); eq(await p.locator('#gfound [data-x=pick]').count(), 2, 'search finds the recorded payments'); await p.click('[data-x=pickall]'); await p.waitForSelector('#gview');
+  await p.click('#gview [data-x=link]'); await p.fill('#gq', 'sip'); eq(await p.locator('#gfound [data-x=tick]').count(), 2, 'search finds the recorded payments'); eq(await p.locator('#gfound [data-x=linkticked]').isDisabled(), true, 'nothing is linked until it is ticked'); await p.click('#gfound [data-x=tick][aria-pressed=false]'); await p.click('#gfound [data-x=tick][aria-pressed=false]'); await p.click('#gfound [data-x=linkticked]'); await p.waitForSelector('#gview');
   eq(await p.evaluate(asset, 'Index fund').then(a => [a.in, a.qty, a.value]), [850000, 100, 255000], 'they count as money put in; units are as typed');
   eq(await p.evaluate(books).then(x => [x.n, x.out, x.bank]), [beforeFund.n, beforeFund.out, beforeFund.bank], 'and nothing is counted twice');
   await p.click('#gmoves [data-x=mv][data-v=sip1]'); await p.fill('#g-qty', '12.3456'); await save(); await p.waitForSelector('#gview');

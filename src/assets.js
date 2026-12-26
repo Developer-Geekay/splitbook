@@ -113,6 +113,13 @@ const assetsValue = cur => assetReport().filter(r => r.currency === cur).reduce(
 const loanOnAsset = r => { const l = r.a.loanId && !r.sold ? owingReport().find(x => x.id === r.a.loanId && x.side === 'borrowed' && !x.settled && x.currency === r.currency) : null; return l ? { l, left: l.outstanding, own: r.value - l.outstanding } : null; };
 /* The loan linked to an asset once it is paid off: nothing is left to pay, but it stays on the asset as part of its story. */
 const paidLoanOf = r => { const l = r.a.loanId ? owingReport().find(x => x.id === r.a.loanId && x.side === 'borrowed' && x.settled) : null; return l || null; };
+/* What a vehicle or house bought with a loan really cost: the price (paid up front plus what the loan financed), and on top of it the interest and charges. The price is what it is worth; the interest is the cost of borrowing. */
+const costParts = r => {
+  const l = r.a.loanId ? owingReport().find(x => x.id === r.a.loanId && x.side === 'borrowed' && x.currency === r.currency) : null;
+  if (!l || !(r.a.cost > 0) || l.given <= r.a.cost) return null;
+  const interest = l.given - r.a.cost;
+  return { upfront: Math.max(0, r.bought - r.a.cost), financed: r.a.cost, interest, total: r.bought + interest, price: r.bought, repaid: l.returned, left: Math.max(0, l.outstanding) };
+};
 const gainText = r => r.atCost ? T('At cost') : (r.gain >= 0 ? '+' : '−') + fmt(Math.abs(r.gain), r.currency);
 function assetRow(r) {
   const ln = loanOnAsset(r), line = investLine(r) || [ASSET_LABEL(r.group), !r.sold && r.qty && isPriced(r.group) && qtyText(r.a, r.qty), ln && T('Loan left') + ' ' + fmt(ln.left, r.currency)].filter(Boolean).join(' · ');
@@ -144,12 +151,13 @@ function assetSheet(id) {
     const priceLine = !priced || r.sold ? '' : u ? `${fmt(Math.round(u.price * factor(a.currency)), a.currency)} ${a.group === 'gold' ? T('per gram') : a.group === 'stocks' ? T('per share') : T('per unit')} · ${u.market ? T('market price, {date}', { date: shortDate(u.asOf) }) : T('your price, {date}', { date: shortDate(u.asOf) })}` : T('No price yet');
     const history = r.moves.map(e => `<button class="mrow link-row mv" data-x="mv" data-v="${esc(e.id)}"><div class="grow"><b>${esc(e.desc)}</b><br><small class="muted">${esc([shortDate(e.date), accountName(accountOf(e)), e.type === 'income' ? T('Income') : T('Expense'), e.asset.qty && (e.asset.est ? '≈' : '') + fmtQty(e.asset.qty)].filter(Boolean).join(' · '))}</small></div><span class="${e.type === 'income' ? 'pos' : 'neg'}">${fmt(assetValueOf(e), a.currency)}</span></button>`).join('');
     root.innerHTML = `<div class="sh-head"><h2>${esc(a.name)}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
-      <p class="note">${[ASSET_LABEL(a.group), priced && r.qty && qtyText(a, r.qty), a.boughtOn && fullDate(a.boughtOn), a.soldOn && T('Sold {date}', { date: fullDate(a.soldOn) }), a.note].filter(Boolean).map(esc).join(' · ')}</p>
+      <p class="note">${[ASSET_LABEL(a.group), priced && r.qty && qtyText(a, r.qty), a.boughtOn && fullDate(a.boughtOn), a.place, a.reg, a.insured && T('Insured until {date}', { date: fullDate(a.insured) }), a.soldOn && T('Sold {date}', { date: fullDate(a.soldOn) }), a.note].filter(Boolean).map(esc).join(' · ')}</p>
       <div class="loan${a.pf ? ' pfcard' : ''}"><div class="loan-n"><div><small>${eT('Invested')}</small><b>${fmt(r.bought, a.currency)}</b></div>${r.received ? `<div><small>${eT('Received')}</small><b>${fmt(r.received, a.currency)}</b></div>` : ''}${r.interest ? `<div><small>${eT('Interest received')}</small><b class="pos">${fmt(r.interest, a.currency)}</b></div>` : ''}${r.sold ? '' : `<div><small>${eT('Value now')}</small><b>${fmt(r.value, a.currency)}</b></div>`}<div><small>${eT('Gain')}</small><b class="${r.atCost ? '' : r.gain >= 0 ? 'pos' : 'neg'}">${esc(r.atCost ? '—' : gainText(r))}</b></div></div>
         ${priceLine ? `<p class="note" id="price">${esc(priceLine)}</p>` : ''}${u && u.market && a.group === 'gold' ? `<p class="note">${eT('International market price. Shop prices add duty, tax and making charges.')}</p>` : ''}${r.realised && priced ? `<p class="note">${eT('Gain on what was sold')}: <b class="${r.realised >= 0 ? 'pos' : 'neg'}">${(r.realised >= 0 ? '+' : '−') + fmt(Math.abs(r.realised), a.currency)}</b></p>` : ''}</div>
       ${(ln => ln ? `<div class="loan"><div class="loan-n"><div><small>${eT('Loan left')}</small><b class="neg">${fmt(ln.left, a.currency)}</b></div><div><small>${eT('You own')}</small><b class="${ln.own < 0 ? 'neg' : ''}">${money(ln.own, a.currency)}</b></div></div>
         <button class="mrow link-row" data-x="loan-open" data-v="${esc(ln.l.id)}"><span class="tx-ico sm">${icon('loan')}</span><div class="grow"><b>${esc(ln.l.name)}</b><br><small class="muted">${esc([groupLabel(ln.l.group), ln.l.emi && T('{a} of {b} paid', { a: ln.l.emi.paid, b: ln.l.emi.months })].filter(Boolean).join(' · '))}</small></div>${icon('next')}</button></div>` : '')(loanOnAsset(r))}
       ${(pl => pl ? `<div class="loan"><button class="mrow link-row" data-x="loan-open" data-v="${esc(pl.id)}"><span class="tx-ico sm">${icon('loan')}</span><div class="grow"><b>${esc(pl.name)}</b><br><small class="muted">${esc([T('Loan paid off'), pl.emi && T('{a} of {b} paid', { a: pl.emi.paid, b: pl.emi.months }), fmt(pl.returned, pl.currency) + ' ' + T('repaid')].filter(Boolean).join(' · '))}</small></div>${icon('next')}</button></div>` : '')(paidLoanOf(r))}
+      ${(c => c ? `<div class="lbl">${eT('What it cost')}</div><div class="card pad">${c.upfront ? `<div class="cost-row"><span>${eT('Paid up front')}</span><b>${fmt(c.upfront, a.currency)}</b></div>` : ''}<div class="cost-row"><span>${eT('Paid by the loan')}</span><b>${fmt(c.financed, a.currency)}</b></div><div class="cost-row"><span>${eT('Price')}</span><b>${fmt(c.price, a.currency)}</b></div><div class="cost-row"><span>${eT('Interest and charges')}</span><b class="neg">${fmt(c.interest, a.currency)}</b></div><div class="cost-row net"><span>${eT('Total it cost you')}</span><b>${fmt(c.total, a.currency)}</b></div></div><p class="note">${eT('The price is what the vehicle is counted at. Interest is the cost of borrowing and is not part of its value.')}</p>` : '')(costParts(r))}
       ${investExtras(r)}
       ${r.sold ? '' : investActions(r) || `<button class="cta" data-x="buy">${priced ? eT('Buy more') : eT('Add money')}</button>
       <div class="btns two"><button class="btn" data-x="value">${priced ? eT('Set price') : eT('Update value')}</button><button class="btn" data-x="sell">${priced ? eT('Sell') : eT('Money received')}</button></div>`}
@@ -291,13 +299,13 @@ function assetPrice(id) {
 function assetLink(id) {
   const a = assetById(id); if (!a) return;
   const o = openSheet('<div id="glink"></div>'), root = $('#glink', o);
-  let q = '';
+  let q = ''; const sel = new Set();
   const found = () => bookEntries(PERSONAL_ID).filter(e => (e.type === 'expense' || e.type === 'income') && !e.owe && !e.repeat && !assetOf(e) && !subOf(e) && entryCur(e) === a.currency
     && (!q || (entryText(e) + ' ' + toInput(e.amount, a.currency) + ' ' + e.date).toLowerCase().includes(q)));
   const list = () => {
     const all = found();
-    $('#gfound', root).innerHTML = (all.length ? `<div class="card pad">${all.slice(0, 30).map(e => `<button class="mrow link-row mv" data-x="pick" data-v="${esc(e.id)}"><div class="grow"><b>${esc(e.desc)}</b><br><small class="muted">${esc([fullDate(e.date), accountName(accountOf(e)), e.type === 'income' ? T('Income') : T('Expense')].join(' · '))}</small></div><span class="${e.type === 'income' ? 'pos' : 'neg'}">${fmt(e.amount, a.currency)}</span></button>`).join('')}</div>` : `<p class="note">${eT('No match')}</p>`)
-      + (q && all.length > 1 ? `<button class="cta" data-x="pickall">${eT('Link all')} · ${all.length}</button>` : '');
+    $('#gfound', root).innerHTML = (all.length ? `<div class="card pad">${all.slice(0, 30).map(e => `<button class="mrow link-row mv" data-x="tick" data-v="${esc(e.id)}" aria-pressed="${sel.has(e.id)}">${tickBox(sel.has(e.id))}<div class="grow"><b>${esc(e.desc)}</b><br><small class="muted">${esc([fullDate(e.date), accountName(accountOf(e)), e.type === 'income' ? T('Income') : T('Expense')].join(' · '))}</small></div><span class="${e.type === 'income' ? 'pos' : 'neg'}">${fmt(e.amount, a.currency)}</span></button>`).join('')}</div>` : `<p class="note">${eT('No match')}</p>`)
+      + (all.length ? tickedBtn(sel.size) : '');
   };
   root.innerHTML = `<div class="sh-head"><h2>${eT('Link recorded entries')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
     <p class="note">${esc(a.name)}</p><input id="gq" class="desc" placeholder="${eT('Search description, amount or date')}" autocomplete="off" autocapitalize="off"><div id="gfound"></div>`;
@@ -312,16 +320,17 @@ function assetLink(id) {
   root.addEventListener('click', e => {
     const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x;
     if (x === 'close') back();
-    else if (x === 'pick') link([S.doc.entries[t.dataset.v]]);
-    else if (x === 'pickall') link(found());
+    else if (x === 'tick') { const v = t.dataset.v; sel.has(v) ? sel.delete(v) : sel.add(v); list(); }
+    else if (x === 'linkticked') { if (sel.size) link([...sel].map(i => S.doc.entries[i]).filter(Boolean)); }
   });
 }
 
 function assetForm(id, group, pre = {}) {
+  if (!id && group === 'vehicle') return vehicleForm(pre);                 // a vehicle is bought in parts, from several places: its own form
   const ex = assetById(id), today = isoDay(Date.now()), cur0 = ex ? ex.currency : viewCurrency();
   const untouched = !!ex && !assetMoves().has(ex.id);
-  const F = ex ? { group: ex.group, name: ex.name, currency: ex.currency, qty: ex.qty ? fmtQty(ex.qty) : '', karat: ex.karat, code: ex.code, live: ex.live, cost: ex.cost ? toInput(ex.cost, ex.currency) : '', date: ex.boughtOn, note: ex.note, 'c-closed': !!ex.soldOn, 'c-on': ex.soldOn || '', 'c-why': ex.closeNote || '', loanId: ex.loanId || '', accId: '', value: '', price: '', find: '' }
-    : { group: group || 'gold', name: '', currency: cur0, qty: '', karat: 22, code: '', live: true, cost: '', date: today, note: '', loanId: '', accId: mainAccount(cur0).id, value: '', price: '', find: '' };
+  const F = ex ? { group: ex.group, name: ex.name, currency: ex.currency, qty: ex.qty ? fmtQty(ex.qty) : '', karat: ex.karat, code: ex.code, live: ex.live, cost: ex.cost ? toInput(ex.cost, ex.currency) : '', date: ex.boughtOn, note: ex.note, 'c-closed': !!ex.soldOn, 'c-on': ex.soldOn || '', 'c-why': ex.closeNote || '', reg: ex.reg || '', insured: ex.insured || '', place: ex.place || '', loanId: ex.loanId || '', accId: '', value: '', price: '', find: '' }
+    : { group: group || 'gold', name: '', currency: cur0, qty: '', karat: 22, code: '', live: true, cost: '', date: today, note: '', reg: '', insured: '', place: '', loanId: '', accId: mainAccount(cur0).id, value: '', price: '', find: '' };
   if (!ex && pre.name) F.name = pre.name;
   const o = openSheet('<div id="gform"></div>'), root = $('#gform', o);
   let funds = null;
@@ -347,6 +356,8 @@ function assetForm(id, group, pre = {}) {
       ${market ? `<label class="togrow check"><input id="g-live" type="checkbox" ${F.live ? 'checked' : ''}><span>${eT('Show the market price when online')}</span></label>` : ''}
       ${!ex ? (priced ? number('price', `${esc(unitPriceLabel(g))} (${esc(cur)})`, T('Optional')) : number('value', `${eT('Value now')} (${esc(cur)})`, T('Optional'))) : ''}
       ${(loans => loans.length ? `<div class="lbl">${eT('Loan on it')}</div><div class="pcs" id="g-loans"><button class="pc ${F.loanId ? '' : 'on'}" data-x="loan" data-v="">${eT('No loan')}</button>${loans.map(l => `<button class="pc ${F.loanId === l.id ? 'on' : ''}" data-x="loan" data-v="${esc(l.id)}" aria-pressed="${F.loanId === l.id}"><span class="pn">${esc(l.name)} · ${l.settled ? eT('Paid off') : fmt(l.outstanding, l.currency)}</span></button>`).join('')}</div>` : '')(owingReport().filter(l => l.side === 'borrowed' && l.currency === cur && true))}
+      ${g === 'house' || g === 'land' ? field('place', eT('Where it is'), `maxlength="80" autocomplete="off" placeholder="${eT('Place or address, optional')}"`) : ''}
+      ${g === 'vehicle' ? `${field('reg', eT('Registration number'), `maxlength="20" autocomplete="off" placeholder="${eT('Optional')}"`)}${field('insured', eT('Insurance renews on'), 'type="date"')}` : ''}
       ${field('note', eT('Note'), `maxlength="300" placeholder="${eT('Optional')}"`)}
       ${ex ? closeFields({ closed: F['c-closed'], on: F['c-on'], why: F['c-why'] }, 'g-c') : ''}
       <button class="cta" data-x="save">${eT('Save')}</button>`;
@@ -371,6 +382,9 @@ function assetForm(id, group, pre = {}) {
     const rec = { ...(ex || { price: 0, priceAt: 0, value: 0, valueAt: 0, soldOn: '', createdAt: now() }), id: ex ? ex.id : uid(), name, group: g, currency: cur, karat: g === 'gold' ? +F.karat : 24, code: g === 'mf' ? F.code : g === 'stocks' && ex ? ex.code : '',
       live: g === 'stocks' ? !!(ex && ex.live) : (g === 'gold' || (g === 'mf' && cur === 'INR')) && !!F.live, boughtOn: F.date, note: F.note.trim(), qty: acc ? 0 : qty, cost: acc ? 0 : cost };
     if (F.loanId) rec.loanId = F.loanId; else delete rec.loanId;
+    if ((g === 'house' || g === 'land') && F.place.trim()) rec.place = F.place.trim(); else delete rec.place;
+    if (g === 'vehicle' && F.reg.trim()) rec.reg = F.reg.trim(); else delete rec.reg;
+    if (g === 'vehicle' && /^\d{4}-\d{2}-\d{2}$/.test(F.insured)) rec.insured = F.insured; else delete rec.insured;
     if (ex) { rec.soldOn = F['c-closed'] ? (F['c-on'] || today) : ''; if (F['c-closed'] && String(F['c-why']).trim()) rec.closeNote = String(F['c-why']).trim(); else delete rec.closeNote; }
     if (typedPrice > 0) { rec.price = typedPrice; rec.priceAt = now(); }
     if (typedValue !== null) { rec.value = typedValue; rec.valueAt = now(); }
@@ -385,7 +399,7 @@ function assetForm(id, group, pre = {}) {
   root.addEventListener('click', e => {
     const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x, v = t.dataset.v; pull();
     if (x === 'close') back();
-    else if (x === 'group') { F.group = v; draw(); }
+    else if (x === 'group') { if (v === 'vehicle' && !ex) { closeSheet(); vehicleForm({ name: F.name }); } else { F.group = v; draw(); } }
     else if (x === 'karat') { F.karat = +v; draw(); }
     else if (x === 'loan') { F.loanId = v; draw(); }
     else if (x === 'acc') { F.accId = v; draw(); }
@@ -395,4 +409,74 @@ function assetForm(id, group, pre = {}) {
     else if (x === 'save') save();
   });
   draw();
+}
+
+/* ───────────────────────── a vehicle ─────────────────────────
+   A vehicle is bought in parts, often from different places: some in cash, some from a bank, the rest by a loan.
+   Each payment source is its own entry linked to the vehicle; whatever is not paid from an account (the loan's share) is the vehicle's own `cost`,
+   so the price is everything together and the loan's interest stays apart from it (see costParts). */
+function vehicleForm(pre = {}) {
+  const today = isoDay(Date.now()), cur0 = viewCurrency();
+  const V = { name: pre.name || '', reg: '', price: '', date: today, currency: cur0, sources: [{ acc: '', amt: '' }], loanId: '', insured: '', value: '', note: '' };
+  const o = openSheet('<div id="vform"></div>'), root = $('#vform', o);
+  const pool = () => openAccounts().filter(a => a.currency === V.currency);
+  const taken = i => V.sources.map((s, k) => k !== i && s.acc).filter(Boolean);
+  const pull = () => { root.querySelectorAll('input[id^="v-"]').forEach(i => { const m = i.id.match(/^v-(amt)(\d+)$/); if (m) V.sources[+m[2]].amt = i.value; else V[i.id.slice(2)] = i.value; }); };
+  const paid = () => V.sources.reduce((s, x) => s + (x.acc ? parseMoney(x.amt, V.currency) : 0), 0);
+  const sumLine = () => { const price = parseMoney(V.price, V.currency), left = Math.max(0, price - paid());
+    return price > 0 ? (paid() > price ? `<span class="neg">${esc(T('The parts add up to more than the price'))}</span>` : esc(T('Paid now {a} · the rest {b}', { a: fmt(paid(), V.currency), b: fmt(left, V.currency) }))) : ''; };
+  const loans = () => owingReport().filter(l => l.side === 'borrowed' && l.currency === V.currency);
+  const field = (key, label, extra = '') => `<label class="field"><span>${label}</span><input id="v-${key}" value="${esc(V[key])}" ${extra}></label>`;
+  function draw() {
+    const price = parseMoney(V.price, V.currency), rest = Math.max(0, price - paid());
+    root.innerHTML = `<div class="sh-head"><h2>${eT('Add vehicle')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
+      ${field('name', eT('Name'), `maxlength="80" autocomplete="off" placeholder="${eT('Bike, car, scooter')}"`)}
+      ${field('reg', eT('Registration number'), `maxlength="20" autocomplete="off" placeholder="${eT('Optional')}"`)}
+      <div class="field"><span>${eT('Currency')}</span><button class="curbtn" data-x="cur"><b>${esc(curTitle(V.currency))}</b><small>${esc(curName(V.currency))}</small>${icon('next')}</button></div>
+      ${field('price', `${eT('Price')} (${esc(V.currency)})`, `inputmode="decimal" autocomplete="off" placeholder="${eT('On-road, what the vehicle cost')}"`)}
+      ${field('date', eT('Bought on'), 'type="date" data-required')}
+      <div class="lbl">${eT('Paid now, from')}</div>
+      ${V.sources.map((s, i) => { const a = s.acc && accountById(s.acc); return `<div class="addrow vsrc"><button class="pick" data-x="vsrc" data-v="${i}"><span class="g">${a ? typeIcon(a.type) : icon('wallet')}</span><span class="grow"><b>${esc(a ? accountLabel(a) : T('Choose an account'))}</b></span>${icon('next')}</button><input id="v-amt${i}" inputmode="decimal" autocomplete="off" value="${esc(s.amt)}" placeholder="0" aria-label="${eT('Amount')}">${V.sources.length > 1 ? `<button class="iconbtn" data-x="vdrop" data-v="${i}" aria-label="${eT('Remove')}">${icon('close')}</button>` : ''}</div>`; }).join('')}
+      <button class="btn" data-x="vadd" ${pool().length > taken(-1).length ? '' : 'disabled'}>${icon('plus')} ${eT('Another source')}</button>
+      <p class="note" id="v-sum" aria-live="polite">${sumLine()}</p>
+      ${(ls => `<div class="lbl">${eT('Loan on it')}</div><div class="pcs" id="v-loans"><button class="pc ${V.loanId ? '' : 'on'}" data-x="vloan" data-v="">${eT('No loan')}</button>${ls.map(l => `<button class="pc ${V.loanId === l.id ? 'on' : ''}" data-x="vloan" data-v="${esc(l.id)}" aria-pressed="${V.loanId === l.id}"><span class="pn">${esc(l.name)} · ${l.settled ? eT('Paid off') : fmt(l.outstanding, l.currency)}</span></button>`).join('')}</div>`)(loans())}
+      ${price > 0 && rest > 0 ? `<p class="note">${V.loanId ? esc(T('The rest, {amt}, was paid by the loan.', { amt: fmt(rest, V.currency) })) : esc(T('The rest, {amt}, has no entry: it was paid some other way.', { amt: fmt(rest, V.currency) }))}</p>` : ''}
+      ${field('insured', eT('Insurance renews on'), 'type="date"')}
+      ${field('value', `${eT('Value now')} (${esc(V.currency)})`, `inputmode="decimal" autocomplete="off" placeholder="${eT('Optional')}"`)}
+      ${field('note', eT('Note'), `maxlength="300" placeholder="${eT('Optional')}"`)}
+      <button class="cta" data-x="save">${eT('Save')}</button>`;
+  }
+  function save() {
+    const say = (msg, key) => { toast(msg); const i = $('#v-' + key, root); if (i) i.focus(); };
+    const name = V.name.trim(), price = parseMoney(V.price, V.currency);
+    if (!name) return say(T('Enter a name'), 'name');
+    if (price <= 0) return say(T('Enter an amount'), 'price');
+    const parts = V.sources.filter(s => s.acc || String(s.amt).trim());
+    for (let i = 0; i < parts.length; i++) { if (!parts[i].acc) return toast(T('Choose an account')); if (parseMoney(parts[i].amt, V.currency) <= 0) return say(T('Enter an amount'), 'amt' + V.sources.indexOf(parts[i])); }
+    const total = parts.reduce((s, x) => s + parseMoney(x.amt, V.currency), 0);
+    if (total > price) return toast(T('The parts add up to more than the price'));
+    const rec = { id: uid(), name, group: 'vehicle', currency: V.currency, qty: 0, karat: 24, code: '', live: false, price: 0, priceAt: 0, value: 0, valueAt: 0, soldOn: '', createdAt: now(),
+      cost: price - total, boughtOn: V.date || today, note: V.note.trim() };
+    if (V.loanId) rec.loanId = V.loanId; if (V.reg.trim()) rec.reg = V.reg.trim(); if (/^\d{4}-\d{2}-\d{2}$/.test(V.insured)) rec.insured = V.insured;
+    if (V.value.trim()) { rec.value = parseMoney(V.value, V.currency); rec.valueAt = now(); }
+    batchPuts(() => {
+      put('assets', rec);
+      parts.forEach((s, i) => put('entries', { ...assetEntry({ asset: rec.id, account: storeAccount(accountById(s.acc)).id, income: false, amount: parseMoney(s.amt, V.currency), desc: T('Bought {name}', { name }), date: rec.boughtOn }), createdAt: rec.valueAt ? rec.valueAt - 1 - i : now() }));
+    });
+    closeSheet(); assetSheet(rec.id); toast(T('Saved'));
+  }
+  root.addEventListener('input', e => { if (/^v-(price|amt\d+)$/.test(e.target.id)) { pull(); const s = $('#v-sum', root); if (s) s.innerHTML = sumLine(); } });
+  root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); pull(); save(); } });
+  root.addEventListener('click', async e => {
+    const t = e.target.closest('[data-x]'); if (!t || t.disabled) return; const x = t.dataset.x, v = t.dataset.v; pull();
+    if (x === 'close') closeSheet();
+    else if (x === 'cur') { const c = await pickCurrency(V.currency); if (c && c !== V.currency) { V.currency = c; V.sources = [{ acc: '', amt: '' }]; V.loanId = ''; draw(); } }
+    else if (x === 'vsrc') { const i = +v, used = taken(i), pick = await pickOption({ title: T('Paid from'), rows: pool().filter(a => !used.includes(a.id)).map(a => ({ v: a.id, g: typeIcon(a.type), label: accountLabel(a), on: a.id === V.sources[i].acc })) }); if (pick) { V.sources[i].acc = pick; draw(); } }
+    else if (x === 'vadd') { V.sources.push({ acc: '', amt: '' }); draw(); }
+    else if (x === 'vdrop') { V.sources.splice(+v, 1); draw(); }
+    else if (x === 'vloan') { V.loanId = v; draw(); }
+    else if (x === 'save') save();
+  });
+  draw();
+  setTimeout(() => { const i = $('#v-name', root); i && i.focus(); }, 60);
 }
