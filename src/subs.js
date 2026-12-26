@@ -41,7 +41,7 @@ function subReport(asOf = isoDay(Date.now())) {
 function subMatches(s) {
   const text = (s.match || '').trim().toLowerCase(), name = s.name.trim().toLowerCase();
   return bookEntries(PERSONAL_ID).filter(e => {
-    if (e.type !== 'expense' || e.owe || e.asset || e.repeat || subOf(e)) return false;
+    if (e.type !== 'expense' || e.owe || e.asset || e.repeat || subOf(e) || polOf(e)) return false;
     const words = entryText(e).toLowerCase(), same = entryCur(e) === s.currency, near = !s.amount || !same || Math.abs(e.amount - s.amount) <= s.amount * 0.25;
     if (text) return near && words.includes(text);
     return same && ((s.amount > 0 && e.amount === s.amount) || (near && name.length > 2 && words.includes(name)));
