@@ -2,7 +2,7 @@
 'use strict';
 
 /* ───────────────────────── state & persistence ───────────────────────── */
-const emptyDoc = () => ({ v: 1, people: {}, books: {}, accounts: {}, entries: {}, subs: {}, assets: {}, prefs: {}, reminders: {} });
+const emptyDoc = () => ({ v: 1, people: {}, books: {}, accounts: {}, entries: {}, subs: {}, policies: {}, assets: {}, prefs: {}, reminders: {} });
 const S = {
   doc: jget('sb.doc', null) || emptyDoc(),
   meta: Object.assign({ lastBackup: 0, deviceId: '', deviceName: '', dirty: false, user: null, clientId: '', token: null, tokenExp: 0, wasSignedIn: false, lang: null }, jget('sb.meta', {})),
@@ -217,6 +217,16 @@ function cleanRecord(coll, id, r) {
     o.history = (Array.isArray(o.history) ? o.history : []).filter(h => isObj(h) && isDay(h.on)).slice(-100).map(h => ({ type: h.type === 'closed' ? 'closed' : 'reopened', on: h.on, note: cleanStr(h.note, 200) }));
     return o;
   }
+  if (coll === 'policies') {
+    o.name = cleanStr(o.name, 80, '?'); if (!/^[A-Z]{3}$/.test(o.currency)) o.currency = 'INR';
+    if (!['vehicle', 'health', 'life', 'home', 'travel', 'other'].includes(o.type)) o.type = 'other';
+    o.insurer = cleanStr(o.insurer, 80); o.number = cleanStr(o.number, 40); o.note = cleanStr(o.note, 300); o.match = cleanStr(o.match, 60); o.closeNote = cleanStr(o.closeNote, 120);
+    o.cover = Math.max(0, Math.round(cleanNum(o.cover))); o.amount = Math.max(0, Math.round(cleanNum(o.amount))); o.unit = ['month', 'year'].includes(o.unit) ? o.unit : '';
+    o.every = Math.min(120, Math.max(1, Math.round(cleanNum(o.every, 1)))); o.next = isDay(o.next) ? o.next : ''; o.start = isDay(o.start) ? o.start : ''; o.closedOn = isDay(o.closedOn) ? o.closedOn : '';
+    o.remind = Math.min(60, Math.max(0, Math.round(cleanNum(o.remind, 15)))); o.accountId = safeId(o.accountId) ? o.accountId : '';
+    o.covers = (Array.isArray(o.covers) ? o.covers : []).filter(c => isObj(c) && (c.k === 'asset' || c.k === 'person') && safeId(c.id)).slice(0, 40).map(c => ({ k: c.k, id: c.id }));
+    return o;
+  }
   if (coll === 'assets') {
     const num = v => Math.max(0, cleanNum(v)), whole = v => Math.round(num(v));
     o.name = cleanStr(o.name, 80, '?'); if (!/^[A-Z]{3}$/.test(o.currency)) o.currency = 'INR';
@@ -240,6 +250,7 @@ function cleanRecord(coll, id, r) {
   if (o.type === 'transfer' && safeId(o.with)) { o.dir = o.dir === 'in' ? 'in' : 'out'; o.purpose = ['backup', 'holding', 'other'].includes(o.purpose) ? o.purpose : 'other'; delete o.toAccountId; if (/^[A-Z]{3}$/.test(o.heldCur) && cleanNum(o.heldAmt) > 0) o.heldAmt = Math.round(cleanNum(o.heldAmt)); else { delete o.heldCur; delete o.heldAmt; } o.toAmount = o.amount; }      // money moved to or from a person: not spending, not a loan
   else { delete o.with; delete o.dir; delete o.purpose; delete o.heldCur; delete o.heldAmt; }
   if (o.sub !== undefined && !(safeId(o.sub) && o.type === 'expense')) delete o.sub;      // the subscription an expense paid
+  if (o.pol !== undefined && !(safeId(o.pol) && o.type === 'expense')) delete o.pol;      // the insurance policy an expense paid a premium of
   if (o.asset !== undefined) {                     // the asset an expense paid into, or an income came from
     const w = o.asset, whole = v => Math.max(0, Math.round(cleanNum(v))), value = isObj(w) ? whole(w.value) : 0, qty = isObj(w) ? Math.max(0, cleanNum(w.qty)) : 0, fee = isObj(w) ? whole(w.fee) : 0;
     if (isObj(w) && safeId(w.id) && (o.type === 'expense' || o.type === 'income')) o.asset = { id: w.id, ...(qty ? { qty } : {}), ...(value ? { value } : {}), ...(fee ? { fee } : {}),

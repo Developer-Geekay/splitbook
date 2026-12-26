@@ -415,5 +415,5 @@ function personCard(id, list, cur) {
   const p = person(id), chips = p ? contactChips(p) : '';
   const head = `<div class="phead">${avatar(id)}<div class="t"><b>${esc(pname(id))}</b><small>${esc(p ? T(GROUPS.find(g => g[0] === groupOf(p))[1]) : '')}</small></div><button class="acc-edit" data-act="edit-person" data-id="${esc(id)}" aria-label="${eT('Edit person')}">${icon('edit')}</button></div>
     <div class="cchips">${chips || ''}${chips ? '' : `<button class="cchip add" data-act="edit-person" data-id="${esc(id)}">${icon('plus')}${eT('Add contact details')}</button>`}</div>`;
-  return `<div class="card pad person-card">${head}${curs.map(block).join('')}${loans.length ? `<div class="lbl">${eT('Lent and borrowed')}</div>${loans.map(loan).join('')}` : ''}</div>`;
+  return `<div class="card pad person-card">${head}${curs.map(block).join('')}${loans.length ? `<div class="lbl">${eT('Lent and borrowed')}</div>${loans.map(loan).join('')}` : ''}${personInsurance(id)}</div>`;
 }

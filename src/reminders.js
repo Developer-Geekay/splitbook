@@ -52,6 +52,7 @@ function dueItems() {
   const today = isoDay(Date.now()), horizon = addDays(today, 30), m = me(), out = [];
   const add = it => { if (!it.date || it.date > horizon) return; if (noteLog()[it.key] || (noteSnz()[it.key] || 0) > now()) return; out.push({ ...it, state: dueState(it.date, today) }); };
   for (const r of subReport()) if (r.next && r.state !== 'closed') add({ key: 'sub:' + r.id + ':' + r.next, kind: 'sub', id: r.id, title: r.s.name, label: T('Subscription'), amount: r.s.amount, cur: r.s.currency, date: r.next, icon: 'repeat' });
+  for (const r of polReport()) if (r.next && r.state !== 'closed') add({ key: 'pol:' + r.id + ':' + r.next, kind: 'pol', id: r.id, title: r.p.name, label: T('Insurance'), amount: r.p.amount, cur: r.p.currency, date: r.next, icon: 'shield' });
   for (const e of live('entries')) {
     if (!e.repeat || !PERIOD[e.repeat] || e.type === 'income' || e.type === 'transfer') continue;
     const b = S.doc.books[e.bookId]; if (!b || b.deleted) continue;
@@ -123,10 +124,11 @@ function notificationsView() {
 }
 
 /* ───────────────────────── an item, snooze, skip ───────────────────────── */
-const NOTE_ACT = { sub: 'Record payment', bill: 'Open bill', loan: 'Open', owe: 'Open', sip: 'Match the bank entry', bond: 'Record interest', rem: 'Mark as done' };
+const NOTE_ACT = { sub: 'Record payment', pol: 'Record premium', bill: 'Open bill', loan: 'Open', owe: 'Open', sip: 'Match the bank entry', bond: 'Record interest', rem: 'Mark as done' };
 const itemByKey = key => cached(dueItems).find(i => i.key === key);
 function openItem(it) {
   if (it.kind === 'sub') subSheet(it.id);
+  else if (it.kind === 'pol') polSheet(it.id);
   else if (it.kind === 'bill') entrySheet(it.id);
   else if (it.kind === 'loan') { S.ui.tab = 'balances'; go('book/' + it.id); }
   else if (it.kind === 'owe') owingSheet(it.id);

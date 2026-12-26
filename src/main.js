@@ -69,6 +69,8 @@ document.addEventListener('click', e => {
   else if (a === 'open-asset') assetSheet(d.id);
   else if (a === 'add-sub') subForm();
   else if (a === 'open-sub') subSheet(d.id);
+  else if (a === 'add-policy') polForm();
+  else if (a === 'open-policy') polSheet(d.id);
   else if (a === 'add-owing') owingForm(null, d.v);
   else if (a === 'add-liability') owingForm(null, 'borrowed', 'loan');
   else if (a === 'open-owing') owingSheet(d.id);

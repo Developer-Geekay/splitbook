@@ -18,7 +18,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   console.log('The Add asset form sends a vehicle to its own form');
   await p.evaluate(() => assetForm(null, 'gold')); await p.waitForSelector('#g-groups');
   await p.click('#g-groups [data-v=vehicle]'); await p.waitForSelector('#v-name');
-  ok(await p.$('#v-price') !== null && await p.$('#v-reg') !== null && await p.$('#v-insured') !== null, 'it asks for price, registration and insurance date');
+  ok(await p.$('#v-price') !== null && await p.$('#v-reg') !== null && await p.$('#v-insured') === null, 'it asks for price and registration (insurance is a policy now)');
   ok(await p.$('#v-loans [data-v=bikeloan]') !== null, 'and offers the loans, including one that is paid off');
 
   console.log('Bought in parts');

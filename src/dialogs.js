@@ -127,7 +127,7 @@ function route() {
     else if (['account', 'appearance', 'notifications', 'common'].includes(page[2])) S.ui.fold = page[2];
   }
   else if (guide) { S.ui.view = 'guide'; S.ui.guide = guide[1] || null; }
-  else if (['transactions', 'accounts', 'assets', 'liabilities', 'insights', 'books', 'subscriptions', 'people', 'budget'].includes(hash)) S.ui.view = hash;
+  else if (['transactions', 'accounts', 'assets', 'liabilities', 'insights', 'books', 'subscriptions', 'insurance', 'people', 'budget'].includes(hash)) S.ui.view = hash;
   else if (m && S.doc.books[m[1]] && !S.doc.books[m[1]].deleted) { S.ui.view = 'book'; S.ui.bookId = m[1]; }
   else S.ui.view = 'home';
   window.scrollTo(0, 0); render();

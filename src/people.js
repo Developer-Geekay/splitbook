@@ -5,6 +5,7 @@
 function moreSheet() {
   const rows = [['accounts', 'wallet', T('Accounts'), T('Banks, cards, cash and net worth')], ['assets', 'trend', T('Assets'), T('What you own, investments and money lent')],
     ['liabilities', 'loan', T('Liabilities'), T('Loans, EMIs, borrowed money and card dues')], ['subscriptions', 'repeat', T('Subscriptions'), T('Recurring payments')],
+    ['insurance', 'shield', T('Insurance'), T('Policies, premiums and renewals')],
     ['people', 'user', T('Friends & family'), T('Money held with people')],
     ['settings', 'gear', T('Settings'), T('Account, appearance, notifications, backup')]];
   const o = openSheet(`<div class="sh-head"><h2>${eT('More')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
