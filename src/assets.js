@@ -111,6 +111,8 @@ const assetsValue = cur => assetReport().filter(r => r.currency === cur).reduce(
 /* ───────────────────────── on the Money screen ───────────────────────── */
 /* The loan taken for an asset (a vehicle, a house), if one is linked and still open, with what is left to pay and what is really yours. */
 const loanOnAsset = r => { const l = r.a.loanId && !r.sold ? owingReport().find(x => x.id === r.a.loanId && x.side === 'borrowed' && !x.settled && x.currency === r.currency) : null; return l ? { l, left: l.outstanding, own: r.value - l.outstanding } : null; };
+/* The loan linked to an asset once it is paid off: nothing is left to pay, but it stays on the asset as part of its story. */
+const paidLoanOf = r => { const l = r.a.loanId ? owingReport().find(x => x.id === r.a.loanId && x.side === 'borrowed' && x.settled) : null; return l || null; };
 const gainText = r => r.atCost ? T('At cost') : (r.gain >= 0 ? '+' : '−') + fmt(Math.abs(r.gain), r.currency);
 function assetRow(r) {
   const ln = loanOnAsset(r), line = investLine(r) || [ASSET_LABEL(r.group), !r.sold && r.qty && isPriced(r.group) && qtyText(r.a, r.qty), ln && T('Loan left') + ' ' + fmt(ln.left, r.currency)].filter(Boolean).join(' · ');
@@ -147,6 +149,7 @@ function assetSheet(id) {
         ${priceLine ? `<p class="note" id="price">${esc(priceLine)}</p>` : ''}${u && u.market && a.group === 'gold' ? `<p class="note">${eT('International market price. Shop prices add duty, tax and making charges.')}</p>` : ''}${r.realised && priced ? `<p class="note">${eT('Gain on what was sold')}: <b class="${r.realised >= 0 ? 'pos' : 'neg'}">${(r.realised >= 0 ? '+' : '−') + fmt(Math.abs(r.realised), a.currency)}</b></p>` : ''}</div>
       ${(ln => ln ? `<div class="loan"><div class="loan-n"><div><small>${eT('Loan left')}</small><b class="neg">${fmt(ln.left, a.currency)}</b></div><div><small>${eT('You own')}</small><b class="${ln.own < 0 ? 'neg' : ''}">${money(ln.own, a.currency)}</b></div></div>
         <button class="mrow link-row" data-x="loan-open" data-v="${esc(ln.l.id)}"><span class="tx-ico sm">${icon('loan')}</span><div class="grow"><b>${esc(ln.l.name)}</b><br><small class="muted">${esc([groupLabel(ln.l.group), ln.l.emi && T('{a} of {b} paid', { a: ln.l.emi.paid, b: ln.l.emi.months })].filter(Boolean).join(' · '))}</small></div>${icon('next')}</button></div>` : '')(loanOnAsset(r))}
+      ${(pl => pl ? `<div class="loan"><button class="mrow link-row" data-x="loan-open" data-v="${esc(pl.id)}"><span class="tx-ico sm">${icon('loan')}</span><div class="grow"><b>${esc(pl.name)}</b><br><small class="muted">${esc([T('Loan paid off'), pl.emi && T('{a} of {b} paid', { a: pl.emi.paid, b: pl.emi.months }), fmt(pl.returned, pl.currency) + ' ' + T('repaid')].filter(Boolean).join(' · '))}</small></div>${icon('next')}</button></div>` : '')(paidLoanOf(r))}
       ${investExtras(r)}
       ${r.sold ? '' : investActions(r) || `<button class="cta" data-x="buy">${priced ? eT('Buy more') : eT('Add money')}</button>
       <div class="btns two"><button class="btn" data-x="value">${priced ? eT('Set price') : eT('Update value')}</button><button class="btn" data-x="sell">${priced ? eT('Sell') : eT('Money received')}</button></div>`}
@@ -343,7 +346,7 @@ function assetForm(id, group, pre = {}) {
       ${field('date', eT('Bought on'), 'type="date" data-required')}
       ${market ? `<label class="togrow check"><input id="g-live" type="checkbox" ${F.live ? 'checked' : ''}><span>${eT('Show the market price when online')}</span></label>` : ''}
       ${!ex ? (priced ? number('price', `${esc(unitPriceLabel(g))} (${esc(cur)})`, T('Optional')) : number('value', `${eT('Value now')} (${esc(cur)})`, T('Optional'))) : ''}
-      ${(loans => loans.length ? `<div class="lbl">${eT('Loan on it')}</div><div class="pcs" id="g-loans"><button class="pc ${F.loanId ? '' : 'on'}" data-x="loan" data-v="">${eT('No loan')}</button>${loans.map(l => `<button class="pc ${F.loanId === l.id ? 'on' : ''}" data-x="loan" data-v="${esc(l.id)}" aria-pressed="${F.loanId === l.id}"><span class="pn">${esc(l.name)} · ${fmt(l.outstanding, l.currency)}</span></button>`).join('')}</div>` : '')(owingReport().filter(l => l.side === 'borrowed' && l.currency === cur && (!l.settled || l.id === F.loanId)))}
+      ${(loans => loans.length ? `<div class="lbl">${eT('Loan on it')}</div><div class="pcs" id="g-loans"><button class="pc ${F.loanId ? '' : 'on'}" data-x="loan" data-v="">${eT('No loan')}</button>${loans.map(l => `<button class="pc ${F.loanId === l.id ? 'on' : ''}" data-x="loan" data-v="${esc(l.id)}" aria-pressed="${F.loanId === l.id}"><span class="pn">${esc(l.name)} · ${l.settled ? eT('Paid off') : fmt(l.outstanding, l.currency)}</span></button>`).join('')}</div>` : '')(owingReport().filter(l => l.side === 'borrowed' && l.currency === cur && true))}
       ${field('note', eT('Note'), `maxlength="300" placeholder="${eT('Optional')}"`)}
       ${ex ? closeFields({ closed: F['c-closed'], on: F['c-on'], why: F['c-why'] }, 'g-c') : ''}
       <button class="cta" data-x="save">${eT('Save')}</button>`;

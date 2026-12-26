@@ -77,6 +77,18 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} → ${
   eq(await p.evaluate(() => { const x = assetById('as'); return [x.soldOn, x.closeNote]; }), [today, 'Gifted'], 'an asset closes with its day and reason');
   await p.evaluate(() => { closeSheet(); owingForm('ln'); }); await p.waitForSelector('#oc-closed'); await p.check('#oc-closed'); await p.waitForSelector('#oc-on'); await p.fill('#oc-why', 'Forgiven'); await p.click('[data-x=save]'); await p.waitForTimeout(300);
   eq(await p.evaluate(() => { const r = owingReport().find(x => x.id === 'ln'); return [r.settled, r.a.owing.closedOn, r.a.owing.closeNote, owingTotals('INR').lent]; }), [true, today, 'Forgiven', 0], 'a loan switched to closed is settled and no longer counted');
+  console.log('A vehicle bought with a down payment and a loan that is now paid off');
+  await p.evaluate(() => {
+    closeSheet();
+    put('accounts', { id: 'bikeloan', name: 'Bike loan', type: 'bank', currency: 'INR', opening: 0, openingDate: '2021-07-05', createdAt: 1, owing: { side: 'borrowed', group: 'emi', due: '', amount: 2000000, before: 2000000, note: '', emi: { amount: 100000, months: 20, first: '2021-08-05' } } });
+    put('entries', { id: 'dp1', bookId: PERSONAL_ID, accountId: 'bank', type: 'expense', desc: 'Down payment', amount: 4000000, paidBy: me().id, split: { [me().id]: 4000000 }, method: 'equal', date: '2021-07-03', cat: '🧾', note: '', createdAt: 1, asset: { id: 'bike' } });
+    put('assets', { id: 'bike', name: 'Two-wheeler', group: 'vehicle', currency: 'INR', qty: 0, karat: 24, code: '', cost: 17000000, value: 0, valueAt: 0, price: 0, priceAt: 0, live: false, boughtOn: '2021-07-03', soldOn: '', note: '', loanId: 'bikeloan', createdAt: 1 });
+  });
+  eq(await p.evaluate(() => { const r = assetReport().find(x => x.id === 'bike'); return [r.bought, owingReport().find(x => x.id === 'bikeloan').settled, !!loanOnAsset(r), !!paidLoanOf(r)]; }), [21000000, true, false, true], 'the vehicle costs the loan plus the down payment, and its paid-off loan is found');
+  await p.evaluate(() => assetSheet('bike')); await p.waitForSelector('#gview');
+  ok(/Loan paid off/.test(await p.innerText('#gview')) && /Bike loan/.test(await p.innerText('#gview')), 'the vehicle shows its paid-off loan');
+  await p.evaluate(() => { closeSheet(); assetForm('bike'); }); await p.waitForSelector('#g-loans');
+  ok(/Bike loan · Paid off/.test(await p.innerText('#g-loans')), 'a paid-off loan can still be chosen for a vehicle');
   eq(errors, [], 'no page errors');
   await b.close(); srv.close();
   if (failures.length) { console.log('\nFAIL', failures.length); process.exit(1); } console.log(`\nPASS (${pass})`);
