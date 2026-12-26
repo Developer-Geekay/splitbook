@@ -214,7 +214,7 @@ function assetMove(id, kind, entryId, pre = {}) {
       <div class="lbl">${buy ? eT('Paid from') : eT('Received in')}</div><div class="pcs scroll" id="accs">${payerChips(choices(), accId, buy && !ex)}</div>
       ${acc ? `<p class="note">${buy ? eT('It is added to your spending.') : eT('It is added to your income.')}</p>` : ''}
       ${abroad ? `<label class="field"><span>${buy ? eT('Amount paid') : eT('Amount received')} (${esc(acc.currency)})</span><input id="g-other" inputmode="decimal" autocomplete="off" value="${esc(F.other)}" placeholder="0"></label>` : ''}
-      <label class="field"><span>${eT('Date')}</span><input id="g-date" type="date" value="${esc(F.date)}"></label>
+      <label class="field"><span>${eT('Date')}</span><input id="g-date" type="date" data-required value="${esc(F.date)}"></label>
       ${!buy && !ex ? `<label class="togrow check"><input id="g-all" type="checkbox" ${F.all ? 'checked' : ''}><span>${eT('Nothing is left of it')}</span></label>` : ''}
       <div class="btns"><button class="cta" data-x="save">${eT('Save')}</button>${ex ? `<button class="btn danger" data-x="del" aria-label="${eT('Delete')}">${icon('trash')}</button>` : ''}</div>
       ${ex ? `<div class="btns two"><button class="btn" data-x="unlink">${eT('Unlink')}</button></div>` : ''}`;
@@ -317,7 +317,7 @@ function assetLink(id) {
 function assetForm(id, group, pre = {}) {
   const ex = assetById(id), today = isoDay(Date.now()), cur0 = ex ? ex.currency : viewCurrency();
   const untouched = !!ex && !assetMoves().has(ex.id);
-  const F = ex ? { group: ex.group, name: ex.name, currency: ex.currency, qty: ex.qty ? fmtQty(ex.qty) : '', karat: ex.karat, code: ex.code, live: ex.live, cost: ex.cost ? toInput(ex.cost, ex.currency) : '', date: ex.boughtOn, note: ex.note, loanId: ex.loanId || '', accId: '', value: '', price: '', find: '' }
+  const F = ex ? { group: ex.group, name: ex.name, currency: ex.currency, qty: ex.qty ? fmtQty(ex.qty) : '', karat: ex.karat, code: ex.code, live: ex.live, cost: ex.cost ? toInput(ex.cost, ex.currency) : '', date: ex.boughtOn, note: ex.note, 'c-closed': !!ex.soldOn, 'c-on': ex.soldOn || '', 'c-why': ex.closeNote || '', loanId: ex.loanId || '', accId: '', value: '', price: '', find: '' }
     : { group: group || 'gold', name: '', currency: cur0, qty: '', karat: 22, code: '', live: true, cost: '', date: today, note: '', loanId: '', accId: mainAccount(cur0).id, value: '', price: '', find: '' };
   if (!ex && pre.name) F.name = pre.name;
   const o = openSheet('<div id="gform"></div>'), root = $('#gform', o);
@@ -340,11 +340,12 @@ function assetForm(id, group, pre = {}) {
       ${!ex && !F.accId ? `<div class="field"><span>${eT('Currency')}</span><button class="curbtn" data-x="cur"><b>${esc(curTitle(F.currency))}</b><small>${esc(curName(F.currency))}</small>${icon('next')}</button></div>` : ''}
       ${priced && money_(!ex) ? number('qty', esc(qtyLabel(g))) : ''}
       ${money_(!ex) ? number('cost', `${eT('Amount paid')} (${esc(cur)})`) : ''}
-      ${field('date', eT('Bought on'), 'type="date"')}
+      ${field('date', eT('Bought on'), 'type="date" data-required')}
       ${market ? `<label class="togrow check"><input id="g-live" type="checkbox" ${F.live ? 'checked' : ''}><span>${eT('Show the market price when online')}</span></label>` : ''}
       ${!ex ? (priced ? number('price', `${esc(unitPriceLabel(g))} (${esc(cur)})`, T('Optional')) : number('value', `${eT('Value now')} (${esc(cur)})`, T('Optional'))) : ''}
       ${(loans => loans.length ? `<div class="lbl">${eT('Loan on it')}</div><div class="pcs" id="g-loans"><button class="pc ${F.loanId ? '' : 'on'}" data-x="loan" data-v="">${eT('No loan')}</button>${loans.map(l => `<button class="pc ${F.loanId === l.id ? 'on' : ''}" data-x="loan" data-v="${esc(l.id)}" aria-pressed="${F.loanId === l.id}"><span class="pn">${esc(l.name)} · ${fmt(l.outstanding, l.currency)}</span></button>`).join('')}</div>` : '')(owingReport().filter(l => l.side === 'borrowed' && l.currency === cur && (!l.settled || l.id === F.loanId)))}
       ${field('note', eT('Note'), `maxlength="300" placeholder="${eT('Optional')}"`)}
+      ${ex ? closeFields({ closed: F['c-closed'], on: F['c-on'], why: F['c-why'] }, 'g-c') : ''}
       <button class="cta" data-x="save">${eT('Save')}</button>`;
     keepChosenInSight(root);
   }
@@ -367,6 +368,7 @@ function assetForm(id, group, pre = {}) {
     const rec = { ...(ex || { price: 0, priceAt: 0, value: 0, valueAt: 0, soldOn: '', createdAt: now() }), id: ex ? ex.id : uid(), name, group: g, currency: cur, karat: g === 'gold' ? +F.karat : 24, code: g === 'mf' ? F.code : g === 'stocks' && ex ? ex.code : '',
       live: g === 'stocks' ? !!(ex && ex.live) : (g === 'gold' || (g === 'mf' && cur === 'INR')) && !!F.live, boughtOn: F.date, note: F.note.trim(), qty: acc ? 0 : qty, cost: acc ? 0 : cost };
     if (F.loanId) rec.loanId = F.loanId; else delete rec.loanId;
+    if (ex) { rec.soldOn = F['c-closed'] ? (F['c-on'] || today) : ''; if (F['c-closed'] && String(F['c-why']).trim()) rec.closeNote = String(F['c-why']).trim(); else delete rec.closeNote; }
     if (typedPrice > 0) { rec.price = typedPrice; rec.priceAt = now(); }
     if (typedValue !== null) { rec.value = typedValue; rec.valueAt = now(); }
     batchPuts(() => {
@@ -376,7 +378,7 @@ function assetForm(id, group, pre = {}) {
     closeSheet(); assetSheet(rec.id); toast(T('Saved'));
   }
   root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') { e.preventDefault(); pull(); if (e.target.id === 'g-find') findFunds(); else save(); } });
-  root.addEventListener('change', e => { if (e.target.id === 'g-live') pull(); });
+  root.addEventListener('change', e => { if (e.target.id === 'g-live') pull(); else if (e.target.id === 'g-c-closed') { pull(); if (F['c-closed'] && !F['c-on']) F['c-on'] = today; draw(); } });
   root.addEventListener('click', e => {
     const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x, v = t.dataset.v; pull();
     if (x === 'close') back();

@@ -34,7 +34,7 @@ function owingReport(asOf = isoDay(Date.now())) {
     const w = a.owing, moves = all.get(a.id) || [];
     let given = w.amount, returned = w.before;
     for (const e of moves) if (repays(a, e)) returned += owingValue(e); else given += owingValue(e);
-    const outstanding = given - returned, settled = given > 0 && outstanding <= 0;     // one with nothing yet is still open
+    const outstanding = given - returned, settled = !!w.closedOn || (given > 0 && outstanding <= 0);     // one with nothing yet is still open; one switched to Closed is done whatever is left
     let emi = null, due = w.due;
     if (w.emi) {
       const months = w.side === 'lent' ? Math.max(1, Math.ceil(given / w.emi.amount)) : w.emi.months;      // a plan of parts follows what was lent
@@ -157,7 +157,7 @@ function owingSheet(id) {
     const listed = r.emi && scheduled(r) ? r.moves.filter(e => !repays(r.a, e)) : r.moves;       // the instalments already show their payments
     const history = listed.map(e => `<button class="mrow link-row mv" data-x="mv" data-v="${esc(e.id)}"><div class="grow"><b>${esc(e.desc)}</b><br><small class="muted">${esc(shortDate(e.date))} · ${esc(accountName(accountOf(e)))} · ${esc(e.type === 'income' ? T('Income') : T('Expense'))}</small></div><span class="${e.type === 'income' ? 'pos' : 'neg'}">${fmt(owingValue(e), r.currency)}</span></button>`).join('');
     root.innerHTML = `<div class="sh-head"><h2>${esc(r.name)}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
-      <p class="note">${[lent ? T('Lent') : T('Borrowed'), groupLabel(r.group), r.a.owing.lender, r.a.openingDate && fullDate(r.a.openingDate), r.a.owing.forgiven && T('Forgiven {amt}', { amt: fmt(r.a.owing.forgiven, r.currency) }), note].filter(Boolean).map(esc).join(' · ')}</p>
+      <p class="note">${[lent ? T('Lent') : T('Borrowed'), groupLabel(r.group), r.a.owing.lender, r.a.openingDate && fullDate(r.a.openingDate), r.a.owing.forgiven && T('Forgiven {amt}', { amt: fmt(r.a.owing.forgiven, r.currency) }), r.a.owing.closedOn && T('Closed {date}', { date: fullDate(r.a.owing.closedOn) }), r.a.owing.closeNote, note].filter(Boolean).map(esc).join(' · ')}</p>
       ${(r.a.owing.charges || []).length ? `<p class="note">${eT('Charges')}: ${r.a.owing.charges.map(c => `${esc(c.label)} ${esc(fmt(c.amount, r.currency))}`).join(' · ')}</p>` : ''}
       <div class="loan"><div class="loan-n"><div><small>${lent ? eT('Lent') : r.emi ? eT('To repay') : eT('Borrowed')}</small><b>${fmt(r.given, r.currency)}</b></div><div><small>${lent ? eT('Returned') : eT('Repaid')}</small><b>${fmt(r.returned, r.currency)}</b></div><div><small>${eT('Outstanding')}</small><b class="${r.settled ? 'pos' : lent ? '' : 'neg'}">${fmt(r.outstanding, r.currency)}</b></div></div>
       ${r.given > 0 && r.returned > 0 ? `<div class="bar" role="progressbar" aria-valuenow="${Math.min(100, Math.round(100 * r.returned / r.given))}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.min(100, Math.round(100 * r.returned / r.given))}%;background:var(--brand)"></i></div><p class="note">${esc(Tn(r.payments, '{n} payment back', '{n} payments back'))}</p>` : ''}
@@ -292,7 +292,8 @@ function owingForm(id, side = 'lent', group0) {
   const emiTotal = () => parseMoney(F.emiAmt, currency()) * (parseInt(F.months, 10) || 0);
   const field = (key, label, extra = '') => `<label class="field"><span>${label}</span><input id="o-${key}" value="${esc(F[key])}" ${extra}></label>`;
   const money_ = (key, label, hint = '0') => field(key, label, `inputmode="decimal" autocomplete="off" placeholder="${esc(hint)}"`);
-  const pull = () => root.querySelectorAll('input[id^="o-"]').forEach(i => { F[i.id.slice(2)] = i.value; });
+  const C = { closed: !!(w && w.closedOn), on: w && w.closedOn || '', why: w && w.closeNote || '' };
+  const pull = () => { root.querySelectorAll('input[id^="o-"]').forEach(i => { F[i.id.slice(2)] = i.value; }); closePull(root, C, 'oc'); };
   const totalHint = () => { const el = $('#o-total', root); if (el) el.textContent = emiTotal() > 0 ? T('{amt} to repay in all', { amt: fmt(emiTotal(), currency()) }) : ''; };
   /* Who it is with: one of the people in Friends & family (or a new one), and what for. */
   const personField = lent => {
@@ -322,11 +323,13 @@ function owingForm(id, side = 'lent', group0) {
       ${!lent && (emi || F.group === 'loan') ? `<div class="lbl">${eT('Proof')} <small>${eT('optional')}</small></div><button class="pick" data-x="proof"><span class="g">${icon('clip')}</span><span class="grow"><b>${R.receipts.length ? Tn(R.receipts.length, '{n} file attached', '{n} files attached') : eT('Add a photo or PDF')}</b></span><span class="ch" aria-hidden="true">▾</span></button>` : ''}
       ${lent ? `<div class="lbl">${eT('How will it come back?')}</div><div class="pcs" id="o-plan">${[['one', eT('One time')], ['parts', eT('In parts')], ['whenever', eT('Whenever')]].map(([v, l]) => `<button class="pc ${F.plan === v ? 'on' : ''}" data-x="plan" data-v="${v}" aria-pressed="${F.plan === v}">${l}</button>`).join('')}</div>` : ''}
       ${parts() ? `<div class="row2">${money_('each', eT('Each part'))}${field('first', eT('First part on'), 'type="date"')}</div><p class="hint" id="o-parts" aria-live="polite"></p><p class="note">${eT('It is only a plan: record whatever really comes back, whenever it comes.')}</p>${field('date', eT('Lent on'), 'type="date"')}`
-        : emi ? field('date', eT('Borrowed on'), 'type="date"') : `<div class="row2">${field('date', lent ? eT('Lent on') : eT('Borrowed on'), 'type="date"')}${lent && F.plan !== 'one' ? '' : field('due', eT('Due date'), 'type="date"')}</div>`}
+        : emi ? field('date', eT('Borrowed on'), 'type="date" data-required') : `<div class="row2">${field('date', lent ? eT('Lent on') : eT('Borrowed on'), 'type="date" data-required')}${lent && F.plan !== 'one' ? '' : field('due', eT('Due date'), 'type="date"')}</div>`}
       ${field('note', eT('Note'), `maxlength="300" placeholder="${eT('Optional')}"`)}
+      ${ex ? closeFields(C, 'oc') : ''}
       <button class="cta" data-x="save">${eT('Save')}</button>`;
     totalHint(); partsHint(); keepChosenInSight(root);
   }
+  if (ex) closeWatch(root, C, 'oc', () => { pull(); draw(); });
   let saving = false;
   async function save() {
     if (saving) return; saving = true; try { await save_(); } finally { saving = false; }
@@ -377,7 +380,7 @@ function owingForm(id, side = 'lent', group0) {
     }
     const item = { id: ex ? ex.id : uid(), name, type: 'bank', currency: cur, opening: 0, openingDate: date, createdAt: ex ? ex.createdAt : now(),
       owing: { side: F.side, group: F.group, due: emi || (lent && F.plan !== 'one') ? '' : F.due, amount: untracked, before, note: F.note.trim(), ...(plan ? { emi: plan } : {}),
-        ...(!lent && F.lender.trim() ? { lender: F.lender.trim() } : {}), ...(pid ? { person: pid } : {}), ...(ex && w.charges ? { charges: w.charges } : {}), ...(ex && w.forgiven ? { forgiven: w.forgiven } : {}) },
+        ...(!lent && F.lender.trim() ? { lender: F.lender.trim() } : {}), ...(pid ? { person: pid } : {}), ...(ex && w.charges ? { charges: w.charges } : {}), ...(ex && w.forgiven ? { forgiven: w.forgiven } : {}), ...(ex && C.closed ? { closedOn: C.on || isoDay(Date.now()), ...(C.why.trim() ? { closeNote: C.why.trim() } : {}) } : {}) },
       ...(R.receipts.length ? { receipts: R.receipts } : {}) };
     const charges = fresh && !lent && acc && (emi || F.group === 'loan') ? [[F.chg1, T('Processing fee')], [F.chg2, T('Documentation fee')], [F.chg3, T('Other charges')]].map(([v, l]) => [parseMoney(v, cur), l]).filter(([n]) => n > 0) : [];
     if (charges.length) item.owing.charges = charges.map(([amount, label]) => ({ label, amount }));
@@ -456,7 +459,7 @@ function owingMove(itemId, kind, entryId) {
       <div class="lbl">${into ? eT('Received in') : eT('Paid from')}</div><div class="pcs scroll" id="accs">${payerChips(choices(), accId, false)}</div>
       <p class="note">${into ? eT('It is added to your income.') : eT('It is added to your spending.')}</p>
       ${abroad ? `<label class="field"><span>${into ? eT('Amount received') : eT('Amount paid')} (${esc(acc.currency)})</span><input id="m-other" inputmode="decimal" autocomplete="off" value="${esc(F.other)}" placeholder="0"></label>` : ''}
-      <label class="field"><span>${eT('Date')}</span><input id="m-date" type="date" value="${esc(F.date)}"></label>
+      <label class="field"><span>${eT('Date')}</span><input id="m-date" type="date" data-required value="${esc(F.date)}"></label>
       <div class="btns"><button class="cta" data-x="save">${eT('Save')}</button>${ex ? `<button class="btn danger" data-x="del" aria-label="${eT('Delete')}">${icon('trash')}</button>` : ''}</div>
       ${ex ? `<div class="btns two"><button class="btn" data-x="unlink">${eT('Unlink')}</button></div>` : ''}`;
     keepChosenInSight(root);

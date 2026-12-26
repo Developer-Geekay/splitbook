@@ -124,6 +124,7 @@ function entrySheet(entryId, preset, bookId) {
   let saved = false;
   E.repeat = ex ? (ex.repeat || '') : ''; E.rate = ex && ex.loan && ex.loan.rate ? String(ex.loan.rate) : ''; E.due = ex && ex.loan ? (ex.loan.due || '') : '';
   E.kind = ex && ex.with ? 'person' : 'own'; E.dir = ex && ex.with ? ex.dir : 'out'; E.personId = ex && ex.with ? ex.with : ''; E.purpose = ex && ex.with ? ex.purpose : 'backup';
+  E.heldCur = ex && ex.heldCur || ''; E.heldAmt = ex && ex.heldAmt ? toInput(ex.heldAmt, ex.heldCur) : '';
   if (preset) Object.assign(E, preset);
   E.catTouched = !!ex || !!(preset && preset.cat && preset.cat !== '🧾'); E.catSuggested = false;
   if (!E.catTouched && E.desc) { const g = guessCat(E.desc, E.type); if (g) { E.cat = g.cat; E.catSuggested = true; } }       // a category you chose is never changed by a guess
@@ -174,11 +175,19 @@ function entrySheet(entryId, preset, bookId) {
   const pickRow = (x, g, label, value, att) => { const btn = `<button class="pick${att ? ' flex1' : ''}" data-x="${x}" aria-haspopup="dialog"><span class="g">${g}</span><span class="grow"><small>${esc(label)}</small><b>${esc(value)}</b></span><span class="ch" aria-hidden="true">▾</span></button>`; return att ? `<div class="withicon">${btn}${attachBtn()}</div>` : btn; };
   const personGlyph = id => person(id) ? esc((person(id).name || '?')[0].toUpperCase()) : icon('user');
   const accountChips = (list, on, x) => list.slice().sort((a, b) => (b.currency === cur) - (a.currency === cur)).map(a => `<button class="pc ${a.id === on ? 'on' : ''}" data-x="${x}" data-v="${esc(a.id)}">${typeIcon(a.type)} <span class="pn">${esc(accountLabel(a))}</span></button>`).join('');
+  /* Money returned in another currency than it was sent in: say which held amount it settles and how much (nothing is converted by guesswork). */
+  function heldOther() {
+    const ac = accOf(accId).currency, mine = (heldWith().per[E.personId] || {}), opts = Object.entries(mine).filter(([c, n]) => c !== ac && (E.dir === 'in' ? n > 0 : n < 0)).map(([c]) => c);
+    if (E.heldCur && !opts.includes(E.heldCur)) E.heldCur = '';
+    if (!opts.length) return '';
+    return `<div class="lbl">${E.dir === 'in' ? eT('Settles what they hold') : eT('Settles what you hold of theirs')}</div><div class="pcs">${[ac, ...opts].map(c => `<button class="pc ${(E.heldCur || ac) === c ? 'on' : ''}" data-x="heldcur" data-v="${esc(c)}">${esc(c)}${c === ac ? ' · ' + eT('this account') : ''}</button>`).join('')}</div>
+      ${E.heldCur ? `<label class="field"><span>${eT('Counts as')} (${esc(E.heldCur)})</span><input id="ehv" inputmode="decimal" autocomplete="off" value="${esc(E.heldAmt)}" placeholder="0"></label><p class="note">${eT('They hold {amt}. This counts against that, at whatever rate you agreed.', { amt: fmt(Math.abs(mine[E.heldCur] || 0), E.heldCur) })}</p>` : ''}`;
+  }
   function accountFields() {
     const list = openAccounts(accId);
     if (E.type !== 'transfer') return list.length > 1 ? pickRow('pickacc', typeIcon(accOf(accId).type), E.type === 'income' ? T('Received in') : T('Paid from'), accountLabel(accOf(accId)), true) : attachRow();
     if (E.kind === 'person') return `${pickRow('pickacc', typeIcon(accOf(accId).type), E.dir === 'in' ? T('Into my account') : T('From my account'), accountLabel(accOf(accId)), true)}
-      ${pickRow('pickperson', personGlyph(E.personId), E.dir === 'in' ? T('From person') : T('To person'), E.personId && person(E.personId) ? pname(E.personId) : T('Choose'))}`;
+      ${pickRow('pickperson', personGlyph(E.personId), E.dir === 'in' ? T('From person') : T('To person'), E.personId && person(E.personId) ? pname(E.personId) : T('Choose'))}${heldOther()}`;
     const to = toAcc(), cash = list.some(a => a.type === 'cash' && a.currency === cur), found = matches();
     return `${pickRow('pickacc', typeIcon(accOf(accId).type), T('From'), accountLabel(accOf(accId)), true)}
       ${pickRow('picktoacc', to ? typeIcon(to.type) : icon('wallet'), T('To'), to ? accountLabel(to) : T('Choose'))}
@@ -193,7 +202,7 @@ function entrySheet(entryId, preset, bookId) {
     const books = live('books').sort((x, y) => (y.personal ? 1 : 0) - (x.personal ? 1 : 0));
     const fixedCur = !!ex || (isP && (isT || currencies().length > 1));          // the account sets it, or the entry already has one
     const kindBar = `<div class="seg2 full">${[['own', T('My accounts')], ['person', T('Friends & family')]].map(([k, l]) => `<button data-x="tkind" data-v="${k}" class="${E.kind === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>${E.kind === 'person' ? `<div class="seg2 full">${[['out', T('I sent')], ['in', T('I received')]].map(([k, l]) => `<button data-x="tdir" data-v="${k}" class="${E.dir === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>` : ''}`;
-    const dateField = `<label class="pick datepick"><span class="g">${icon('calendar')}</span><span class="grow"><small>${eT('Date')}</small><input id="edt" type="date" value="${E.date}"></span></label>`;
+    const dateField = `<label class="pick datepick"><span class="g">${icon('calendar')}</span><span class="grow"><small>${eT('Date')}</small><input id="edt" type="date" data-required value="${E.date}"></span></label>`;
     const pair = `<div class="pair">${isS || isT ? '' : catRow()}${dateField}${isT && E.kind === 'person' ? pickRow('pickpurpose', icon('tag'), T('Purpose'), T((PURPOSES.find(p => p[0] === E.purpose) || PURPOSES[2])[1])) : ''}</div>`;
     root.innerHTML = `<div class="sh-head"><div class="seg2"><button data-x="type" data-v="expense" class="${E.type === 'expense' ? 'on' : ''}">${eT("Expense")}</button><button data-x="type" data-v="${isP ? 'income' : 'settle'}" class="${E.type === (isP ? 'income' : 'settle') ? 'on' : ''}">${esc(isP ? T('Income') : T('Payment'))}</button>${isP ? `<button data-x="type" data-v="transfer" class="${isT ? 'on' : ''}">${eT('Transfer')}</button>` : ''}</div>
         <button class="iconbtn" data-x="close" aria-label="${eT("Close")}">${icon('close')}</button></div>
@@ -226,7 +235,7 @@ function entrySheet(entryId, preset, bookId) {
   const pull = () => {
     const g = id => root.querySelector(id);
     if (g('#ed')) E.desc = g('#ed').value; if (g('#ea')) E.amount = g('#ea').value; if (g('#edt')) E.date = g('#edt').value || E.date; if (g('#en')) E.note = g('#en').value;
-    if (g('#elr')) E.rate = g('#elr').value; if (g('#eld')) E.due = g('#eld').value; if (g('#eta')) E.toAmount = g('#eta').value;
+    if (g('#elr')) E.rate = g('#elr').value; if (g('#eld')) E.due = g('#eld').value; if (g('#eta')) E.toAmount = g('#eta').value; if (g('#ehv')) E.heldAmt = g('#ehv').value;
   };
   root.addEventListener('input', e => {
     if (e.target.dataset.val) { E.vals[e.target.dataset.val] = e.target.value; updateCalc(); }
@@ -316,7 +325,8 @@ function entrySheet(entryId, preset, bookId) {
     else if (x === 'tog') { const i = E.sel.indexOf(v); i < 0 ? E.sel.push(v) : E.sel.splice(i, 1); draw(); }
     else if (x === 'all') { E.sel = E.sel.length === members.length ? [] : [...members]; draw(); }
     else if (x === 'tkind') { E.kind = v; E.matchId = ''; draw(); }
-    else if (x === 'tdir') { E.dir = v; draw(); }
+    else if (x === 'tdir') { E.dir = v; E.heldCur = ''; E.heldAmt = ''; draw(); }
+    else if (x === 'heldcur') { E.heldCur = v === accOf(accId).currency ? '' : v; E.heldAmt = ''; draw(); }
     else if (x === 'attach') attachSheet();
     else if (x === 'person') { E.personId = v; draw(); }
     else if (x === 'purpose') { E.purpose = v; draw(); }
@@ -329,6 +339,7 @@ function entrySheet(entryId, preset, bookId) {
       if (total <= 0) { toast(T('Enter an amount')); return $('#ea', root).focus(); }
       if (E.type === 'transfer' && E.kind === 'person') {
         if (!E.personId) return toast(T('Choose a person'));
+        if (E.heldCur && E.heldCur !== accOf(accId).currency && parseMoney(E.heldAmt, E.heldCur) <= 0) { toast(T('Enter an amount')); return $('#ehv', root).focus(); }
         saved = true; savePersonTransfer(ex, { bid, acc: accOf(accId), total, E }); buzz(); closeSheet();
         return;
       }
@@ -388,6 +399,7 @@ function savePersonTransfer(ex, { bid, acc, total, E }) {
   const entry = { id: ex ? ex.id : uid(), bookId: bid, type: 'transfer', desc: E.desc.trim() || T(E.dir === 'in' ? 'From {name}' : 'To {name}', { name }), amount: total, toAmount: total, paidBy: me().id, split: {}, method: 'equal',
     date: E.date, cat: '🔁', note: E.note.trim(), createdAt: ex ? ex.createdAt : now(), with: E.personId, dir: E.dir, purpose: E.purpose };
   if (E.receipts.length) entry.receipts = E.receipts;
+  if (E.heldCur && E.heldCur !== acc.currency) { entry.heldCur = E.heldCur; entry.heldAmt = parseMoney(E.heldAmt, E.heldCur); }
   batchPuts(() => { entry.accountId = storeAccount(acc).id; put('entries', entry); });
   toast(T(ex ? 'Entry updated' : 'Transfer added'));
 }

@@ -7,8 +7,8 @@ const DP_FIELD = 'input[type=date],input[data-date]';
 const dpFirstDay = () => { try { const w = new Intl.Locale(LOC()).weekInfo || (new Intl.Locale(LOC()).getWeekInfo && new Intl.Locale(LOC()).getWeekInfo()); return w ? w.firstDay % 7 : 0; } catch { return 0; } };   // 0 = Sunday
 const dpDay = (y, m, d) => ymd(new Date(y, m, d));
 
-/* Opens the picker; resolves with the chosen day (YYYY-MM-DD) or null. */
-function pickDate({ value = '', min = '', max = '', title = '' } = {}) {
+/* Opens the picker; resolves with the chosen day (YYYY-MM-DD), '' when Clear was pressed, or null when it was closed. */
+function pickDate({ value = '', min = '', max = '', title = '', clearable = true } = {}) {
   const t0 = isoDay(Date.now());
   let sel = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
   let cur = sel || (max && t0 > max ? max : min && t0 < min ? min : t0), mode = 'day';
@@ -16,7 +16,7 @@ function pickDate({ value = '', min = '', max = '', title = '' } = {}) {
   const L = openLayer(`<div class="sheet picker dp" role="dialog" aria-modal="true" aria-label="${esc(title || T('Pick a date'))}"><div class="grab"></div>
     <div class="sh-head"><h2>${esc(title || T('Pick a date'))}</h2><button class="iconbtn" data-x="no" aria-label="${eT('Close')}">${icon('close')}</button></div>
     <div id="dpbody"></div>
-    <div class="btns two"><button class="btn" data-x="today">${eT('Today')}</button><button class="btn primary" data-x="ok">${eT('Done')}</button></div></div>`, 'bottom');
+    <div class="btns two">${clearable ? `<button class="btn" data-x="clear">${eT('Clear')}</button>` : ''}<button class="btn" data-x="today">${eT('Today')}</button><button class="btn primary" data-x="ok">${eT('Done')}</button></div></div>`, 'bottom');
   const body = $('#dpbody', L.el), off = d => (min && d < min) || (max && d > max);
   const monthName = (y, m, o) => new Date(y, m, 1).toLocaleDateString(LOC(), o);
   const draw = focus => {
@@ -43,6 +43,7 @@ function pickDate({ value = '', min = '', max = '', title = '' } = {}) {
   L.el.addEventListener('click', e => {
     const t = e.target.closest('[data-x]'); if (!t || t.disabled) return; const x = t.dataset.x;
     if (x === 'no') L.close(null);
+    else if (x === 'clear') L.close('');
     else if (x === 'ok') L.close(sel && !off(sel) ? sel : null);
     else if (x === 'today') { if (off(t0)) return; sel = cur = t0; [vy, vm] = t0.split('-').map(Number); vm -= 1; mode = 'day'; draw(true); }
     else if (x === 'day') { sel = cur = t.dataset.v; draw(true); }        // chosen, and shown; Done takes it
@@ -68,8 +69,8 @@ function dpTitle(inp) {
 async function openDateField(inp) {
   if (_dpOpen || inp.disabled) return; _dpOpen = true;
   try {
-    const v = await pickDate({ value: inp.value, min: inp.min, max: inp.max, title: dpTitle(inp) });
-    if (v) { inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); }
+    const v = await pickDate({ value: inp.value, min: inp.min, max: inp.max, title: dpTitle(inp), clearable: !inp.hasAttribute('data-required') });
+    if (v !== null && v !== undefined) { inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); }
   } finally { _dpOpen = false; }
 }
 document.addEventListener('click', e => { const i = e.target.closest && e.target.closest(DP_FIELD); if (!i) return; e.preventDefault(); openDateField(i); }, true);
