@@ -150,11 +150,11 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
   await p.click('[data-act=open-owing]:has-text("Manoj")'); ok(!(await p.$('#oview [data-x=back]')), 'with nothing to repay yet'); await ownMenu(p, 'link');
   eq(await p.$$eval('#ofound [data-x=pick]', e => e.slice(0, 4).map(x => x.dataset.v)).then(a => a.sort()), ['s1', 's2', 's3', 'sar'], 'entries carrying the name come first');
   ok(/Counts as repaid/.test(await p.innerText('#ofound [data-v=s2]')) && /Adds to what you lent/.test(await p.innerText('#ofound [data-v=s1]')), 'each says what it would count as');
-  await p.click('#ofound [data-v=s2]'); ok(/more than what is outstanding/i.test(await toast()), 'a repayment cannot come before there is something to repay');
-  await p.click('#ofound [data-v=s1]'); await p.waitForSelector('#oview');
+  await p.click('#ofound [data-v=s2]'); await p.click('#ofound [data-x=linkticked]'); ok(/more than what is outstanding/i.test(await toast()), 'a repayment cannot come before there is something to repay'); await p.click('#ofound [data-v=s2]');
+  await p.click('#ofound [data-v=s1]'); await p.click('#ofound [data-x=linkticked]'); await p.waitForSelector('#oview');
   const mj = await p.evaluate(() => owingList().find(a => a.name === 'Manoj').id);
   await p.click('#oview [data-x=back]'); await p.click('#omove [data-x=link]'); ok(!!(await p.$('#olink')), '“Record repayment” offers the recorded ones too');
-  await p.fill('#oq', 'neft from'); await p.click('#ofound [data-v=s2]'); await p.waitForSelector('#oview');
+  await p.fill('#oq', 'neft from'); await p.click('#ofound [data-v=s2]'); await p.click('#ofound [data-x=linkticked]'); await p.waitForSelector('#oview');
   eq(await p.evaluate(item, 'Manoj').then(r => [r.given, r.back, r.left]), [3000000, 1000000, 2000000], 'lent and repaid come from the linked entries');
   eq(await p.evaluate(books).then(b => [b.in, b.out, b.bank, b.have]), [unlinked.in, unlinked.out, unlinked.bank, unlinked.have], 'and nothing is added or counted twice');
   await ownMenu(p, 'link'); await p.click('#ofound [data-v=sar]'); await p.fill('#ov', ''); await p.click('#ofound [data-x=value]'); ok(/enter an amount/i.test(await toast()), 'another currency asks what it counts for');
@@ -170,7 +170,7 @@ const item = name => { const r = owingReport().find(x => x.name === name); retur
   await p.click('#toast button'); eq(await p.evaluate(() => owingReport().find(r => r.name === 'Manoj').outstanding), 2900000, 'and undo brings all of it back');
   await p.evaluate(() => { location.hash = 'liabilities'; }); await p.click('[data-act=open-owing]:has-text("Phone EMI")'); await p.evaluate(() => put('entries', { id: 'debit', bookId: 'my-money', accountId: 'bank', type: 'expense', desc: 'ACH DEBIT', amount: 900000, paidBy: me().id, split: { [me().id]: 900000 }, method: 'equal', date: isoDay(Date.now()), cat: '🧾', note: '', createdAt: now() }));
   const paid = (await p.evaluate(item, 'Phone EMI')).paid;
-  await ownMenu(p, 'link'); eq(await p.getAttribute('#ofound [data-x=pick]', 'data-v'), 'debit', 'for an instalment loan the matching amount comes first'); await p.click('#ofound [data-v=debit]'); await p.waitForSelector('#oview');
+  await ownMenu(p, 'link'); eq(await p.getAttribute('#ofound [data-x=pick]', 'data-v'), 'debit', 'for an instalment loan the matching amount comes first'); await p.click('#ofound [data-v=debit]'); await p.click('#ofound [data-x=linkticked]'); await p.waitForSelector('#oview');
   eq((await p.evaluate(item, 'Phone EMI')).paid, paid + 1, 'linking it pays the instalment'); await close();
 
   console.log('Reminders');

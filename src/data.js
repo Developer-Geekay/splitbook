@@ -157,6 +157,7 @@ function cleanOwing(w) {
     ...(cleanStr(w.lender, 60) ? { lender: cleanStr(w.lender, 60) } : {}),
     ...(safeId(w.person) ? { person: w.person } : {}),
     ...(whole(w.forgiven) ? { forgiven: whole(w.forgiven) } : {}),
+    ...(w.side === 'borrowed' && whole(w.principal) ? { principal: whole(w.principal) } : {}), ...(w.side === 'borrowed' && cleanNum(w.rate) > 0 ? { rate: Math.min(100, Math.round(cleanNum(w.rate) * 100) / 100) } : {}),
     ...(isDay(w.closedOn) ? { closedOn: w.closedOn, ...(cleanStr(w.closeNote, 120) ? { closeNote: cleanStr(w.closeNote, 120) } : {}) } : {}),
     ...(Array.isArray(w.charges) && w.charges.length ? { charges: w.charges.filter(c => isObj(c) && whole(c.amount)).slice(0, 8).map(c => ({ label: cleanStr(c.label, 40), amount: whole(c.amount) })) } : {}) };
 }
@@ -198,6 +199,8 @@ function cleanRecord(coll, id, r) {
     if (o.limit !== undefined) o.limit = Math.max(0, Math.round(cleanNum(o.limit)));
     if (o.maturity !== undefined) o.maturity = isDay(o.maturity) ? o.maturity : '';
     if (o.closedOn !== undefined && !isDay(o.closedOn)) delete o.closedOn;
+    if (o.kind !== undefined && !['savings', 'salary', 'current', 'nre', 'nro'].includes(o.kind)) delete o.kind;
+    if (o.dueDay !== undefined) { const d = Math.round(cleanNum(o.dueDay)); if (d >= 1 && d <= 31) o.dueDay = d; else delete o.dueDay; }
     if (o.closed !== undefined) { if (o.closed) o.closed = true; else delete o.closed; }
     if (o.closeNote !== undefined) { o.closeNote = cleanStr(o.closeNote, 120); if (!o.closeNote) delete o.closeNote; }
     if (o.owing !== undefined) { const w = cleanOwing(o.owing); if (w) o.owing = w; else delete o.owing; }
@@ -208,7 +211,7 @@ function cleanRecord(coll, id, r) {
   if (coll === 'subs') {
     o.name = cleanStr(o.name, 80, '?'); if (!/^[A-Z]{3}$/.test(o.currency)) o.currency = 'INR';
     o.amount = Math.max(0, Math.round(cleanNum(o.amount))); o.unit = ['week', 'month', 'year'].includes(o.unit) ? o.unit : '';
-    o.every = Math.min(120, Math.max(1, Math.round(cleanNum(o.every, 1)))); o.next = isDay(o.next) ? o.next : ''; o.closedOn = isDay(o.closedOn) ? o.closedOn : '';
+    o.every = Math.min(120, Math.max(1, Math.round(cleanNum(o.every, 1)))); o.next = isDay(o.next) ? o.next : ''; o.closedOn = isDay(o.closedOn) ? o.closedOn : ''; if (!['entertainment', 'software', 'utilities', 'insurance', 'health', 'other'].includes(o.kind)) delete o.kind;
     o.remind = Math.min(30, Math.max(0, Math.round(cleanNum(o.remind, 3)))); o.accountId = safeId(o.accountId) ? o.accountId : '';
     o.match = cleanStr(o.match, 60); o.note = cleanStr(o.note, 300);
     o.history = (Array.isArray(o.history) ? o.history : []).filter(h => isObj(h) && isDay(h.on)).slice(-100).map(h => ({ type: h.type === 'closed' ? 'closed' : 'reopened', on: h.on, note: cleanStr(h.note, 200) }));
@@ -223,7 +226,7 @@ function cleanRecord(coll, id, r) {
     if (o.adj !== undefined) o.adj = Math.round(cleanNum(o.adj) * 10000) / 10000;                  // units added or taken off to match a statement (may be negative)
     o.cost = whole(o.cost); o.value = whole(o.value); o.price = num(o.price); o.priceAt = whole(o.priceAt); o.valueAt = whole(o.valueAt); o.live = o.live === true;
     if (o.loanId !== undefined && !safeId(o.loanId)) delete o.loanId;
-    o.boughtOn = isDay(o.boughtOn) ? o.boughtOn : ''; o.soldOn = isDay(o.soldOn) ? o.soldOn : ''; if (o.closeNote !== undefined) { o.closeNote = cleanStr(o.closeNote, 120); if (!o.closeNote) delete o.closeNote; } o.note = cleanStr(o.note, 300);
+    o.boughtOn = isDay(o.boughtOn) ? o.boughtOn : ''; if (o.place !== undefined) { o.place = cleanStr(o.place, 80); if (!o.place) delete o.place; } if (o.reg !== undefined) { o.reg = cleanStr(o.reg, 20); if (!o.reg) delete o.reg; } if (o.insured !== undefined && !isDay(o.insured)) delete o.insured; o.soldOn = isDay(o.soldOn) ? o.soldOn : ''; if (o.closeNote !== undefined) { o.closeNote = cleanStr(o.closeNote, 120); if (!o.closeNote) delete o.closeNote; } o.note = cleanStr(o.note, 300);
     if (o.sip !== undefined) { const s = cleanSip(o.sip); if (s) o.sip = s; else delete o.sip; }
     if (o.bond !== undefined) { const b = cleanBond(o.bond); if (b) o.bond = b; else delete o.bond; }
     if (o.pf !== undefined) { const p = cleanPf(o.pf); if (p && o.group === 'pf') o.pf = p; else delete o.pf; }

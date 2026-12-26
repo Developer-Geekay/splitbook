@@ -45,11 +45,12 @@ const sub = name => { const r = subReport().find(x => x.s.name === name); return
 
   console.log('Linking what is already recorded');
   ok(/Possible payments · 3/i.test(await p.innerText('#sview')), 'the three card charges are found by their statement text');
-  await p.click('#sview [data-x=linkall]');
-  eq(await p.evaluate(sub, 'Netflix').then(s => [s.paid, s.total]), [['n1', 'n2', 'n3'], 194700], 'linked in one tap');
+  eq(await p.$$eval('#sview [data-x=linkall]', e => e.length), 0, 'there is no button that links them all at once');
+  for (const n of ['n1', 'n2', 'n3']) await p.click(`#found [data-x=link][data-v=${n}]`);
+  eq(await p.evaluate(sub, 'Netflix').then(s => [s.paid, s.total]), [['n1', 'n2', 'n3'], 194700], 'each is linked on its own');
   eq(await p.evaluate(money), start0, 'and still counted only once');
-  await p.click('#toast button'); eq((await p.evaluate(sub, 'Netflix')).paid, [], 'linking can be undone');
-  await p.click('#sview [data-x=linkall]'); await p.click('#paid [data-x=unlink][data-v=n3]'); eq((await p.evaluate(sub, 'Netflix')).paid, ['n1', 'n2'], 'or one unlinked');
+  await p.click('#toast button'); eq((await p.evaluate(sub, 'Netflix')).paid, ['n1', 'n2'], 'the last link can be undone');
+  await p.click('#found [data-x=link][data-v=n3]'); await p.click('#paid [data-x=unlink][data-v=n3]'); eq((await p.evaluate(sub, 'Netflix')).paid, ['n1', 'n2'], 'or one unlinked');
   await p.click('#found [data-x=link][data-v=n3]'); eq((await p.evaluate(sub, 'Netflix')).paid.length, 3, 'and linked again');
   await p.click('#paid [data-x=entry][data-v=n2]'); await p.fill('#ed', 'Netflix April'); await p.click('#savebtn'); eq(await p.evaluate(() => [S.doc.entries.n2.desc, S.doc.entries.n2.sub === subList()[0].id]), ['Netflix April', true], 'editing a payment keeps its link');
   await p.evaluate(() => { location.hash = 'transactions'; }); await p.waitForSelector('.tx');

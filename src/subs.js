@@ -64,9 +64,11 @@ function subTitle(r) {
 const subUrgent = () => subReport().filter(r => r.state === 'overdue' || r.state === 'due');
 
 /* ───────────────────────── screens ───────────────────────── */
+const SUB_KINDS = [['entertainment', 'Entertainment'], ['software', 'Software & apps'], ['utilities', 'Bills & utilities'], ['insurance', 'Insurance'], ['health', 'Health & fitness'], ['other', 'Other']];
+const subKind = s => (SUB_KINDS.find(k => k[0] === s.kind) || [])[1] || '';
 function subRow(r) {
   const s = r.s, acc = accountById(s.accountId);
-  const line = r.state === 'closed' ? T('Closed {date}', { date: fullDate(s.closedOn) }) : [everyText(s), acc && accountName(acc)].filter(Boolean).join(' · ');
+  const line = r.state === 'closed' ? T('Closed {date}', { date: fullDate(s.closedOn) }) : [everyText(s), subKind(s) && T(subKind(s)), acc && accountName(acc)].filter(Boolean).join(' · ');
   const last = r.state === 'closed' ? (s.history.length && s.history[s.history.length - 1].note) || '' : r.next ? subDueText(r) : '';
   return `<button class="mrow link-row owe sub" data-act="open-sub" data-id="${esc(r.id)}"><span class="tx-ico sm">${icon('repeat')}</span>
     <div class="grow"><b>${esc(s.name)}</b><br><small class="muted">${esc(line)}</small>${last ? `<br><small class="${r.state === 'overdue' ? 'neg' : 'muted'}">${esc(last)}</small>` : ''}</div><span>${esc(subAmount(s))}</span></button>`;
@@ -103,7 +105,7 @@ function subSheet(id) {
       <button class="cta" data-x="${closed ? 'reopen' : 'pay'}">${closed ? eT('Reopen') : eT('Record payment')}</button>
       ${closed ? '' : `<div class="btns two">${r.next ? `<button class="btn" data-x="skip">${eT('Skip this one')}</button>` : ''}<button class="btn" data-x="stop">${eT('Close subscription')}</button></div>`}
       <div class="btns two"><button class="btn" data-x="edit">${icon('edit')} ${eT('Edit')}</button><button class="btn danger" data-x="del">${icon('trash')} ${eT('Delete')}</button></div>
-      ${found.length ? `<div class="lbl">${eT('Possible payments')} · ${found.length} <button class="link" data-x="linkall">${eT('Link all')}</button></div><div class="card pad" id="found">${found.slice(0, 6).map(e => entryRow(e, 'link', T('Link'), 'plus')).join('')}</div>` : ''}
+      ${found.length ? `<div class="lbl">${eT('Possible payments')} · ${found.length}</div><div class="card pad" id="found">${found.slice(0, 30).map(e => entryRow(e, 'link', T('Link'), 'plus')).join('')}</div>` : ''}
       <div class="lbl">${eT('Payments')}${r.paid.length ? ` · ${r.paid.length}${r.total ? ' · ' + esc(fmt(r.total, s.currency)) : ''}` : ''}</div>
       ${r.paid.length ? `<div class="card pad" id="paid">${(every ? r.paid : r.paid.slice(0, SHOWN_PAYMENTS)).map(e => entryRow(e, 'unlink', T('Unlink'), 'close')).join('')}${!every && r.paid.length > SHOWN_PAYMENTS ? `<button class="btn more" data-x="all">${eT('Show older · {n} more', { n: r.paid.length - SHOWN_PAYMENTS })}</button>` : ''}</div>` : `<p class="note">${eT('Nothing recorded')}</p>`}
       ${events ? `<div class="lbl">${eT('History')}</div><div class="card pad" id="events">${events}</div>` : ''}`;
@@ -127,7 +129,6 @@ function subSheet(id) {
     else if (x === 'entry') entrySheet(v);
     else if (x === 'link') relink([S.doc.entries[v]], id, T('Payment linked'));
     else if (x === 'unlink') relink([S.doc.entries[v]], null, T('Payment unlinked'));
-    else if (x === 'linkall') { const list = subMatches(s); relink(list, id, Tn(list.length, '{n} payment linked', '{n} payments linked')); }
   });
 }
 async function deleteSub(id) {
@@ -203,8 +204,8 @@ function subPay(id) {
 
 function subForm(id) {
   const ex = subById(id), today = isoDay(Date.now()), cur0 = ex ? ex.currency : viewCurrency();
-  const F = ex ? { name: ex.name, amount: ex.amount ? toInput(ex.amount, ex.currency) : '', currency: ex.currency, unit: ex.unit, every: String(ex.every), next: '', accId: ex.accountId || '', remind: ex.remind, match: ex.match, note: ex.note }
-    : { name: '', amount: '', currency: cur0, unit: 'month', every: '1', next: today, accId: '', remind: 3, match: '', note: '' };
+  const F = ex ? { name: ex.name, amount: ex.amount ? toInput(ex.amount, ex.currency) : '', currency: ex.currency, unit: ex.unit, every: String(ex.every), next: '', accId: ex.accountId || '', remind: ex.remind, kind: ex.kind || '', match: ex.match, note: ex.note }
+    : { name: '', amount: '', currency: cur0, unit: 'month', every: '1', next: today, accId: '', remind: 3, kind: '', match: '', note: '' };
   const shownNext = ex ? (subReport().find(r => r.id === ex.id) || {}).next || ex.next : today;
   if (ex) F.next = shownNext;
   const lastClose = ex ? ex.history.slice().reverse().find(h => h.type === 'closed') : null, C = { closed: !!(ex && ex.closedOn), on: ex && ex.closedOn || '', why: ex && ex.closedOn && lastClose ? lastClose.note || '' : '' };
@@ -220,6 +221,7 @@ function subForm(id) {
       <div class="lbl">${eT('Repeats')}</div><div class="pcs" id="units">${chips('unit', [['week', T('Weeks')], ['month', T('Months')], ['year', T('Years')], ['', T('No fixed date')]], F.unit)}</div>
       ${F.unit ? `<div class="row2">${field('every', eT('Every how many'), 'inputmode="numeric" autocomplete="off"')}${field('next', eT('Next due date'), 'type="date"')}</div>
         <div class="lbl">${eT('Remind me')}</div><div class="pcs">${chips('remind', [[0, T('On the day')], ...[1, 3, 7].map(n => [n, Tn(n, '{n} day before', '{n} days before')])], F.remind)}</div>` : ''}
+      <div class="lbl">${eT('Kind')} <small>${eT('optional')}</small></div><div class="pcs" id="skinds">${SUB_KINDS.map(([k, l]) => `<button class="pc ${F.kind === k ? 'on' : ''}" data-x="skind" data-v="${k}" aria-pressed="${F.kind === k}">${esc(T(l))}</button>`).join('')}</div>
       <div class="lbl">${eT('Usually paid from')}</div><div class="pcs scroll" id="accs">${payerChips(inViewFirst(openAccounts(F.accId), F.currency), F.accId, false)}<button class="pc ${F.accId ? '' : 'on'}" data-x="acc" data-v="">${eT('Any account')}</button></div>
       ${field('match', eT('Text on your statement'), `maxlength="60" autocomplete="off" placeholder="${eT('Helps find its payments')}"`)}
       ${field('note', eT('Note'), `maxlength="300" placeholder="${eT('Optional')}"`)}
@@ -237,7 +239,7 @@ function subForm(id) {
     if (F.unit && !(every >= 1 && every <= 120)) return say(T('Enter a number from 1 to 120'), 'every');
     /* The schedule is restarted from the date shown only when it, or the frequency, was changed. */
     const same = ex && F.unit === ex.unit && every === ex.every && F.next === shownNext;
-    const rec = { id: ex ? ex.id : uid(), name, currency: F.currency, amount, unit: F.unit, every, next: !F.unit ? '' : same ? ex.next : F.next || today, accountId: F.accId, remind: F.remind,
+    const rec = { id: ex ? ex.id : uid(), name, currency: F.currency, amount, unit: F.unit, every, next: !F.unit ? '' : same ? ex.next : F.next || today, accountId: F.accId, remind: F.remind, kind: F.kind || undefined,
       match: F.match.trim(), note: F.note.trim(), closedOn: ex ? ex.closedOn : '', history: ex ? ex.history : [], createdAt: ex ? ex.createdAt : now() };
     if (ex) {                                                       // the Closed switch: closing or reopening is kept in the history, with its reason
       const on = C.on || today, why = C.why.trim();
@@ -254,6 +256,7 @@ function subForm(id) {
     if (x === 'close') back();
     else if (x === 'unit') { F.unit = v; if (v && !F.next) F.next = today; draw(); }
     else if (x === 'remind') { F.remind = +v; draw(); }
+    else if (x === 'skind') { F.kind = F.kind === v ? '' : v; draw(); }
     else if (x === 'acc') { F.accId = v; draw(); }
     else if (x === 'cur') pickCurrency(F.currency).then(c => { if (c) { F.currency = c; draw(); } });
     else if (x === 'save') save();

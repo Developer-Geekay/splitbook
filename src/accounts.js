@@ -34,11 +34,18 @@ function accountList() {
   return list.sort((a, b) => (b.currency === base) - (a.currency === base) || a.currency.localeCompare(b.currency) || order.indexOf(a.type) - order.indexOf(b.type) || accountName(a).localeCompare(accountName(b)) || a.id.localeCompare(b.id));
 }
 /* A closed bank account or card keeps its history, but what was left in it is out of reach: it counts in no total from that day. */
-const CLOSABLE = ['bank', 'card'];
+const CLOSABLE = ['bank', 'card', 'wallet', 'deposit'];
+/* What kind of bank account it is, as banks name them (optional). */
+const BANK_KINDS = [['savings', 'Savings'], ['salary', 'Salary'], ['current', 'Current'], ['nre', 'NRE'], ['nro', 'NRO']];
+const ordinal = n => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
 /* Closed is a switch (`closed`), with the day it was closed (`closedOn`) and an optional reason (`closeNote`). Older records have only the day, and count as closed. Looking back to a day, it is closed from that day. */
 const isClosed = (a, asOf) => !!(a && (a.closed || a.closedOn) && CLOSABLE.includes(a.type) && (!asOf || (a.closedOn || '') <= asOf));
+/* A tick box at the start of a row, for picking several entries one by one (never everything at once). */
+const tickBox = on => `<span class="tick ${on ? 'on' : ''}" aria-hidden="true">${on ? icon('check') : ''}</span>`;
+/* The button under a list of ticked entries. */
+const tickedBtn = n => `<button class="cta" data-x="linkticked" ${n ? '' : 'disabled'}>${n ? Tn(n, 'Link {n} selected', 'Link {n} selected') : eT('Tick the ones to link')}</button>`;
 /* The same three fields on anything that can end: a switch, then the day and an optional reason. `C` is { closed, on, why }; `p` makes the ids unique. */
-const closeFields = (C, p) => `<label class="togrow check"><input id="${p}-closed" type="checkbox" ${C.closed ? 'checked' : ''}><span>${eT('Closed')}</span></label>${C.closed ? `<div class="row2"><label class="field"><span>${eT('Closed on')}</span><input id="${p}-on" type="date" data-required max="${isoDay(Date.now())}" value="${esc(C.on)}"></label><label class="field"><span>${eT('Reason')}</span><input id="${p}-why" maxlength="120" autocomplete="off" placeholder="${eT('Optional')}" value="${esc(C.why)}"></label></div>` : ''}`;
+const closeFields = (C, p) => `<label class="togrow check closerow"><input id="${p}-closed" type="checkbox" ${C.closed ? 'checked' : ''}><span>${eT('Closed')}</span></label>${C.closed ? `<div class="row2"><label class="field"><span>${eT('Closed on')}</span><input id="${p}-on" type="date" data-required max="${isoDay(Date.now())}" value="${esc(C.on)}"></label><label class="field"><span>${eT('Reason')}</span><input id="${p}-why" maxlength="120" autocomplete="off" placeholder="${eT('Optional')}" value="${esc(C.why)}"></label></div>` : ''}`;
 const closePull = (root, C, p) => { const on = $('#' + p + '-on', root), why = $('#' + p + '-why', root); if (on) C.on = on.value || C.on; if (why) C.why = why.value; };
 const closeWatch = (root, C, p, redraw) => root.addEventListener('change', e => { if (e.target.id !== p + '-closed') return; closePull(root, C, p); C.closed = e.target.checked; if (C.closed && !C.on) C.on = isoDay(Date.now()); redraw(); });
 /* The accounts money can be moved in and out of; `keep` stays listed so an old entry on a closed account can still be edited. */
@@ -232,7 +239,7 @@ function transferBanner() {
 function accountsTab() {
   const bal = accountBalances(), list = accountList();
   const row = a => `<div class="acc-row ${a.type === 'cash' ? 'cash' : ''}"><button class="mrow link-row acc" data-act="open-account" data-id="${esc(a.id)}"><span class="tx-ico sm">${typeIcon(a.type)}</span>
-    <div class="grow"><b>${esc(accountName(a))}</b><br><small class="muted">${esc(typeLabel(a.type))}${isClosed(a) ? ' · ' + eT('Closed {date}', { date: fullDate(a.closedOn) }) + (a.closeNote ? ' · ' + esc(a.closeNote) : '') : ''}${a.rate ? ' · ' + eT('{n}% a year', { n: a.rate }) : ''}${a.maturity ? ' · ' + eT('matures {date}', { date: fullDate(a.maturity) }) : ''}${a.type === 'card' && a.limit ? ' · ' + eT('{amt} available', { amt: money(Math.max(0, a.limit + bal[a.id]), a.currency) }) : ''}</small></div>
+    <div class="grow"><b>${esc(accountName(a))}</b><br><small class="muted">${esc(typeLabel(a.type))}${a.kind ? ' · ' + esc(T((BANK_KINDS.find(k => k[0] === a.kind) || [0, a.kind])[1])) : ''}${a.type === 'card' && a.dueDay ? ' · ' + esc(T('due on the {d}', { d: ordinal(a.dueDay) })) : ''}${isClosed(a) ? ' · ' + eT('Closed {date}', { date: fullDate(a.closedOn) }) + (a.closeNote ? ' · ' + esc(a.closeNote) : '') : ''}${a.rate ? ' · ' + eT('{n}% a year', { n: a.rate }) : ''}${a.maturity ? ' · ' + eT('matures {date}', { date: fullDate(a.maturity) }) : ''}${a.type === 'card' && a.limit ? ' · ' + eT('{amt} available', { amt: money(Math.max(0, a.limit + bal[a.id]), a.currency) }) : ''}</small></div>
     <span class="${bal[a.id] < 0 ? 'neg' : ''}">${money(bal[a.id], a.currency)}${a.type === 'card' && bal[a.id] < 0 ? `<small class="muted">${eT('Owed')}</small>` : ''}</span></button><button class="acc-edit" data-act="edit-account" data-id="${esc(a.id)}" aria-label="${eT('Edit account')}: ${esc(accountName(a))}">${icon('edit')}</button></div>${a.type === 'cash' ? `<div class="acc-sub"><button class="link" data-act="cash-count" data-id="${esc(a.id)}">${icon('cash')}${eT('Update cash in hand')}</button></div>` : ''}`;
   const open = list.filter(a => !isClosed(a)), closed = list.filter(a => isClosed(a));
   return currencies().map(c => `<div class="sec-h">${esc(c)} · ${money(open.filter(a => a.currency === c).reduce((s, a) => s + bal[a.id], 0), c)}</div>
@@ -244,10 +251,10 @@ function accountSheet(id) {
   const ex = id && (accountList().find(a => a.id === id));
   const A = ex ? { ...ex } : { id: uid(), name: '', type: 'bank', currency: viewCurrency(), opening: 0, openingDate: '', createdAt: now() };
   const shown = v => v ? toInput(A.type === 'card' ? -v : v, A.currency) : '';
-  const F = { opening: shown(A.opening), rate: A.rate ? String(A.rate) : '', limit: A.limit ? toInput(A.limit, A.currency) : '' };
+  const F = { opening: shown(A.opening), rate: A.rate ? String(A.rate) : '', limit: A.limit ? toInput(A.limit, A.currency) : '', dueDay: A.dueDay ? String(A.dueDay) : '' };
   const C = { closed: !!(ex && (ex.closed || ex.closedOn)), on: ex && ex.closedOn || '', why: ex && ex.closeNote || '' };
   const o = openSheet('<div id="aform"></div>'), root = $('#aform', o);
-  const pull = () => { const g = s => $(s, root); if (g('#an')) A.name = g('#an').value; if (g('#ab')) F.opening = g('#ab').value; if (g('#ad')) A.openingDate = g('#ad').value; if (g('#ar')) F.rate = g('#ar').value; if (g('#al')) F.limit = g('#al').value; if (g('#am')) A.maturity = g('#am').value; closePull(root, C, 'ac'); };
+  const pull = () => { const g = s => $(s, root); if (g('#an')) A.name = g('#an').value; if (g('#ab')) F.opening = g('#ab').value; if (g('#ad')) A.openingDate = g('#ad').value; if (g('#ar')) F.rate = g('#ar').value; if (g('#al')) F.limit = g('#al').value; if (g('#ad2')) F.dueDay = g('#ad2').value; if (g('#am')) A.maturity = g('#am').value; closePull(root, C, 'ac'); };
   const used = () => ex && bookEntries(PERSONAL_ID).some(e => touchesAcc(e, ex.id));
   const draw = () => {
     root.innerHTML = `<div class="sh-head"><h2>${ex ? eT('Edit account') : eT('Add account')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
@@ -256,6 +263,8 @@ function accountSheet(id) {
       <div class="field"><span>${eT('Currency')}</span><button class="curbtn" data-x="acur"><b>${esc(curTitle(A.currency))}</b><small>${esc(curName(A.currency))}</small>${icon('next')}</button></div>
       <div class="row2"><label class="field"><span>${A.type === 'card' ? eT('Owed at the start') : eT('Opening balance')}</span><input id="ab" inputmode="decimal" value="${esc(F.opening)}" placeholder="0"></label>
         <label class="field"><span>${eT('Opening date')}</span><input id="ad" type="date" value="${esc(A.openingDate || '')}"></label></div>
+      ${A.type === 'bank' ? `<div class="lbl">${eT('Kind of account')} <small>${eT('optional')}</small></div><div class="pcs" id="akinds">${BANK_KINDS.map(([k, l]) => `<button class="pc ${A.kind === k ? 'on' : ''}" data-x="akind" data-v="${k}" aria-pressed="${A.kind === k}">${esc(T(l))}</button>`).join('')}</div>` : ''}
+      ${A.type === 'card' ? `<label class="field"><span>${eT('Payment due on day')}</span><input id="ad2" inputmode="numeric" maxlength="2" autocomplete="off" value="${esc(F.dueDay)}" placeholder="${eT('Day of the month, optional')}"></label>` : ''}
       ${A.type === 'card' ? `<label class="field"><span>${eT('Credit limit')}</span><input id="al" inputmode="decimal" value="${esc(F.limit)}" placeholder="${eT('Maximum you can use')}"></label>` : ''}
       ${CLOSABLE.includes(A.type) ? `${closeFields(C, 'ac')}<p class="note">${eT('Money left in a closed account is not counted.')}</p>` : ''}
       ${A.type === 'deposit' ? `<div class="row2"><label class="field"><span>${eT('Interest % / yr')}</span><input id="ar" inputmode="decimal" value="${esc(F.rate)}" placeholder="0"></label><label class="field"><span>${eT('Matures on')}</span><input id="am" type="date" value="${esc(A.maturity || '')}"></label></div>` : ''}
@@ -266,6 +275,7 @@ function accountSheet(id) {
     const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x; pull();
     if (x === 'close') closeSheet();
     else if (x === 'atype') { A.type = t.dataset.v; draw(); }
+    else if (x === 'akind') { A.kind = A.kind === t.dataset.v ? '' : t.dataset.v; draw(); }
     else if (x === 'acur') { const c = await pickCurrency(A.currency); if (c) { A.currency = c; draw(); } }
     else if (x === 'adel') {
       if (used()) return toast(T('This account has entries. Move or delete them first.'));
@@ -276,6 +286,8 @@ function accountSheet(id) {
       if (ex && ex.currency !== A.currency && used() && !(await askConfirm({ title: T('Change currency for “{name}”?', { name: accountName(A) }), message: T('All amounts in this account switch to {cur}. Numbers are kept, not converted.', { cur: A.currency }), ok: T('Change') }))) return;
       const { virtual, auto, ...rec } = A;
       rec.name = A.name.trim(); rec.opening = A.type === 'card' ? -value || 0 : value;
+      if (A.type !== 'bank' || !rec.kind) delete rec.kind;
+      { const d = parseInt(F.dueDay, 10); if (A.type === 'card' && d >= 1 && d <= 31) rec.dueDay = d; else delete rec.dueDay; }
       if (A.type === 'card') { const l = parseMoney(F.limit, A.currency); if (l > 0) rec.limit = l; else delete rec.limit; } else delete rec.limit;
       if (A.type === 'deposit') { rec.rate = Math.max(0, toNumber(F.rate) || 0); rec.maturity = A.maturity || ''; } else { delete rec.rate; delete rec.maturity; }
       delete rec.closed; delete rec.closedOn; delete rec.closeNote;
