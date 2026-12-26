@@ -157,6 +157,7 @@ function cleanOwing(w) {
     ...(cleanStr(w.lender, 60) ? { lender: cleanStr(w.lender, 60) } : {}),
     ...(safeId(w.person) ? { person: w.person } : {}),
     ...(whole(w.forgiven) ? { forgiven: whole(w.forgiven) } : {}),
+    ...(isDay(w.closedOn) ? { closedOn: w.closedOn, ...(cleanStr(w.closeNote, 120) ? { closeNote: cleanStr(w.closeNote, 120) } : {}) } : {}),
     ...(Array.isArray(w.charges) && w.charges.length ? { charges: w.charges.filter(c => isObj(c) && whole(c.amount)).slice(0, 8).map(c => ({ label: cleanStr(c.label, 40), amount: whole(c.amount) })) } : {}) };
 }
 function cleanRecord(coll, id, r) {
@@ -197,6 +198,8 @@ function cleanRecord(coll, id, r) {
     if (o.limit !== undefined) o.limit = Math.max(0, Math.round(cleanNum(o.limit)));
     if (o.maturity !== undefined) o.maturity = isDay(o.maturity) ? o.maturity : '';
     if (o.closedOn !== undefined && !isDay(o.closedOn)) delete o.closedOn;
+    if (o.closed !== undefined) { if (o.closed) o.closed = true; else delete o.closed; }
+    if (o.closeNote !== undefined) { o.closeNote = cleanStr(o.closeNote, 120); if (!o.closeNote) delete o.closeNote; }
     if (o.owing !== undefined) { const w = cleanOwing(o.owing); if (w) o.owing = w; else delete o.owing; }
     if (o.receipts !== undefined) o.receipts = (Array.isArray(o.receipts) ? o.receipts : []).filter(x => isObj(x) && safeId(x.id) && /^(image\/[\w.+-]+|application\/pdf)$/.test(x.type)).slice(0, 6)
       .map(x => ({ id: x.id, name: cleanStr(x.name, 200, 'Proof'), type: x.type, size: cleanNum(x.size) }));
@@ -220,7 +223,7 @@ function cleanRecord(coll, id, r) {
     if (o.adj !== undefined) o.adj = Math.round(cleanNum(o.adj) * 10000) / 10000;                  // units added or taken off to match a statement (may be negative)
     o.cost = whole(o.cost); o.value = whole(o.value); o.price = num(o.price); o.priceAt = whole(o.priceAt); o.valueAt = whole(o.valueAt); o.live = o.live === true;
     if (o.loanId !== undefined && !safeId(o.loanId)) delete o.loanId;
-    o.boughtOn = isDay(o.boughtOn) ? o.boughtOn : ''; o.soldOn = isDay(o.soldOn) ? o.soldOn : ''; o.note = cleanStr(o.note, 300);
+    o.boughtOn = isDay(o.boughtOn) ? o.boughtOn : ''; o.soldOn = isDay(o.soldOn) ? o.soldOn : ''; if (o.closeNote !== undefined) { o.closeNote = cleanStr(o.closeNote, 120); if (!o.closeNote) delete o.closeNote; } o.note = cleanStr(o.note, 300);
     if (o.sip !== undefined) { const s = cleanSip(o.sip); if (s) o.sip = s; else delete o.sip; }
     if (o.bond !== undefined) { const b = cleanBond(o.bond); if (b) o.bond = b; else delete o.bond; }
     if (o.pf !== undefined) { const p = cleanPf(o.pf); if (p && o.group === 'pf') o.pf = p; else delete o.pf; }
@@ -231,8 +234,8 @@ function cleanRecord(coll, id, r) {
   o.amount = Math.round(cleanNum(o.amount));
   for (const k of ['accountId', 'toAccountId']) if (o[k] !== undefined && !safeId(o[k])) delete o[k];
   if (o.type === 'transfer') o.toAmount = Math.round(cleanNum(o.toAmount, o.amount)); else { delete o.toAccountId; delete o.toAmount; }
-  if (o.type === 'transfer' && safeId(o.with)) { o.dir = o.dir === 'in' ? 'in' : 'out'; o.purpose = ['backup', 'holding', 'other'].includes(o.purpose) ? o.purpose : 'other'; delete o.toAccountId; o.toAmount = o.amount; }      // money moved to or from a person: not spending, not a loan
-  else { delete o.with; delete o.dir; delete o.purpose; }
+  if (o.type === 'transfer' && safeId(o.with)) { o.dir = o.dir === 'in' ? 'in' : 'out'; o.purpose = ['backup', 'holding', 'other'].includes(o.purpose) ? o.purpose : 'other'; delete o.toAccountId; if (/^[A-Z]{3}$/.test(o.heldCur) && cleanNum(o.heldAmt) > 0) o.heldAmt = Math.round(cleanNum(o.heldAmt)); else { delete o.heldCur; delete o.heldAmt; } o.toAmount = o.amount; }      // money moved to or from a person: not spending, not a loan
+  else { delete o.with; delete o.dir; delete o.purpose; delete o.heldCur; delete o.heldAmt; }
   if (o.sub !== undefined && !(safeId(o.sub) && o.type === 'expense')) delete o.sub;      // the subscription an expense paid
   if (o.asset !== undefined) {                     // the asset an expense paid into, or an income came from
     const w = o.asset, whole = v => Math.max(0, Math.round(cleanNum(v))), value = isObj(w) ? whole(w.value) : 0, qty = isObj(w) ? Math.max(0, cleanNum(w.qty)) : 0, fee = isObj(w) ? whole(w.fee) : 0;

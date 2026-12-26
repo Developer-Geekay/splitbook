@@ -38,7 +38,7 @@ function epfForm(id) {
       <button class="bt s block" data-x="add">${icon('plus')} ${eT('Add member ID')}</button>
       <div class="row2"><label class="field"><span>${eT('Employee share')}</span><input id="e-emp" inputmode="decimal" value="${esc(F.employee)}" placeholder="0"></label><label class="field"><span>${eT('Employer share')}</span><input id="e-er" inputmode="decimal" value="${esc(F.employer)}" placeholder="0"></label></div>
       <span class="fhint">${eT('From the Contribution Summary on the EPFO site. Optional: if left empty, only the total is kept.')}</span>
-      <label class="field" style="margin-top:14px"><span>${eT('Balance as of')}</span><input id="e-asof" type="date" value="${esc(F.asOf)}"></label>
+      <label class="field" style="margin-top:14px"><span>${eT('Balance as of')}</span><input id="e-asof" type="date" data-required value="${esc(F.asOf)}"></label>
       <div class="lbl">${eT('Monthly contribution')} <small class="muted">${eT('optional')}</small></div><div class="row2" style="margin-top:0"><label class="field"><span>${eT('Employee')}</span><input id="e-memp" inputmode="decimal" value="${esc(F.mEmp)}" placeholder="0"></label><label class="field"><span>${eT('Employer')}</span><input id="e-mer" inputmode="decimal" value="${esc(F.mEr)}" placeholder="0"></label></div>
       <span class="fhint">${eT('Used for an estimate in between passbook updates. Nothing is added to your spending: it never passes through your bank.')}</span>
       <button class="cta" data-x="save" style="margin-top:14px">${eT('Save')}</button>`;
@@ -69,7 +69,7 @@ function epfUpdateSheet(id) {
   root.innerHTML = `${closeHead(eT('Update from passbook'), true)}<p class="note">${eT('Type what the EPFO site shows now. The old balance is kept in Updates.')}</p>
     ${a.pf.members.map((m, i) => `<label class="field"><span>${esc(memberLabel(m))}${m.note ? ' · ' + esc(m.note) : ''}</span><input class="u-bal" data-i="${i}" inputmode="decimal" value="${m.balance ? toInput(m.balance, PF_CUR) : ''}" placeholder="0"></label>`).join('')}
     <div class="row2" style="margin-top:6px"><label class="field"><span>${eT('Employee share')}</span><input id="u-emp" inputmode="decimal" value="${a.pf.employee ? toInput(a.pf.employee, PF_CUR) : ''}" placeholder="0"></label><label class="field"><span>${eT('Employer share')}</span><input id="u-er" inputmode="decimal" value="${a.pf.employer ? toInput(a.pf.employer, PF_CUR) : ''}" placeholder="0"></label></div>
-    <label class="field" style="margin-top:14px"><span>${eT('As of')}</span><input id="u-asof" type="date" value="${isoDay(Date.now())}"></label>
+    <label class="field" style="margin-top:14px"><span>${eT('As of')}</span><input id="u-asof" type="date" data-required value="${isoDay(Date.now())}"></label>
     <div class="sum" id="u-sum"></div><button class="cta" data-x="save">${eT('Save')}</button>`;
   sum(); root.addEventListener('input', sum);
   root.addEventListener('click', e => {

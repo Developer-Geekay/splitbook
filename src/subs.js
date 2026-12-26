@@ -180,7 +180,7 @@ function subPay(id) {
       ${choices.length ? `<div class="lbl">${eT('Already recorded? Choose it')}</div><div class="card pad" id="choices">${choices.map(e => `<button class="mrow link-row mv" data-x="pick" data-v="${esc(e.id)}"><div class="grow"><b>${esc(e.desc)}</b><br><small class="muted">${esc(fullDate(e.date))} · ${esc(accountName(accountOf(e)))}</small></div><span>${fmt(e.amount, entryCur(e))}</span></button>`).join('')}</div><div class="lbl">${eT('Not recorded yet? Add it')}</div>` : ''}
       <div class="lbl">${eT('Paid from')}</div><div class="pcs scroll" id="accs">${payerChips(accounts, accId, false)}</div>
       <label class="field"><span>${eT('Amount')} (${esc(acc.currency)})</span><input id="p-amount" inputmode="decimal" autocomplete="off" value="${esc(F.amount)}" placeholder="0"></label>
-      <label class="field"><span>${eT('Date')}</span><input id="p-date" type="date" value="${esc(F.date)}"></label>
+      <label class="field"><span>${eT('Date')}</span><input id="p-date" type="date" data-required value="${esc(F.date)}"></label>
       <button class="cta" data-x="add">${eT('Add expense')}</button>`;
     keepChosenInSight(root);
   }
@@ -207,8 +207,9 @@ function subForm(id) {
     : { name: '', amount: '', currency: cur0, unit: 'month', every: '1', next: today, accId: '', remind: 3, match: '', note: '' };
   const shownNext = ex ? (subReport().find(r => r.id === ex.id) || {}).next || ex.next : today;
   if (ex) F.next = shownNext;
+  const lastClose = ex ? ex.history.slice().reverse().find(h => h.type === 'closed') : null, C = { closed: !!(ex && ex.closedOn), on: ex && ex.closedOn || '', why: ex && ex.closedOn && lastClose ? lastClose.note || '' : '' };
   const o = openSheet('<div id="sform"></div>'), root = $('#sform', o);
-  const pull = () => root.querySelectorAll('input[id^="s-"]').forEach(i => { F[i.id.slice(2)] = i.value; });
+  const pull = () => { root.querySelectorAll('input[id^="s-"]').forEach(i => { F[i.id.slice(2)] = i.value; }); closePull(root, C, 'sc'); };
   const field = (key, label, extra = '') => `<label class="field"><span>${label}</span><input id="s-${key}" value="${esc(F[key])}" ${extra}></label>`;
   const chips = (x, list, on) => list.map(([v, label]) => `<button class="pc ${String(on) === String(v) ? 'on' : ''}" data-x="${x}" data-v="${v}" aria-pressed="${String(on) === String(v)}">${esc(label)}</button>`).join('');
   function draw() {
@@ -222,9 +223,11 @@ function subForm(id) {
       <div class="lbl">${eT('Usually paid from')}</div><div class="pcs scroll" id="accs">${payerChips(inViewFirst(openAccounts(F.accId), F.currency), F.accId, false)}<button class="pc ${F.accId ? '' : 'on'}" data-x="acc" data-v="">${eT('Any account')}</button></div>
       ${field('match', eT('Text on your statement'), `maxlength="60" autocomplete="off" placeholder="${eT('Helps find its payments')}"`)}
       ${field('note', eT('Note'), `maxlength="300" placeholder="${eT('Optional')}"`)}
+      ${ex ? closeFields(C, 'sc') : ''}
       <button class="cta" data-x="save">${eT('Save')}</button>`;
     keepChosenInSight(root);
   }
+  if (ex) closeWatch(root, C, 'sc', () => { pull(); draw(); });
   const back = () => { closeSheet(); if (ex) subSheet(ex.id); };
   function save() {
     const name = F.name.trim(), say = (msg, key) => { toast(msg); const i = $('#s-' + key, root); if (i) i.focus(); };
@@ -236,6 +239,12 @@ function subForm(id) {
     const same = ex && F.unit === ex.unit && every === ex.every && F.next === shownNext;
     const rec = { id: ex ? ex.id : uid(), name, currency: F.currency, amount, unit: F.unit, every, next: !F.unit ? '' : same ? ex.next : F.next || today, accountId: F.accId, remind: F.remind,
       match: F.match.trim(), note: F.note.trim(), closedOn: ex ? ex.closedOn : '', history: ex ? ex.history : [], createdAt: ex ? ex.createdAt : now() };
+    if (ex) {                                                       // the Closed switch: closing or reopening is kept in the history, with its reason
+      const on = C.on || today, why = C.why.trim();
+      if (C.closed && !ex.closedOn) { rec.closedOn = on; rec.history = [...ex.history, { type: 'closed', on, note: why }]; }
+      else if (C.closed) { rec.closedOn = on; rec.history = ex.history.map(h => h === lastClose ? { ...h, on, note: why } : h); }
+      else if (ex.closedOn) { rec.closedOn = ''; rec.history = [...ex.history, { type: 'reopened', on: today, note: '' }]; if (rec.unit && !rec.next) rec.next = today; }
+    }
     batchPuts(() => { if (rec.accountId) { const a = accountList().find(x => x.id === rec.accountId); if (a) rec.accountId = storeAccount(a).id; } put('subs', rec); });
     closeSheet(); subSheet(rec.id); toast(T('Saved'));
   }

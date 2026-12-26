@@ -134,7 +134,7 @@ function stockForm() {
       ${numberH('fee', `${eT('Fees and taxes')} (${esc(F.cur)})`, F.fee, T('Optional'))}
       <div id="i-sum">${sum()}</div>
       <div class="lbl">${eT('Paid from')}</div>${chipsFor(F.cur, F.accId)}
-      ${fieldH('date', eT('Bought on'), F.date, 'type="date"')}${fieldH('note', eT('Note'), F.note, `maxlength="300" placeholder="${eT('Optional')}"`)}
+      ${fieldH('date', eT('Bought on'), F.date, 'type="date" data-required')}${fieldH('note', eT('Note'), F.note, `maxlength="300" placeholder="${eT('Optional')}"`)}
       ${F.accId ? `<p class="note">${eT('It is added to your spending.')}</p>` : ''}
       <button class="cta" data-x="save">${eT('Record purchase')}</button>`;
     keepChosenInSight(root);
@@ -199,7 +199,7 @@ function fundForm(assetId) {
     }
     const accs = inAccounts('INR'); if (!F.none && !accs.some(a => a.id === F.accId)) F.accId = pickAccount('INR');
     root.innerHTML = `${closeHead(eT('Buy fund'), !ex)}<div class="loan"><b>${esc(F.name)}</b><p class="note" style="margin:6px 0 0">${eT('Fund number {n}', { n: F.code })}</p></div>
-      ${numberH('amt', `${eT('Amount paid')} (INR)`, F.amt)}${fieldH('date', eT('Bought on'), F.date, 'type="date"')}
+      ${numberH('amt', `${eT('Amount paid')} (INR)`, F.amt)}${fieldH('date', eT('Bought on'), F.date, 'type="date" data-required')}
       <div id="i-est">${est()}</div><p class="note">${eT('Units are worked out from the price of the day. Type the units from your statement only if you want them exact.')}</p>
       ${numberH('units', eT('Units on your statement'), F.units, T('Optional'))}
       <div class="lbl" style="margin-top:14px">${eT('Paid from')}</div>${chipsFor('INR', F.accId)}${F.accId ? `<p class="note">${eT('It is added to your spending.')}</p>` : ''}
@@ -499,7 +499,7 @@ function bondForm() {
     root.innerHTML = `${closeHead(eT('Add bond'), true)}<div class="pcs" style="margin-bottom:12px">${BOND_KINDS().map(([k, l]) => `<button class="pc ${F.kind === k ? 'on' : ''}" data-x="kind" data-v="${k}" style="padding-left:14px">${esc(l)}</button>`).join('')}</div>
       ${fieldH('name', eT('Name'), F.name, 'maxlength="80" autocomplete="off"')}
       <div class="row2">${numberH('cnt', eT('Bonds'), F.cnt)}${numberH('face', `${eT('Face value each')} (${esc(F.cur)})`, F.face)}</div>
-      <div class="row2">${numberH('price', `${eT('Price paid each')} (${esc(F.cur)})`, F.price)}${fieldH('date', eT('Bought on'), F.date, 'type="date"')}</div>
+      <div class="row2">${numberH('price', `${eT('Price paid each')} (${esc(F.cur)})`, F.price)}${fieldH('date', eT('Bought on'), F.date, 'type="date" data-required')}</div>
       <div class="row2">${numberH('rate', eT('Interest a year (%)'), F.rate)}${fieldH('mat', eT('Matures on'), F.mat, 'type="date"')}</div>
       <div class="lbl" style="margin-top:14px">${eT('Interest is paid')}</div><div class="pcs">${['y', 'h', 'q', 'm'].map(k => `<button class="pc ${F.freq === k ? 'on' : ''}" data-x="freq" data-v="${k}" style="padding-left:14px">${esc(bondFreqText(k))}</button>`).join('')}</div>
       ${F.freq === 'm' ? '' : fieldH('next', eT('Next interest date'), F.next, 'type="date"')}
@@ -544,7 +544,7 @@ function bondInterest(id) {
   const o = openSheet('<div id="gint"></div>'), root = $('#gint', o);
   const draw = () => { root.innerHTML = `${closeHead(eT('Interest received'), true)}<p class="note">${esc(a.name)} · ${esc(fullDate(due))}</p>
     ${numberH('amt', `${eT('Amount received')} (${esc(cur)})`, F.amt)}<p class="note">${eT('Change it if tax was cut before you were paid.')}</p>
-    <div class="lbl">${eT('Received in')}</div>${chipsFor(cur, F.accId)}${fieldH('date', eT('Received on'), F.date, 'type="date"')}
+    <div class="lbl">${eT('Received in')}</div>${chipsFor(cur, F.accId)}${fieldH('date', eT('Received on'), F.date, 'type="date" data-required')}
     <p class="note">${eT('It is added to your income as interest.')}</p><button class="cta" data-x="save">${eT('Record interest')}</button>`; keepChosenInSight(root); };
   const back = () => { closeSheet(); assetSheet(id); };
   root.addEventListener('click', e => {

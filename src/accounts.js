@@ -35,7 +35,12 @@ function accountList() {
 }
 /* A closed bank account or card keeps its history, but what was left in it is out of reach: it counts in no total from that day. */
 const CLOSABLE = ['bank', 'card'];
-const isClosed = (a, asOf) => !!(a && a.closedOn) && CLOSABLE.includes(a.type) && a.closedOn <= (asOf || isoDay(Date.now()));
+/* Closed is a switch (`closed`), with the day it was closed (`closedOn`) and an optional reason (`closeNote`). Older records have only the day, and count as closed. Looking back to a day, it is closed from that day. */
+const isClosed = (a, asOf) => !!(a && (a.closed || a.closedOn) && CLOSABLE.includes(a.type) && (!asOf || (a.closedOn || '') <= asOf));
+/* The same three fields on anything that can end: a switch, then the day and an optional reason. `C` is { closed, on, why }; `p` makes the ids unique. */
+const closeFields = (C, p) => `<label class="togrow check"><input id="${p}-closed" type="checkbox" ${C.closed ? 'checked' : ''}><span>${eT('Closed')}</span></label>${C.closed ? `<div class="row2"><label class="field"><span>${eT('Closed on')}</span><input id="${p}-on" type="date" data-required max="${isoDay(Date.now())}" value="${esc(C.on)}"></label><label class="field"><span>${eT('Reason')}</span><input id="${p}-why" maxlength="120" autocomplete="off" placeholder="${eT('Optional')}" value="${esc(C.why)}"></label></div>` : ''}`;
+const closePull = (root, C, p) => { const on = $('#' + p + '-on', root), why = $('#' + p + '-why', root); if (on) C.on = on.value || C.on; if (why) C.why = why.value; };
+const closeWatch = (root, C, p, redraw) => root.addEventListener('change', e => { if (e.target.id !== p + '-closed') return; closePull(root, C, p); C.closed = e.target.checked; if (C.closed && !C.on) C.on = isoDay(Date.now()); redraw(); });
 /* The accounts money can be moved in and out of; `keep` stays listed so an old entry on a closed account can still be edited. */
 const openAccounts = keep => accountList().filter(a => !isClosed(a) || a.id === keep);
 const everyAccount = () => [...accountList(), ...owingList()];                   // accounts, then people and loans
@@ -227,7 +232,7 @@ function transferBanner() {
 function accountsTab() {
   const bal = accountBalances(), list = accountList();
   const row = a => `<div class="acc-row ${a.type === 'cash' ? 'cash' : ''}"><button class="mrow link-row acc" data-act="open-account" data-id="${esc(a.id)}"><span class="tx-ico sm">${typeIcon(a.type)}</span>
-    <div class="grow"><b>${esc(accountName(a))}</b><br><small class="muted">${esc(typeLabel(a.type))}${isClosed(a) ? ' · ' + eT('Closed {date}', { date: fullDate(a.closedOn) }) : ''}${a.rate ? ' · ' + eT('{n}% a year', { n: a.rate }) : ''}${a.maturity ? ' · ' + eT('matures {date}', { date: fullDate(a.maturity) }) : ''}${a.type === 'card' && a.limit ? ' · ' + eT('{amt} available', { amt: money(Math.max(0, a.limit + bal[a.id]), a.currency) }) : ''}</small></div>
+    <div class="grow"><b>${esc(accountName(a))}</b><br><small class="muted">${esc(typeLabel(a.type))}${isClosed(a) ? ' · ' + eT('Closed {date}', { date: fullDate(a.closedOn) }) + (a.closeNote ? ' · ' + esc(a.closeNote) : '') : ''}${a.rate ? ' · ' + eT('{n}% a year', { n: a.rate }) : ''}${a.maturity ? ' · ' + eT('matures {date}', { date: fullDate(a.maturity) }) : ''}${a.type === 'card' && a.limit ? ' · ' + eT('{amt} available', { amt: money(Math.max(0, a.limit + bal[a.id]), a.currency) }) : ''}</small></div>
     <span class="${bal[a.id] < 0 ? 'neg' : ''}">${money(bal[a.id], a.currency)}${a.type === 'card' && bal[a.id] < 0 ? `<small class="muted">${eT('Owed')}</small>` : ''}</span></button><button class="acc-edit" data-act="edit-account" data-id="${esc(a.id)}" aria-label="${eT('Edit account')}: ${esc(accountName(a))}">${icon('edit')}</button></div>${a.type === 'cash' ? `<div class="acc-sub"><button class="link" data-act="cash-count" data-id="${esc(a.id)}">${icon('cash')}${eT('Update cash in hand')}</button></div>` : ''}`;
   const open = list.filter(a => !isClosed(a)), closed = list.filter(a => isClosed(a));
   return currencies().map(c => `<div class="sec-h">${esc(c)} · ${money(open.filter(a => a.currency === c).reduce((s, a) => s + bal[a.id], 0), c)}</div>
@@ -240,8 +245,9 @@ function accountSheet(id) {
   const A = ex ? { ...ex } : { id: uid(), name: '', type: 'bank', currency: viewCurrency(), opening: 0, openingDate: '', createdAt: now() };
   const shown = v => v ? toInput(A.type === 'card' ? -v : v, A.currency) : '';
   const F = { opening: shown(A.opening), rate: A.rate ? String(A.rate) : '', limit: A.limit ? toInput(A.limit, A.currency) : '' };
+  const C = { closed: !!(ex && (ex.closed || ex.closedOn)), on: ex && ex.closedOn || '', why: ex && ex.closeNote || '' };
   const o = openSheet('<div id="aform"></div>'), root = $('#aform', o);
-  const pull = () => { const g = s => $(s, root); if (g('#an')) A.name = g('#an').value; if (g('#ab')) F.opening = g('#ab').value; if (g('#ad')) A.openingDate = g('#ad').value; if (g('#ar')) F.rate = g('#ar').value; if (g('#al')) F.limit = g('#al').value; if (g('#am')) A.maturity = g('#am').value; if (g('#ac')) A.closedOn = g('#ac').value; };
+  const pull = () => { const g = s => $(s, root); if (g('#an')) A.name = g('#an').value; if (g('#ab')) F.opening = g('#ab').value; if (g('#ad')) A.openingDate = g('#ad').value; if (g('#ar')) F.rate = g('#ar').value; if (g('#al')) F.limit = g('#al').value; if (g('#am')) A.maturity = g('#am').value; closePull(root, C, 'ac'); };
   const used = () => ex && bookEntries(PERSONAL_ID).some(e => touchesAcc(e, ex.id));
   const draw = () => {
     root.innerHTML = `<div class="sh-head"><h2>${ex ? eT('Edit account') : eT('Add account')}</h2><button class="iconbtn" data-x="close" aria-label="${eT('Close')}">${icon('close')}</button></div>
@@ -251,11 +257,11 @@ function accountSheet(id) {
       <div class="row2"><label class="field"><span>${A.type === 'card' ? eT('Owed at the start') : eT('Opening balance')}</span><input id="ab" inputmode="decimal" value="${esc(F.opening)}" placeholder="0"></label>
         <label class="field"><span>${eT('Opening date')}</span><input id="ad" type="date" value="${esc(A.openingDate || '')}"></label></div>
       ${A.type === 'card' ? `<label class="field"><span>${eT('Credit limit')}</span><input id="al" inputmode="decimal" value="${esc(F.limit)}" placeholder="${eT('Maximum you can use')}"></label>` : ''}
-      ${CLOSABLE.includes(A.type) ? `<label class="field"><span>${eT('Closed on')}</span><input id="ac" type="date" value="${esc(A.closedOn || '')}"></label><p class="note">${eT('Money left in a closed account is not counted.')}</p>` : ''}
+      ${CLOSABLE.includes(A.type) ? `${closeFields(C, 'ac')}<p class="note">${eT('Money left in a closed account is not counted.')}</p>` : ''}
       ${A.type === 'deposit' ? `<div class="row2"><label class="field"><span>${eT('Interest % / yr')}</span><input id="ar" inputmode="decimal" value="${esc(F.rate)}" placeholder="0"></label><label class="field"><span>${eT('Matures on')}</span><input id="am" type="date" value="${esc(A.maturity || '')}"></label></div>` : ''}
       <div class="btns"><button class="cta" data-x="asave">${eT('Save')}</button>${ex ? `<button class="btn danger" data-x="adel" aria-label="${eT('Delete')}">${icon('trash')}</button>` : ''}</div>`;
   };
-  draw();
+  draw(); closeWatch(root, C, 'ac', () => { pull(); draw(); });
   root.addEventListener('click', async e => {
     const t = e.target.closest('[data-x]'); if (!t) return; const x = t.dataset.x; pull();
     if (x === 'close') closeSheet();
@@ -272,7 +278,8 @@ function accountSheet(id) {
       rec.name = A.name.trim(); rec.opening = A.type === 'card' ? -value || 0 : value;
       if (A.type === 'card') { const l = parseMoney(F.limit, A.currency); if (l > 0) rec.limit = l; else delete rec.limit; } else delete rec.limit;
       if (A.type === 'deposit') { rec.rate = Math.max(0, toNumber(F.rate) || 0); rec.maturity = A.maturity || ''; } else { delete rec.rate; delete rec.maturity; }
-      if (!CLOSABLE.includes(A.type) || !rec.closedOn) delete rec.closedOn;
+      delete rec.closed; delete rec.closedOn; delete rec.closeNote;
+      if (CLOSABLE.includes(A.type) && C.closed) { rec.closed = true; rec.closedOn = C.on || isoDay(Date.now()); if (C.why.trim()) rec.closeNote = C.why.trim(); }
       batchPuts(() => {
         if (ex && ex.currency !== rec.currency) { storeAccount(ex); changeAccountCurrency(ex.id, rec.currency); }
         put('accounts', rec);
@@ -293,7 +300,7 @@ function cashSheet(id) {
     <label class="field"><span>${eT('Cash in hand')} (${esc(a.currency)})</span><input id="cv" inputmode="decimal" autocomplete="off" placeholder="0"></label>
     <p class="hint" id="chint" aria-live="polite"></p>
     <div class="cats" id="ccats" hidden>${CATS.filter(([c]) => c !== '💸' && c !== '🔁').map(([c, l]) => `<button data-x="ccat" data-v="${c}" class="${c === cat ? 'on' : ''}">${glyph(c)}${esc(T(l))}</button>`).join('')}</div>
-    <label class="field"><span>${eT('Date')}</span><input id="cd" type="date" value="${isoDay(Date.now())}"></label>
+    <label class="field"><span>${eT('Date')}</span><input id="cd" type="date" data-required value="${isoDay(Date.now())}"></label>
     <div class="btns"><button class="cta" data-x="csave">${eT('Save')}</button></div>`;
   /* what would be recorded: negative = spent, positive = received, null = nothing typed that makes sense */
   const change = () => { const typed = $('#cv', root).value.trim(), n = toNumber(typed, digits(a.currency)); return !typed || !(n >= 0) ? null : parseMoney(typed, a.currency) - shown; };
@@ -356,11 +363,13 @@ const PURPOSES = [['backup', 'Backup'], ['holding', 'Holding'], ['other', 'Other
 const GROUPS = [['friends', 'Friends'], ['family', 'Family']];
 const contacts = () => live('people').filter(p => !p.isMe);
 const groupOf = p => (p && p.group) || 'friends';
+/* The currency and amount a transfer to or from a person counts for: normally what moved, but money returned in another currency can settle what was held in the first (the entry says which and how much). */
+const heldPart = e => e.heldCur && e.heldAmt > 0 ? [e.heldCur, e.heldAmt] : [accountOf(e).currency, e.amount];
 function heldWith(asOf) {
   const per = {}, tot = {};
   for (const e of bookEntries(PERSONAL_ID)) {
     if (e.type !== 'transfer' || !e.with || (asOf && e.date > asOf)) continue;
-    const c = accountOf(e).currency, v = e.dir === 'in' ? -e.amount : e.amount, p = per[e.with] = per[e.with] || {};
+    const [c, n] = heldPart(e), v = e.dir === 'in' ? -n : n, p = per[e.with] = per[e.with] || {};
     p[c] = (p[c] || 0) + v; tot[c] = (tot[c] || 0) + v;
   }
   return { per, tot };
@@ -382,7 +391,7 @@ const contactChips = p => {
 /* The Transactions summary when one person is chosen: what went out, what came back, what is still with them. */
 function personCard(id, list, cur) {
   const per = {};                                                       // what went and came back, in each currency the person has been dealt in
-  for (const e of list) if (e.with === id && e.type === 'transfer') { const c = accountOf(e).currency, o = per[c] = per[c] || { sent: 0, back: 0 }; if (e.dir === 'in') o.back += e.amount; else o.sent += e.amount; }
+  for (const e of list) if (e.with === id && e.type === 'transfer') { const [c, n] = heldPart(e), o = per[c] = per[c] || { sent: 0, back: 0 }; if (e.dir === 'in') o.back += n; else o.sent += n; }
   const curs = Object.keys(per).sort((a, b) => (a === cur ? -1 : b === cur ? 1 : a < b ? -1 : 1)), loans = owingReport().filter(r => personOwing(id).some(a => a.id === r.id));
   if (!curs.length && !loans.length) curs.push(cur), per[cur] = { sent: 0, back: 0 };
   const block = c => { const { sent, back } = per[c]; return `${curs.length > 1 ? `<div class="lbl">${esc(c)}</div>` : ''}<div class="sum-row"><span>${eT('Sent')}</span><b>${fmt(sent, c)}</b></div><div class="sum-row"><span>${eT('Received back')}</span><b>${fmt(back, c)}</b></div>
